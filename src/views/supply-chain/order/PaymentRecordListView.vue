@@ -2,6 +2,7 @@
   <div class="order-register-page supply-page supply-page--business-main">
     <OrderRegisterFilterCard :loading="loading" query-first @search="search" @reset="resetFilters">
       <template #actions>
+        <el-button plain @click="auditVisible = true">回款凭证核查</el-button>
         <el-button plain @click="transactionCheckVisible = true">交易单号查重</el-button>
         <el-button plain :loading="exporting" @click="exportCsv">导出</el-button>
         <TableColumnSettings
@@ -406,6 +407,7 @@
       </div>
     </el-card>
 
+    <PaymentVoucherAuditDialog v-model="auditVisible" />
     <PaymentTransactionCheckDialog v-model="transactionCheckVisible" />
     <PaymentVoucherTransactionsDialog v-model="voucherVisible" :payment="voucherTarget" />
     <PaymentCheckDialog v-model="checkVisible" :payment="checkTarget" @checked="onChecked" />
@@ -423,6 +425,7 @@ import OrderRegisterDetailDrawer from './components/OrderRegisterDetailDrawer.vu
 import PaymentDetailDrawer from './components/PaymentDetailDrawer.vue'
 import PaymentCheckDialog from './components/PaymentCheckDialog.vue'
 import PaymentTransactionCheckDialog from './components/PaymentTransactionCheckDialog.vue'
+import PaymentVoucherAuditDialog from './components/PaymentVoucherAuditDialog.vue'
 import PaymentVoucherTransactionsDialog from './components/PaymentVoucherTransactionsDialog.vue'
 import TableColumnSettings from '@/components/supply/TableColumnSettings.vue'
 import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnails.vue'
@@ -449,6 +452,7 @@ import { useOrderRegisterOptions } from '@/composables/useOrderRegisterOptions'
 import { useOrderProductFilters } from '@/composables/useOrderProductFilters'
 import { useColumnSettings } from '@/composables/useColumnSettings'
 
+const auditVisible = ref(false)
 const transactionCheckVisible = ref(false)
 const voucherVisible = ref(false)
 const voucherTarget = ref<OrderRegisterPaymentItem | null>(null)
