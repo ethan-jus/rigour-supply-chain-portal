@@ -309,9 +309,9 @@
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <div v-for="number in [...new Set([row.transactionNo, ...(row.voucherTransactionNos || [])].filter(Boolean))]" :key="number">{{ number }}</div>
-              <span v-if="!row.transactionNo && !row.voucherTransactionNos?.length">—</span>
-              <el-button link type="primary" @click="voucherTarget = row as OrderRegisterPaymentItem; voucherVisible = true">逐张凭证单号</el-button>
+              <div v-for="number in [...new Set([row.transactionNo, ...(row.voucherTransactionNos || [])].filter(Boolean))]" :key="number">
+                <el-button link type="primary" @click="voucherTarget = row as OrderRegisterPaymentItem; voucherVisible = true">{{ number }}</el-button>
+              </div>
             </template>
           </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('createdBy')" label="创建人" width="110" show-overflow-tooltip>
