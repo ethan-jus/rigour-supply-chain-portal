@@ -19,7 +19,9 @@
         ><span v-else>扫描当前权限内全部月份的回款凭证</span>
         <el-popover placement="bottom-end" :width="360" trigger="click"
           ><template #reference><el-button link type="primary">核查口径</el-button></template>
-          <p>按完整交易单号与相同原图核查。金额相符的合并支付不作为异常。</p>
+          <p>
+            按完整交易单号与相同原图核查。金额相符的合并支付、金额差额不超过5元以及人工确认正常的核查组归入正常。
+          </p>
           <p>
             日期、客户和业务员只筛选核查组，关联金额包含跨月回款。无单号、未识别或裁剪改图的凭证可能无法查全。
           </p>
@@ -29,33 +31,46 @@
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <div v-if="data" class="summary">
         <button
-          v-for="(label, code) in auditResultLabels"
-          :key="code"
-          :aria-pressed="filters.result === code"
-          :class="['metric', metricTone(String(code)), { active: filters.result === code }]"
-          @click="filters.result = String(code)"
+          v-for="item in summaryItems"
+          :key="item.status"
+          :aria-pressed="filters.status === item.status"
+          :class="['metric', item.tone, { active: filters.status === item.status }]"
+          @click="selectStatus(item.status)"
         >
-          <span>{{ label }}</span
-          ><strong>{{ data.counts[code] || 0 }} <small>组</small></strong>
+          <span>{{ item.label }}</span
+          ><strong>{{ item.count }} <small>组</small></strong>
         </button>
       </div>
       <div class="result-panel">
         <el-form class="filters" label-position="top" @submit.prevent>
+          <el-form-item label="核查状态"
+            ><el-select
+              v-model="filters.status"
+              aria-label="核查状态"
+              placeholder="全部状态"
+              @change="filters.result = ''"
+              ><el-option label="异常和待核查" value="ATTENTION" /><el-option
+                label="正常"
+                value="NORMAL" /><el-option label="待核查" value="PENDING" /><el-option
+                label="已确认异常"
+                value="CONFIRMED_DUPLICATE" /><el-option label="全部状态" value="" /></el-select
+          ></el-form-item>
           <el-form-item label="核查类型"
             ><el-select v-model="filters.result" aria-label="核查类型" placeholder="全部类型"
-              ><el-option label="异常和待核" value="ATTENTION" /><el-option
-                label="全部类型"
-                value="" /><el-option
-                v-for="(label, code) in auditResultLabels"
+              ><el-option label="全部类型" value="" /><el-option
+                v-for="(label, code) in availableResultLabels"
                 :key="code"
                 :label="label"
                 :value="code" /></el-select
           ></el-form-item>
-          <el-form-item label="交易单号 / 订单号 / 收款编号" class="filter-wide"
+          <el-form-item label="交易单号 / 订单号 / 收款编号"
             ><el-input v-model="filters.keyword" clearable placeholder="输入单号搜索"
           /></el-form-item>
           <el-form-item label="人工核查状态"
-            ><el-select v-model="filters.review" aria-label="人工核查状态" placeholder="全部处理状态"
+            ><el-select
+              v-model="filters.review"
+              aria-label="人工核查状态"
+              placeholder="全部处理状态"
               ><el-option label="全部处理状态" value="" /><el-option
                 label="未核查 / 需复核"
                 value="PENDING" /><el-option label="数据变化需复核" value="STALE" /></el-select
@@ -93,9 +108,9 @@
             ><template #default="{ row }"
               ><el-tag
                 :type="
-                  row.result === 'BALANCED'
+                  isAuditNormal(row as AuditGroup)
                     ? 'success'
-                    : row.result === 'EXCESS' || row.result === 'CONFLICT'
+                    : ['EXCESS', 'CONFLICT', 'CONFIRMED_DUPLICATE'].includes(row.result)
                       ? 'danger'
                       : 'warning'
                 "
@@ -126,7 +141,7 @@
           >
           <el-table-column label="超出金额" width="115" align="right"
             ><template #default="{ row }"
-              ><strong :class="{ danger: row.excessAmount > 0 }">{{
+              ><strong :class="{ danger: row.excessAmount > 5 && !isAuditNormal(row as AuditGroup) }">{{
                 amount(row.excessAmount)
               }}</strong></template
             ></el-table-column
@@ -183,7 +198,7 @@
         </p>
         <el-alert
           :closable="false"
-          :type="selected.result === 'BALANCED' ? 'success' : 'warning'"
+          :type="isAuditNormal(selected) ? 'success' : 'warning'"
           :title="selected.reasons.join('；')"
         />
         <el-table :data="selected.payments" max-height="300" class="detail-table">
@@ -248,7 +263,7 @@
         <div v-if="canReview" class="review-form">
           <el-select v-model="conclusion" placeholder="选择人工核查结论" style="width: 210px"
             ><el-option
-              v-for="(label, code) in auditConclusionLabels"
+              v-for="(label, code) in reviewChoices"
               :key="code"
               :label="label"
               :value="code" /></el-select
@@ -297,6 +312,8 @@ import {
   auditResultLabels,
   auditConclusionLabels,
   filterAuditGroups,
+  isAuditNormal,
+  applyAuditReview,
 } from '@/utils/payment-voucher-audit'
 import { moneyText } from '@/utils/order-register-status'
 import { displayDateTime } from '@/utils/business-date'
@@ -310,7 +327,8 @@ const data = ref<VoucherAuditScan | null>(null),
   error = ref(''),
   page = ref(1)
 const filters = reactive({
-  result: 'ATTENTION',
+  status: 'ATTENTION',
+  result: '',
   keyword: '',
   salesperson: '',
   customer: '',
@@ -336,7 +354,8 @@ let generation = 0,
 const amount = (v: number | null) => (v == null ? '未确认' : moneyText(v))
 function reset() {
   Object.assign(filters, {
-    result: 'ATTENTION',
+    status: 'ATTENTION',
+    result: '',
     keyword: '',
     salesperson: '',
     customer: '',
@@ -355,12 +374,42 @@ onBeforeUnmount(() => {
   generation++
   imageGeneration++
 })
-const metricTone = (code: string) =>
-  ['EXCESS', 'AMOUNT_MISMATCH', 'CONFLICT'].includes(code)
-    ? 'metric--risk'
-    : code === 'BALANCED'
-      ? 'metric--balanced'
-      : 'metric--pending'
+const reviewChoices = {
+  NORMAL: auditConclusionLabels.NORMAL,
+  CONFIRMED_DUPLICATE: auditConclusionLabels.CONFIRMED_DUPLICATE,
+  NEED_EVIDENCE: auditConclusionLabels.NEED_EVIDENCE,
+}
+const summaryItems = computed(() => {
+  const groups = data.value?.groups || []
+  const normal = groups.filter(isAuditNormal).length
+  const abnormal = groups.filter((g) => g.result === 'CONFIRMED_DUPLICATE').length
+  return [
+    { status: 'NORMAL', label: '正常', count: normal, tone: 'metric--balanced' },
+    {
+      status: 'PENDING',
+      label: '待核查',
+      count: groups.length - normal - abnormal,
+      tone: 'metric--pending',
+    },
+    { status: 'CONFIRMED_DUPLICATE', label: '已确认异常', count: abnormal, tone: 'metric--risk' },
+  ]
+})
+const availableResultLabels = computed(() =>
+  Object.fromEntries(
+    Object.entries(auditResultLabels).filter(([code]) => {
+      const normal = ['BALANCED', 'TOLERATED', 'REVIEWED_NORMAL'].includes(code)
+      if (filters.status === 'NORMAL') return normal
+      if (filters.status === 'ATTENTION') return !normal
+      if (filters.status === 'PENDING') return !normal && code !== 'CONFIRMED_DUPLICATE'
+      if (filters.status === 'CONFIRMED_DUPLICATE') return code === 'CONFIRMED_DUPLICATE'
+      return true
+    }),
+  ),
+)
+function selectStatus(status: string) {
+  filters.status = status
+  filters.result = ''
+}
 async function scan() {
   const id = ++generation
   loading.value = true
@@ -413,11 +462,16 @@ async function saveReview() {
       conclusion: conclusion.value,
       note: note.value,
     })
-    group.reviews.unshift(r)
-    group.reviewStale = false
+    applyAuditReview(group, r)
     note.value = ''
     conclusion.value = ''
-    ElMessage.success('核查结论已保存，回款数据未改动')
+    await scan()
+    detailVisible.value = false
+    ElMessage.success(
+      r.conclusion === 'NORMAL' || r.conclusion === 'NORMAL_COMBINED'
+        ? '已标记正常，移出待核查列表'
+        : '核查结论已保存',
+    )
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '保存失败，请重试')
   } finally {
@@ -465,7 +519,7 @@ async function saveReview() {
 }
 .summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 .metric {
@@ -495,6 +549,9 @@ async function saveReview() {
 }
 .metric--risk strong {
   color: #c2413a;
+}
+.metric--pending strong {
+  color: #b45309;
 }
 .metric--balanced strong {
   color: #047857;
