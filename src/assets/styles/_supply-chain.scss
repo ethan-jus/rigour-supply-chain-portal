@@ -98,8 +98,8 @@
     line-height: 1.45;
   }
 
-  .page-header .el-button--primary,
-  .page-heading .el-button--primary {
+  .page-header .el-button--primary:not(.is-plain):not(.is-link):not(.is-text),
+  .page-heading .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
     min-width: 96px;
     border-color: var(--supply-primary);
     border-radius: var(--supply-control-radius);
@@ -138,7 +138,7 @@
     border-radius: var(--supply-control-radius);
   }
 
-  .supply-page .el-button--primary {
+  .supply-page .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
     --el-button-bg-color: var(--supply-primary);
     --el-button-border-color: var(--supply-primary);
     --el-button-hover-bg-color: var(--supply-primary-hover);

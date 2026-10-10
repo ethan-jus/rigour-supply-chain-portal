@@ -5,6 +5,7 @@ export interface AuditEvidence {
   amount: number | null
   transactionNo: string | null
   note: string | null
+  paidTimePrecision?: 'DAY' | 'MINUTE' | 'SECOND' | null
   paidTime?: string | null
 }
 export interface AuditPayment {

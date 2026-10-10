@@ -1,3 +1,4 @@
+import { displayVoucherPaidTime } from './payment-voucher-rows'
 import type { AuditGroup } from '@/api/core/payment-voucher-audit'
 import { displayDateTime } from './business-date'
 export const auditResultLabels: Record<string, string> = {
@@ -104,7 +105,7 @@ export function auditPaidTimes(group: AuditGroup) {
                     ? e.key === group.imageKey
                     : true),
             )
-            .map((e) => displayDateTime(e.paidTime!)),
+            .map((e) => displayVoucherPaidTime(e)),
         ),
     ),
   ].sort()

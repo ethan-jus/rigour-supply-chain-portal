@@ -298,7 +298,7 @@
             <div>
               {{ amount(im.voucherAmount) }}<br />{{ im.transactionNo || '无确认单号' }}<br /><span
                 v-if="im.paidTime"
-                >{{ displayDateTime(im.paidTime) }}<br /></span
+                >{{ displayVoucherPaidTime(im) }}<br /></span
               ><small>{{ im.evidenceNote }}</small>
             </div>
           </div>
@@ -372,6 +372,7 @@ import {
 } from '@/utils/payment-voucher-audit'
 import { moneyText } from '@/utils/order-register-status'
 import { displayDateTime } from '@/utils/business-date'
+import { displayVoucherPaidTime } from '@/utils/payment-voucher-rows'
 import { auditActorLabel } from '@/utils/audit-actor'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 const router = useRouter()

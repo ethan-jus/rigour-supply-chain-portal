@@ -303,7 +303,7 @@
           </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('voucherPaidTime')" label="付款日期" width="175">
             <template #default="{ row }">
-              <div v-for="voucher in paymentVoucherRows(row as OrderRegisterPaymentItem)" :key="voucher.voucherKey" class="voucher-value-line">{{ voucher.paidTime ? displayDateTime(voucher.paidTime) : '' }}</div>
+              <div v-for="voucher in paymentVoucherRows(row as OrderRegisterPaymentItem)" :key="voucher.voucherKey" class="voucher-value-line">{{ displayVoucherPaidTime(voucher) }}</div>
             </template>
           </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('voucherAmount')" label="付款金额" width="120" align="right">
@@ -438,7 +438,7 @@ import PaymentVoucherTransactionsDialog from './components/PaymentVoucherTransac
 import TableColumnSettings from '@/components/supply/TableColumnSettings.vue'
 import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnails.vue'
 import { displayDateTime } from '@/utils/business-date'
-import { paymentVoucherRows } from '@/utils/payment-voucher-rows'
+import { paymentVoucherRows, displayVoucherPaidTime } from '@/utils/payment-voucher-rows'
 import { CircleCheck } from '@element-plus/icons-vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
