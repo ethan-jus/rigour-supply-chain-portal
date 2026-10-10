@@ -32,7 +32,7 @@
             v-else-if="node.routePath"
             class="module-link nav-item"
             :class="{
-              'is-active': node.routePath === route.path,
+              'is-active': node.routePath === navigationPath,
               'module-link--utility': isUtility(node),
             }"
             :to="node.routePath"
@@ -135,6 +135,7 @@ import ConsoleNavTree from './ConsoleNavTree.vue'
 import ConsoleNavIcon from './ConsoleNavIcon.vue'
 const props = defineProps<{ nodes: NavigationNode[] }>()
 const route = useRoute()
+const navigationPath = computed(() => route.meta.navigationPath || route.path)
 const workspace = useConsoleWorkspace()
 const selectedId = ref('')
 const roots = computed(() =>
@@ -191,8 +192,8 @@ watch(
   () => {
     const active = roots.value.find(
       (node) =>
-        node.routePath === route.path ||
-        consoleEntries(node.children).some((entry) => entry.path === route.path),
+        node.routePath === navigationPath.value ||
+        consoleEntries(node.children).some((entry) => entry.path === navigationPath.value),
     )
     selectedId.value = active?.id || roots.value[0]?.id || ''
   },

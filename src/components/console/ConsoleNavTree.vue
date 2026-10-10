@@ -65,6 +65,7 @@ const props = withDefaults(defineProps<{
 }>(), { depth: 0 })
 
 const route = useRoute()
+const navigationPath = computed(() => route.meta.navigationPath || route.path)
 const expandedByNode = ref<Record<string, boolean>>({})
 const visibleNodes = computed(() => props.nodes.filter((node) => node.visible))
 
@@ -73,7 +74,7 @@ function visibleChildren(node: NavigationNode): NavigationNode[] {
 }
 
 function isExactActive(node: NavigationNode): boolean {
-  return node.routePath === route.path
+  return node.routePath === navigationPath.value
 }
 
 function containsActiveRoute(node: NavigationNode): boolean {

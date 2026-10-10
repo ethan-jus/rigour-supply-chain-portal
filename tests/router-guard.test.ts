@@ -59,6 +59,26 @@ describe('SCDP 单产品入口与权限', () => {
     expect(r.currentRoute.value.path).toBe('/supply-chain/settings/users')
     expect(access.refresh).toHaveBeenCalled()
   })
+  it('核查子页使用订单回款导航授权，保留系统框架且不需要新增菜单', async () => {
+    const { navigation } = authenticated(['order:read'])
+    navigation.navigationByApplication.SUPPLY_CHAIN = [page('/supply-chain/order/sales-payments')]
+    const r = router()
+    await r.push('/supply-chain/order/sales-payments/voucher-audit')
+    expect(r.currentRoute.value.name).toBe('SupplyOrderPaymentVoucherAudit')
+    expect(r.currentRoute.value.matched[0].name).toBe('SupplyChainConsole')
+    expect(r.currentRoute.value.meta.hidden).toBe(true)
+    expect(document.title).toContain('回款凭证核查')
+  })
+  it('核查子页仍要求父页面导航授权和订单读取权限', async () => {
+    const { navigation, access } = authenticated(['order:read'])
+    const r = router()
+    await r.push('/supply-chain/order/sales-payments/voucher-audit')
+    expect(r.currentRoute.value.path).toBe('/403')
+    navigation.navigationByApplication.SUPPLY_CHAIN = [page('/supply-chain/order/sales-payments')]
+    access.context!.permissions = []
+    await r.push('/supply-chain/order/sales-payments/voucher-audit')
+    expect(r.currentRoute.value.path).toBe('/403')
+  })
   it('首页无授权时进入第一个可访问页面', async () => {
     authenticated()
     const r = router()

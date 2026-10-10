@@ -6,6 +6,8 @@ declare module 'vue-router' {
     title: string
     icon?: string
     hidden?: boolean
+    /** Compiled child pages inherit the parent navigation grant and selected menu. */
+    navigationPath?: string
     requiresAuth?: boolean
     roles?: string[]
     permission?: string

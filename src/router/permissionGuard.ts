@@ -142,7 +142,7 @@ export function setupPermissionGuard(router: Router): void {
         next({ path: '/service-unavailable', query: { redirect: to.fullPath, reason: 'navigation-unavailable' } })
         return
       }
-      if (!navigationStore.hasPath(applicationCode, to.path)) {
+      if (!navigationStore.hasPath(applicationCode, to.meta.navigationPath || to.path)) {
         // 未命中任何菜单/自定义页面的 /supply-chain/* 地址保持 404。
         if (customPageDeepLink) {
           next()
