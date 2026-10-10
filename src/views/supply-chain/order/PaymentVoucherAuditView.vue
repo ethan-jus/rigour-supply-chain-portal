@@ -188,7 +188,7 @@
       <template v-if="selected">
         <h3>
           {{
-            selected.transactionNo || (selected.kind === 'IMAGE' ? '同图关联回款' : '缺少可核凭证')
+            selected.transactionNo || (selected.kind === 'IMAGE' ? '同图关联回款' : auditResultLabels[selected.result])
           }}
         </h3>
         <p>
