@@ -42,7 +42,7 @@
       <div class="result-panel">
         <el-form class="filters" label-position="top" @submit.prevent>
           <el-form-item label="核查类型"
-            ><el-select v-model="filters.result" aria-label="核查类型"
+            ><el-select v-model="filters.result" aria-label="核查类型" placeholder="全部类型"
               ><el-option label="异常和待核" value="ATTENTION" /><el-option
                 label="全部类型"
                 value="" /><el-option
@@ -55,7 +55,7 @@
             ><el-input v-model="filters.keyword" clearable placeholder="输入单号搜索"
           /></el-form-item>
           <el-form-item label="人工核查状态"
-            ><el-select v-model="filters.review" aria-label="人工核查状态"
+            ><el-select v-model="filters.review" aria-label="人工核查状态" placeholder="全部处理状态"
               ><el-option label="全部处理状态" value="" /><el-option
                 label="未核查 / 需复核"
                 value="PENDING" /><el-option label="数据变化需复核" value="STALE" /></el-select
