@@ -223,6 +223,7 @@ export interface PaymentProductAllocation {
 }
 
 export interface OrderRegisterPaymentItem {
+  voucherTransactions?: PaymentVoucherTransaction[]
   voucherTransactionNos?: string[]
   allocatedPaymentAmount?: number | null
   productAllocations?: PaymentProductAllocation[]

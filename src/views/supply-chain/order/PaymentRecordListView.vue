@@ -301,6 +301,16 @@
           <el-table-column v-if="paymentColumns.isVisible('checkedAt')" label="核对时间" width="170">
             <template #default="{ row }">{{ displayDateTime(row.checkedAt) }}</template>
           </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('voucherPaidTime')" label="付款日期" width="175">
+            <template #default="{ row }">
+              <div v-for="voucher in paymentVoucherRows(row as OrderRegisterPaymentItem)" :key="voucher.voucherKey" class="voucher-value-line">{{ voucher.paidTime ? displayDateTime(voucher.paidTime) : '' }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('voucherAmount')" label="付款金额" width="120" align="right">
+            <template #default="{ row }">
+              <div v-for="voucher in paymentVoucherRows(row as OrderRegisterPaymentItem)" :key="voucher.voucherKey" class="voucher-value-line">{{ voucher.voucherAmount == null ? '' : moneyText(voucher.voucherAmount) }}</div>
+            </template>
+          </el-table-column>
           <el-table-column
             v-if="paymentColumns.isVisible('transactionNo')"
             prop="transactionNo"
@@ -309,8 +319,8 @@
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <div v-for="number in [...new Set([row.transactionNo, ...(row.voucherTransactionNos || [])].filter(Boolean))]" :key="number">
-                <el-button link type="primary" @click="voucherTarget = row as OrderRegisterPaymentItem; voucherVisible = true">{{ number }}</el-button>
+              <div v-for="voucher in paymentVoucherRows(row as OrderRegisterPaymentItem)" :key="voucher.voucherKey" class="voucher-value-line">
+                <el-button v-if="voucher.transactionNo" link type="primary" @click="voucherTarget = row as OrderRegisterPaymentItem; voucherVisible = true">{{ voucher.transactionNo }}</el-button>
               </div>
             </template>
           </el-table-column>
@@ -428,6 +438,7 @@ import PaymentVoucherTransactionsDialog from './components/PaymentVoucherTransac
 import TableColumnSettings from '@/components/supply/TableColumnSettings.vue'
 import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnails.vue'
 import { displayDateTime } from '@/utils/business-date'
+import { paymentVoucherRows } from '@/utils/payment-voucher-rows'
 import { CircleCheck } from '@element-plus/icons-vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
@@ -466,6 +477,8 @@ const paymentColumns = useColumnSettings('order-payments', [
   { key: 'paymentStatus', label: '收款状态' },
   { key: 'checkedStatus', label: '核对状态' },
   { key: 'checkedBy', label: '核对人' },
+  { key: 'voucherPaidTime', label: '付款日期' },
+  { key: 'voucherAmount', label: '付款金额' },
   { key: 'transactionNo', label: '交易单号' },
   { key: 'attachments', label: '付款凭证' },
   { key: 'createdBy', label: '创建人', defaultVisible: false },
@@ -731,6 +744,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.voucher-value-line { min-height: 24px; line-height: 24px; white-space: nowrap; }
+
 .allocation-note { margin: 0 0 10px; color: #64748b; font-size: 12px; }
 .allocation-detail { padding: 16px 28px; background: #f8fafc; }
 .allocation-detail > p { color: #64748b; margin: 0 0 12px; font-size: 12px; }
