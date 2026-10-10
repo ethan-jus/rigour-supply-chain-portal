@@ -82,3 +82,75 @@ export function filterAuditGroups(
     )
   })
 }
+
+/** 保持同一订单的城市、业务员与订单号逐行对应。 */
+export function auditOrders(group: AuditGroup) {
+  return [...new Map(group.payments.map((p) => [p.orderId, p])).values()]
+}
+export function auditPaidTimes(group: AuditGroup) {
+  const normalize = (s: string | null) => s?.trim().toUpperCase()
+  return [
+    ...new Set(
+      group.payments
+        .filter((p) => !p.excluded)
+        .flatMap((p) =>
+          p.evidence
+            .filter(
+              (e) =>
+                e.paidTime &&
+                (group.kind === 'TRANSACTION'
+                  ? normalize(e.transactionNo) === normalize(group.transactionNo)
+                  : group.kind === 'IMAGE'
+                    ? e.key === group.imageKey
+                    : true),
+            )
+            .map((e) => displayDateTime(e.paidTime!)),
+        ),
+    ),
+  ].sort()
+}
+export function auditAmounts(groups: AuditGroup[], allGroups: AuditGroup[]) {
+  const cents = (v: number) => Math.round(v * 100)
+  const payments = new Map(
+    groups.flatMap((g) => g.payments.filter((p) => !p.excluded).map((p) => [p.id, p] as const)),
+  )
+  const unresolved = new Set(
+    allGroups.filter((g) => !isAuditNormal(g)).flatMap((g) => g.payments.map((p) => p.id)),
+  )
+  const normal = new Set(
+    allGroups.filter(isAuditNormal).flatMap((g) => g.payments.map((p) => p.id)),
+  )
+  const risks = [
+    ...new Map(
+      groups
+        .filter((g) => !isAuditNormal(g) && g.excessAmount != null && cents(g.excessAmount) > 500)
+        .map((g) => [g.key, g]),
+    ).values(),
+  ]
+  // 交易线索与同图线索可能覆盖同一回款。连通的重叠线索只取较大超额，避免重复累计。
+  const components: { ids: Set<string>; transaction: number; image: number }[] = []
+  for (const g of risks) {
+    const ids = new Set(g.payments.filter((p) => !p.excluded).map((p) => p.id))
+    const overlapping = components.filter((c) => [...ids].some((id) => c.ids.has(id)))
+    const component = {
+      ids,
+      transaction: g.kind === 'TRANSACTION' ? cents(g.excessAmount!) : 0,
+      image: g.kind === 'IMAGE' ? cents(g.excessAmount!) : 0,
+    }
+    for (const c of overlapping) {
+      c.ids.forEach((id) => component.ids.add(id))
+      component.transaction += c.transaction
+      component.image = Math.max(component.image, c.image)
+      components.splice(components.indexOf(c), 1)
+    }
+    components.push(component)
+  }
+  return {
+    total: [...payments.values()].reduce((sum, p) => sum + cents(p.amount), 0) / 100,
+    problem: components.reduce((sum, c) => sum + Math.max(c.transaction, c.image), 0) / 100,
+    correct:
+      [...payments.values()]
+        .filter((p) => normal.has(p.id) && !unresolved.has(p.id))
+        .reduce((sum, p) => sum + cents(p.amount), 0) / 100,
+  }
+}

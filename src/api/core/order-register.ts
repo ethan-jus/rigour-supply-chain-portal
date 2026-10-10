@@ -611,6 +611,7 @@ export const getMonthlyPerformance = (params: { monthFrom: string; monthTo: stri
 
 /** 按图片记录的凭证信息；voucherAmount 不参与回款汇总。 */
 export interface PaymentVoucherTransaction {
+  paidTime?: string | null
   voucherKey: string
   voucherAmount: number | null
   transactionNo: string | null

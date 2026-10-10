@@ -25,6 +25,9 @@
           <p>
             日期、客户和业务员只筛选核查组，关联金额包含跨月回款。无单号、未识别或裁剪改图的凭证可能无法查全。
           </p>
+          <p>
+            金额统计覆盖筛选结果全部页，按有效回款去重。问题金额仅计超出凭证且大于5元的部分；重叠线索按较大超额去重。不确定的回款不计入正确金额。凭证付款时间只取原图可确认的时间。
+          </p>
           <p>风险提示须结合原始凭证核实，不直接认定违规。</p></el-popover
         >
       </div>
@@ -40,6 +43,17 @@
           <span>{{ item.label }}</span
           ><strong>{{ item.count }} <small>组</small></strong>
         </button>
+      </div>
+      <div v-if="data" class="amount-summary">
+        <div class="metric metric--total">
+          <span>涉及回款总额</span><strong>{{ moneyText(amountSummary.total) }}</strong>
+        </div>
+        <div class="metric metric--risk">
+          <span>问题金额</span><strong>{{ moneyText(amountSummary.problem) }}</strong>
+        </div>
+        <div class="metric metric--balanced">
+          <span>正确金额</span><strong>{{ moneyText(amountSummary.correct) }}</strong>
+        </div>
       </div>
       <div class="result-panel">
         <el-form class="filters" label-position="top" @submit.prevent>
@@ -63,8 +77,11 @@
                 :label="label"
                 :value="code" /></el-select
           ></el-form-item>
-          <el-form-item label="交易单号 / 订单号 / 收款编号"
-            ><el-input v-model="filters.keyword" clearable placeholder="输入单号搜索"
+          <el-form-item label="单号搜索" class="filter-keyword"
+            ><el-input
+              v-model="filters.keyword"
+              clearable
+              placeholder="交易单号 / 订单号 / 收款编号"
           /></el-form-item>
           <el-form-item label="人工核查状态"
             ><el-select
@@ -90,11 +107,14 @@
               end-placeholder="结束日期"
               @change="filters.dates ||= []"
           /></el-form-item>
-        </el-form>
+          <el-form-item class="filter-actions"
+            ><el-button plain @click="reset">重置</el-button></el-form-item
+          ></el-form
+        >
         <div class="result-heading">
           <strong
             >核查明细 <span>{{ filtered.length }} 组</span></strong
-          ><el-button plain @click="reset">重置筛选</el-button>
+          ><span>金额统计随筛选更新</span>
         </div>
         <el-table
           v-loading="loading"
@@ -118,7 +138,7 @@
               ></template
             ></el-table-column
           >
-          <el-table-column label="交易单号 / 核查对象" min-width="260"
+          <el-table-column label="交易单号 / 核查对象" width="265"
             ><template #default="{ row }"
               ><el-button link type="primary" @click="openGroup(row as AuditGroup)">{{
                 row.transactionNo ||
@@ -126,6 +146,34 @@
               }}</el-button></template
             ></el-table-column
           >
+          <el-table-column label="凭证付款时间" width="175">
+            <template #default="{ row }"
+              ><div v-for="time in auditPaidTimes(row as AuditGroup)" :key="time" class="aligned-line">
+                {{ time }}
+              </div></template
+            >
+          </el-table-column>
+          <el-table-column label="关联订单号" width="180">
+            <template #default="{ row }"
+              ><div v-for="order in auditOrders(row as AuditGroup)" :key="order.orderId" class="aligned-line">
+                {{ order.orderNo }}
+              </div></template
+            >
+          </el-table-column>
+          <el-table-column label="城市" width="100">
+            <template #default="{ row }"
+              ><div v-for="order in auditOrders(row as AuditGroup)" :key="order.orderId" class="aligned-line">
+                {{ order.city }}
+              </div></template
+            >
+          </el-table-column>
+          <el-table-column label="业务员" width="100">
+            <template #default="{ row }"
+              ><div v-for="order in auditOrders(row as AuditGroup)" :key="order.orderId" class="aligned-line">
+                {{ order.salesperson }}
+              </div></template
+            >
+          </el-table-column>
           <el-table-column label="凭证付款金额" width="125" align="right"
             ><template #default="{ row }">{{
               amount(row.voucherAmount)
@@ -141,9 +189,10 @@
           >
           <el-table-column label="超出金额" width="115" align="right"
             ><template #default="{ row }"
-              ><strong :class="{ danger: row.excessAmount > 5 && !isAuditNormal(row as AuditGroup) }">{{
-                amount(row.excessAmount)
-              }}</strong></template
+              ><strong
+                :class="{ danger: row.excessAmount > 5 && !isAuditNormal(row as AuditGroup) }"
+                >{{ amount(row.excessAmount) }}</strong
+              ></template
             ></el-table-column
           >
           <el-table-column label="回款 / 订单" width="110" align="center"
@@ -188,7 +237,8 @@
       <template v-if="selected">
         <h3>
           {{
-            selected.transactionNo || (selected.kind === 'IMAGE' ? '同图关联回款' : auditResultLabels[selected.result])
+            selected.transactionNo ||
+            (selected.kind === 'IMAGE' ? '同图关联回款' : auditResultLabels[selected.result])
           }}
         </h3>
         <p>
@@ -246,8 +296,10 @@
               style="width: 90px; height: 110px"
             />
             <div>
-              {{ amount(im.voucherAmount) }}<br />{{ im.transactionNo || '无确认单号'
-              }}<br /><small>{{ im.evidenceNote }}</small>
+              {{ amount(im.voucherAmount) }}<br />{{ im.transactionNo || '无确认单号' }}<br /><span
+                v-if="im.paidTime"
+                >{{ displayDateTime(im.paidTime) }}<br /></span
+              ><small>{{ im.evidenceNote }}</small>
             </div>
           </div>
           <p v-if="!imageLoading && !images.length && !imageError">
@@ -314,6 +366,9 @@ import {
   filterAuditGroups,
   isAuditNormal,
   applyAuditReview,
+  auditAmounts,
+  auditOrders,
+  auditPaidTimes,
 } from '@/utils/payment-voucher-audit'
 import { moneyText } from '@/utils/order-register-status'
 import { displayDateTime } from '@/utils/business-date'
@@ -336,6 +391,7 @@ const filters = reactive({
   review: '',
 })
 const filtered = computed(() => filterAuditGroups(data.value?.groups || [], filters))
+const amountSummary = computed(() => auditAmounts(filtered.value, data.value?.groups || []))
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * 30, page.value * 30))
 watch(filters, () => {
   page.value = 1
@@ -517,7 +573,8 @@ async function saveReview() {
   font-size: 12px;
   color: #64748b;
 }
-.summary {
+.summary,
+.amount-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
@@ -561,7 +618,7 @@ async function saveReview() {
   background: #eff6ff;
   box-shadow: inset 0 2px #2563eb;
 }
-.metric:hover,
+.summary .metric:hover,
 .metric:focus-visible {
   border-color: #2563eb;
 }
@@ -573,10 +630,46 @@ async function saveReview() {
   padding: 16px;
 }
 .filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
 }
+.filters :deep(.el-form-item) {
+  flex: 0 0 170px;
+}
+.filters .filter-keyword {
+  flex-basis: 270px;
+}
+.filters .filter-wide {
+  flex-basis: 300px;
+}
+.filters .filter-actions {
+  flex-basis: auto;
+}
+.amount-summary .metric {
+  cursor: default;
+  background: #f8fafc;
+}
+.metric--total strong {
+  color: #2563eb;
+}
+.summary .metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 16px;
+}
+.summary .metric strong {
+  font-size: 20px;
+  margin-top: 0;
+}
+.aligned-line {
+  line-height: 24px;
+  min-height: 24px;
+  white-space: nowrap;
+}
+
 .filters :deep(.el-form-item) {
   margin-bottom: 0;
   min-width: 0;
@@ -591,9 +684,6 @@ async function saveReview() {
 .filters :deep(.el-date-editor) {
   width: 100%;
   min-width: 0;
-}
-.filter-wide {
-  grid-column: span 2;
 }
 .result-heading {
   margin: 16px 0 12px;
@@ -659,14 +749,13 @@ small {
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 1100px) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 760px) {
-  .summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .summary,
+  .amount-summary {
+    grid-template-columns: 1fr;
+  }
+  .filters :deep(.el-form-item) {
+    flex: 1 1 200px;
   }
   .audit-header {
     align-items: flex-start;

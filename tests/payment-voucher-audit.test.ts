@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterAuditGroups, applyAuditReview } from '../src/utils/payment-voucher-audit'
+import { filterAuditGroups, applyAuditReview, auditAmounts, auditPaidTimes, auditOrders } from '../src/utils/payment-voucher-audit'
 import type { AuditGroup } from '../src/api/core/payment-voucher-audit'
 const g = {
   kind: 'TRANSACTION',
@@ -150,5 +150,42 @@ describe('voucher audit group filters', () => {
     expect(filterAuditGroups([group], { ...filters, result: '', status: 'PENDING' })).toHaveLength(
       1,
     )
+  })
+})
+
+describe('voucher audit columns and amount totals', () => {
+  it('uses only matching original proof times, never receipt time', () => {
+    const group = { ...g, payments: [{ ...g.payments[0], evidence: [
+      { key: 'a', amount: 300, transactionNo: 'T', note: '', paidTime: '2026-08-03T08:45:38Z' },
+      { key: 'b', amount: 100, transactionNo: 'OTHER', note: '', paidTime: '2026-09-30T00:00:00Z' },
+    ] }] }
+    expect(auditPaidTimes(group)).toEqual(['2026-08-03 16:45:38'])
+    expect(auditPaidTimes(g)).toEqual([])
+  })
+  it('keeps order, city and salesperson aligned and deduplicates installments', () => {
+    const rows = auditOrders({ ...g, payments: [
+      { ...g.payments[0], city: '长沙市', salesperson: '章可伟' },
+      { ...g.payments[0], id: 'installment', city: '长沙市', salesperson: '章可伟' },
+      { ...g.payments[1], city: '西安市', salesperson: '马冬平' },
+    ] })
+    expect(rows.map((p) => [p.orderNo, p.city, p.salesperson])).toEqual([
+      ['SO1', '长沙市', '章可伟'], ['SO2', '西安市', '马冬平'],
+    ])
+  })
+  it('deduplicates receipts and overlapping image risks, excludes cancelled amounts', () => {
+    const image = { ...g, key: 'image', kind: 'IMAGE', payments: [...g.payments, { ...g.payments[0], id: 'cancelled', excluded: true }] }
+    expect(auditAmounts([g, image], [g, image])).toEqual({ total: 600, problem: 300, correct: 0 })
+  })
+  it('normal and tolerated receipts count as correct, pending does not', () => {
+    const normal = { ...g, result: 'REVIEWED_NORMAL' }
+    expect(auditAmounts([normal], [normal])).toEqual({ total: 600, problem: 0, correct: 600 })
+    const tolerated = { ...g, result: 'TOLERATED', excessAmount: 5 }
+    expect(auditAmounts([tolerated], [tolerated]).problem).toBe(0)
+    expect(auditAmounts([normal], [normal, { ...g, key: 'pending', result: 'PENDING_ALLOCATION', excessAmount: null }]).correct).toBe(0)
+  })
+  it('totals every filtered page and preserves known split transaction excesses', () => {
+    const groups = Array.from({ length: 31 }, (_, i) => ({ ...g, key: `tx${i}`, payments: g.payments.map((p) => ({ ...p, id: `${i}-${p.id}` })) }))
+    expect(auditAmounts(groups, groups)).toEqual({ total: 18600, problem: 9300, correct: 0 })
+    expect(auditAmounts([g, { ...g, key: 'second', excessAmount: 10 }], [g]).problem).toBe(310)
   })
 })
