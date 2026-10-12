@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterAuditGroups, applyAuditReview, auditAmounts, auditPaidTimes, auditOrders } from '../src/utils/payment-voucher-audit'
+import { filterAuditGroups, applyAuditReview, auditAmounts, auditPaidTimes, auditOrders, sortAuditGroups } from '../src/utils/payment-voucher-audit'
 import type { AuditGroup } from '../src/api/core/payment-voucher-audit'
 const g = {
   kind: 'TRANSACTION',
@@ -187,5 +187,86 @@ describe('voucher audit columns and amount totals', () => {
     const groups = Array.from({ length: 31 }, (_, i) => ({ ...g, key: `tx${i}`, payments: g.payments.map((p) => ({ ...p, id: `${i}-${p.id}` })) }))
     expect(auditAmounts(groups, groups)).toEqual({ total: 18600, problem: 9300, correct: 0 })
     expect(auditAmounts([g, { ...g, key: 'second', excessAmount: 10 }], [g]).problem).toBe(310)
+  })
+})
+
+describe('voucher payment date and city queries', () => {
+  const group: AuditGroup = { ...g, payments: g.payments.map((p, i) => ({
+    ...p,
+    city: i === 0 ? '长沙市' : '西安市',
+    salesperson: i === 0 ? '张三' : '李四',
+    evidence: [{ key: `proof-${i}`, amount: 300, transactionNo: 'T', note: null,
+      paidTime: i === 0 ? '2026-08-31T16:00:00Z' : '2026-09-30T15:59:59Z' }],
+  })) }
+  const september = ['2026-09-01', '2026-09-30']
+
+  it('filters by image date in China time, independently of system receipt date', () => {
+    expect(filterAuditGroups([group], { ...filters, voucherDates: september })).toEqual([group])
+    expect(filterAuditGroups([group], { ...filters, voucherDates: ['2026-08-01', '2026-08-31'] })).toEqual([])
+    expect(filterAuditGroups([g], { ...filters, voucherDates: september })).toEqual([])
+    expect(filterAuditGroups([group], { ...filters, voucherDates: september, dates: ['2026-08-01', '2026-08-31'] })).toEqual([group])
+  })
+
+  it('keeps all linked cities and months when one city matches', () => {
+    const out = filterAuditGroups([group], { ...filters, city: '长沙市' })
+    expect(out).toEqual([group])
+    expect(out[0]!.payments).toHaveLength(2)
+    expect(auditAmounts(out, [group])).toEqual({ total: 600, problem: 300, correct: 0 })
+    expect(filterAuditGroups([group], { ...filters, city: '长沙' })).toEqual([])
+  })
+
+  it('requires city, salesperson and voucher date to match the same payment', () => {
+    expect(filterAuditGroups([group], { ...filters, city: '长沙市', salesperson: '李四' })).toEqual([])
+    expect(filterAuditGroups([group], { ...filters, city: '长沙市', voucherDates: ['2026-09-30', '2026-09-30'] })).toEqual([])
+    expect(filterAuditGroups([group], { ...filters, city: '西安市', voucherDates: ['2026-09-30', '2026-09-30'] })).toEqual([group])
+  })
+
+  it('ignores unrelated transaction images and cancelled payments', () => {
+    const unrelated = { ...group, transactionNo: 'OTHER' }
+    expect(filterAuditGroups([unrelated], { ...filters, voucherDates: september })).toEqual([])
+    const image = { ...group, kind: 'IMAGE', imageKey: 'proof-0' }
+    expect(filterAuditGroups([image], { ...filters, voucherDates: ['2026-09-30', '2026-09-30'] })).toEqual([])
+    const cancelled = { ...group, payments: group.payments.map((p) => ({ ...p, excluded: true })) }
+    expect(filterAuditGroups([cancelled], { ...filters, voucherDates: september })).toEqual([])
+  })
+
+  it('accepts day and minute precision and clears both new filters', () => {
+    const day = { ...group, payments: [{ ...group.payments[0]!, evidence: [{
+      ...group.payments[0]!.evidence[0]!, paidTimePrecision: 'DAY' as const,
+    }] }] }
+    expect(filterAuditGroups([day], { ...filters, voucherDates: ['2026-09-01', '2026-09-01'] })).toEqual([day])
+    const minute = { ...day, payments: [{ ...day.payments[0]!, evidence: [{
+      ...day.payments[0]!.evidence[0]!, paidTimePrecision: 'MINUTE' as const,
+    }] }] }
+    expect(filterAuditGroups([minute], { ...filters, voucherDates: september })).toEqual([minute])
+    expect(filterAuditGroups([g, group], { ...filters, city: '', voucherDates: [] })).toEqual([g, group])
+  })
+
+  it('does not bring normal combined payments back into the problem queue', () => {
+    const normal = { ...group, result: 'REVIEWED_NORMAL' }
+    expect(filterAuditGroups([normal], { ...filters, city: '长沙市', voucherDates: september })).toEqual([])
+  })
+
+  it('sorts all results before pagination, keeps missing dates last and does not mutate', () => {
+    const rows = Array.from({ length: 35 }, (_, i) => ({ ...group, key: `${i}`, payments: [{
+      ...group.payments[0]!, evidence: [{ ...group.payments[0]!.evidence[0]!,
+        paidTime: new Date(Date.UTC(2026, 7, i + 1)).toISOString() }],
+    }] }))
+    const input = [g, ...rows]
+    const sorted = sortAuditGroups(input, 'descending')
+    expect(sorted.slice(0, 30).map((x) => x.key)).toEqual(rows.slice(5).reverse().map((x) => x.key))
+    expect(sorted.at(-1)).toBe(g)
+    expect(sortAuditGroups(input, 'ascending')[0]).toBe(rows[0])
+    expect(sortAuditGroups(input, 'ascending').at(-1)).toBe(g)
+    expect(sortAuditGroups(input, null)).toEqual(input)
+    expect(input[0]).toBe(g)
+  })
+
+  it('uses earliest date for ascending and latest for descending in multi-date groups', () => {
+    const middle = { ...group, key: 'middle', payments: [{ ...group.payments[0]!, evidence: [{
+      ...group.payments[0]!.evidence[0]!, paidTime: '2026-09-15T00:00:00Z',
+    }] }] }
+    expect(sortAuditGroups([middle, group], 'ascending')[0]).toBe(group)
+    expect(sortAuditGroups([middle, group], 'descending')[0]).toBe(group)
   })
 })

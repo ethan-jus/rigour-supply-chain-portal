@@ -23,7 +23,7 @@
             按完整交易单号与相同原图核查。金额相符的合并支付、金额差额不超过5元以及人工确认正常的核查组归入正常。
           </p>
           <p>
-            日期、客户和业务员只筛选核查组，关联金额包含跨月回款。无单号、未识别或裁剪改图的凭证可能无法查全。
+            日期、城市、客户和业务员只筛选核查组，关联金额包含跨月回款。无单号、未识别或裁剪改图的凭证可能无法查全。
           </p>
           <p>
             金额统计覆盖筛选结果全部页，按有效回款去重。问题金额仅计超出凭证且大于5元的部分；重叠线索按较大超额去重。不确定的回款不计入正确金额。凭证付款时间只取原图可确认的时间。
@@ -57,72 +57,100 @@
       </div>
       <div class="result-panel">
         <el-form class="filters" label-position="top" @submit.prevent>
-          <el-form-item label="核查状态"
-            ><el-select
-              v-model="filters.status"
-              aria-label="核查状态"
-              placeholder="全部状态"
-              @change="filters.result = ''"
-              ><el-option label="异常和待核查" value="ATTENTION" /><el-option
-                label="正常"
-                value="NORMAL" /><el-option label="待核查" value="PENDING" /><el-option
-                label="已确认异常"
-                value="CONFIRMED_DUPLICATE" /><el-option label="全部状态" value="" /></el-select
-          ></el-form-item>
-          <el-form-item label="核查类型"
-            ><el-select v-model="filters.result" aria-label="核查类型" placeholder="全部类型"
-              ><el-option label="全部类型" value="" /><el-option
-                v-for="(label, code) in availableResultLabels"
-                :key="code"
-                :label="label"
-                :value="code" /></el-select
-          ></el-form-item>
-          <el-form-item label="单号搜索" class="filter-keyword"
-            ><el-input
-              v-model="filters.keyword"
-              clearable
-              placeholder="交易单号 / 订单号 / 收款编号"
-          /></el-form-item>
-          <el-form-item label="人工核查状态"
-            ><el-select
-              v-model="filters.review"
-              aria-label="人工核查状态"
-              placeholder="全部处理状态"
-              ><el-option label="全部处理状态" value="" /><el-option
-                label="未核查 / 需复核"
-                value="PENDING" /><el-option label="数据变化需复核" value="STALE" /></el-select
-          ></el-form-item>
-          <el-form-item label="业务员"
-            ><el-input v-model="filters.salesperson" clearable placeholder="输入业务员"
-          /></el-form-item>
-          <el-form-item label="客户"
-            ><el-input v-model="filters.customer" clearable placeholder="输入客户名称"
-          /></el-form-item>
-          <el-form-item label="回款日期" class="filter-wide"
-            ><el-date-picker
-              v-model="filters.dates"
-              type="daterange"
-              value-format="YYYY-MM-DD"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              @change="filters.dates ||= []"
-          /></el-form-item>
-          <el-form-item class="filter-actions"
-            ><el-button plain @click="reset">重置</el-button></el-form-item
-          ></el-form
-        >
+          <div class="filter-row">
+            <el-form-item label="核查状态"
+              ><el-select
+                v-model="filters.status"
+                aria-label="核查状态"
+                placeholder="全部状态"
+                @change="filters.result = ''"
+                ><el-option label="异常和待核查" value="ATTENTION" /><el-option
+                  label="正常"
+                  value="NORMAL" /><el-option label="待核查" value="PENDING" /><el-option
+                  label="已确认异常"
+                  value="CONFIRMED_DUPLICATE" /><el-option label="全部状态" value="" /></el-select
+            ></el-form-item>
+            <el-form-item label="核查类型"
+              ><el-select v-model="filters.result" aria-label="核查类型" placeholder="全部类型"
+                ><el-option label="全部类型" value="" /><el-option
+                  v-for="(label, code) in availableResultLabels"
+                  :key="code"
+                  :label="label"
+                  :value="code" /></el-select
+            ></el-form-item>
+            <el-form-item label="单号搜索" class="filter-keyword"
+              ><el-input
+                v-model="filters.keyword"
+                clearable
+                placeholder="交易单号 / 订单号 / 收款编号"
+            /></el-form-item>
+            <el-form-item label="城市"
+              ><el-select
+                v-model="filters.city"
+                aria-label="城市"
+                filterable
+                clearable
+                placeholder="全部城市"
+                ><el-option
+                  v-for="city in cityOptions"
+                  :key="city"
+                  :label="city"
+                  :value="city" /></el-select
+            ></el-form-item>
+            <el-form-item label="业务员"
+              ><el-input v-model="filters.salesperson" clearable placeholder="输入业务员"
+            /></el-form-item>
+            <el-form-item label="客户"
+              ><el-input v-model="filters.customer" clearable placeholder="输入客户名称"
+            /></el-form-item>
+          </div>
+          <div class="filter-row">
+            <el-form-item label="凭证付款时间" class="filter-wide"
+              ><el-date-picker
+                v-model="filters.voucherDates"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                start-placeholder="付款开始日期"
+                end-placeholder="付款结束日期"
+                @change="filters.voucherDates ||= []"
+            /></el-form-item>
+            <el-form-item label="回款日期" class="filter-wide"
+              ><el-date-picker
+                v-model="filters.dates"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                start-placeholder="回款开始日期"
+                end-placeholder="回款结束日期"
+                @change="filters.dates ||= []"
+            /></el-form-item>
+            <el-form-item label="人工核查状态"
+              ><el-select
+                v-model="filters.review"
+                aria-label="人工核查状态"
+                placeholder="全部处理状态"
+                ><el-option label="全部处理状态" value="" /><el-option
+                  label="未核查 / 需复核"
+                  value="PENDING" /><el-option label="数据变化需复核" value="STALE" /></el-select
+            ></el-form-item>
+            <el-form-item class="filter-actions"
+              ><el-button plain @click="reset">重置</el-button></el-form-item
+            >
+          </div>
+        </el-form>
         <div class="result-heading">
           <strong
             >核查明细 <span>{{ filtered.length }} 组</span></strong
           ><span>金额统计随筛选更新</span>
         </div>
         <el-table
+          ref="auditTable"
           v-loading="loading"
           :data="pageRows"
           stripe
           :max-height="640"
           row-key="key"
           @row-dblclick="openGroup"
+          @sort-change="changeSort"
         >
           <el-table-column label="核查类型" width="140"
             ><template #default="{ row }"
@@ -146,30 +174,51 @@
               }}</el-button></template
             ></el-table-column
           >
-          <el-table-column label="凭证付款时间" width="175">
+          <el-table-column
+            label="凭证付款时间"
+            prop="voucherPaidTime"
+            sortable="custom"
+            width="175"
+          >
             <template #default="{ row }"
-              ><div v-for="time in auditPaidTimes(row as AuditGroup)" :key="time" class="aligned-line">
+              ><div
+                v-for="time in auditPaidTimes(row as AuditGroup)"
+                :key="time"
+                class="aligned-line"
+              >
                 {{ time }}
               </div></template
             >
           </el-table-column>
           <el-table-column label="关联订单号" width="180">
             <template #default="{ row }"
-              ><div v-for="order in auditOrders(row as AuditGroup)" :key="order.orderId" class="aligned-line">
+              ><div
+                v-for="order in auditOrders(row as AuditGroup)"
+                :key="order.orderId"
+                class="aligned-line"
+              >
                 {{ order.orderNo }}
               </div></template
             >
           </el-table-column>
           <el-table-column label="城市" width="100">
             <template #default="{ row }"
-              ><div v-for="order in auditOrders(row as AuditGroup)" :key="order.orderId" class="aligned-line">
+              ><div
+                v-for="order in auditOrders(row as AuditGroup)"
+                :key="order.orderId"
+                class="aligned-line"
+              >
                 {{ order.city }}
               </div></template
             >
           </el-table-column>
           <el-table-column label="业务员" width="100">
             <template #default="{ row }"
-              ><div v-for="order in auditOrders(row as AuditGroup)" :key="order.orderId" class="aligned-line">
+              ><div
+                v-for="order in auditOrders(row as AuditGroup)"
+                :key="order.orderId"
+                class="aligned-line"
+              >
                 {{ order.salesperson }}
               </div></template
             >
@@ -348,7 +397,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type TableInstance } from 'element-plus'
 import {
   scanPaymentVouchers,
   reviewPaymentVouchers,
@@ -369,6 +418,8 @@ import {
   auditAmounts,
   auditOrders,
   auditPaidTimes,
+  sortAuditGroups,
+  type AuditPaidTimeSortOrder,
 } from '@/utils/payment-voucher-audit'
 import { moneyText } from '@/utils/order-register-status'
 import { displayDateTime } from '@/utils/business-date'
@@ -388,12 +439,26 @@ const filters = reactive({
   keyword: '',
   salesperson: '',
   customer: '',
+  city: '',
+  voucherDates: [] as string[],
   dates: [] as string[],
   review: '',
 })
 const filtered = computed(() => filterAuditGroups(data.value?.groups || [], filters))
+const cityOptions = computed(() =>
+  [
+    ...new Set(
+      (data.value?.groups || []).flatMap((g) =>
+        g.payments.map((p) => p.city?.trim()).filter((city): city is string => !!city),
+      ),
+    ),
+  ].sort((a, b) => a.localeCompare(b, 'zh-CN')),
+)
+const auditTable = ref<TableInstance>()
+const sortOrder = ref<AuditPaidTimeSortOrder>(null)
+const sorted = computed(() => sortAuditGroups(filtered.value, sortOrder.value))
 const amountSummary = computed(() => auditAmounts(filtered.value, data.value?.groups || []))
-const pageRows = computed(() => filtered.value.slice((page.value - 1) * 30, page.value * 30))
+const pageRows = computed(() => sorted.value.slice((page.value - 1) * 30, page.value * 30))
 watch(filters, () => {
   page.value = 1
 })
@@ -409,6 +474,10 @@ const imagePayment = ref(''),
 let generation = 0,
   imageGeneration = 0
 const amount = (v: number | null) => (v == null ? '未确认' : moneyText(v))
+function changeSort({ order }: { order: AuditPaidTimeSortOrder }) {
+  sortOrder.value = order
+  page.value = 1
+}
 function reset() {
   Object.assign(filters, {
     status: 'ATTENTION',
@@ -416,9 +485,13 @@ function reset() {
     keyword: '',
     salesperson: '',
     customer: '',
+    city: '',
+    voucherDates: [],
     dates: [],
     review: '',
   })
+  sortOrder.value = null
+  auditTable.value?.clearSort()
 }
 onMounted(() => {
   void scan()
@@ -631,6 +704,10 @@ async function saveReview() {
   padding: 16px;
 }
 .filters {
+  display: grid;
+  gap: 12px;
+}
+.filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;

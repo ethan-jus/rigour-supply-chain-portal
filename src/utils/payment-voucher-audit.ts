@@ -1,5 +1,5 @@
 import { displayVoucherPaidTime } from './payment-voucher-rows'
-import type { AuditGroup } from '@/api/core/payment-voucher-audit'
+import type { AuditGroup, AuditPayment } from '@/api/core/payment-voucher-audit'
 import { displayDateTime } from './business-date'
 export const auditResultLabels: Record<string, string> = {
   EXCESS: '疑似重复计入',
@@ -52,6 +52,8 @@ export function filterAuditGroups(
     customer: string
     dates: string[]
     review: string
+    city?: string
+    voucherDates?: string[]
   },
 ) {
   return groups.filter((g) => {
@@ -76,6 +78,13 @@ export function filterAuditGroups(
       (p) =>
         (!filters.salesperson || p.salesperson?.includes(filters.salesperson)) &&
         (!filters.customer || p.customer?.includes(filters.customer)) &&
+        (!filters.city || p.city?.trim() === filters.city) &&
+        (!filters.voucherDates?.length ||
+          paymentPaidTimes(g, p).some(
+            (time) =>
+              time.slice(0, 10) >= filters.voucherDates![0] &&
+              time.slice(0, 10) <= filters.voucherDates![1],
+          )) &&
         (!filters.dates.length ||
           (!!p.time &&
             displayDateTime(p.time).slice(0, 10) >= filters.dates[0] &&
@@ -88,27 +97,41 @@ export function filterAuditGroups(
 export function auditOrders(group: AuditGroup) {
   return [...new Map(group.payments.map((p) => [p.orderId, p])).values()]
 }
-export function auditPaidTimes(group: AuditGroup) {
+function paymentPaidTimes(group: AuditGroup, payment: AuditPayment) {
+  if (payment.excluded) return []
   const normalize = (s: string | null) => s?.trim().toUpperCase()
-  return [
-    ...new Set(
-      group.payments
-        .filter((p) => !p.excluded)
-        .flatMap((p) =>
-          p.evidence
-            .filter(
-              (e) =>
-                e.paidTime &&
-                (group.kind === 'TRANSACTION'
-                  ? normalize(e.transactionNo) === normalize(group.transactionNo)
-                  : group.kind === 'IMAGE'
-                    ? e.key === group.imageKey
-                    : true),
-            )
-            .map((e) => displayVoucherPaidTime(e)),
-        ),
-    ),
-  ].sort()
+  return payment.evidence
+    .filter(
+      (e) =>
+        e.paidTime &&
+        (group.kind === 'TRANSACTION'
+          ? normalize(e.transactionNo) === normalize(group.transactionNo)
+          : group.kind === 'IMAGE'
+            ? e.key === group.imageKey
+            : true),
+    )
+    .map(displayVoucherPaidTime)
+    .filter((time) => /^\d{4}-\d{2}-\d{2}/.test(time))
+}
+export function auditPaidTimes(group: AuditGroup) {
+  return [...new Set(group.payments.flatMap((p) => paymentPaidTimes(group, p)))].sort()
+}
+export type AuditPaidTimeSortOrder = 'ascending' | 'descending' | null
+
+/** 全量排序后再分页；多日期组升序取最早、降序取最近，无日期始终置后。 */
+export function sortAuditGroups(groups: AuditGroup[], order: AuditPaidTimeSortOrder) {
+  if (!order) return groups
+  return groups
+    .map((group) => {
+      const times = auditPaidTimes(group)
+      return { group, time: order === 'ascending' ? times[0] : times.at(-1) }
+    })
+    .sort((a, b) => {
+      if (!a.time) return b.time ? 1 : 0
+      if (!b.time) return -1
+      return a.time.localeCompare(b.time) * (order === 'ascending' ? 1 : -1)
+    })
+    .map(({ group }) => group)
 }
 export function auditAmounts(groups: AuditGroup[], allGroups: AuditGroup[]) {
   const cents = (v: number) => Math.round(v * 100)
