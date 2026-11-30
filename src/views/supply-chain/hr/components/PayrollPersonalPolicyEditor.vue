@@ -176,7 +176,7 @@ watch(
       const history = await hrOrganizationApi.assignments(current.id)
       if (current.entryDate) businessDate(current.entryDate)
       for (const assignment of history) {
-        businessDate(assignment.effectiveFrom)
+        businessDate(assignment.payrollEffectiveFrom ?? assignment.effectiveFrom)
         if (assignment.effectiveTo) businessDate(assignment.effectiveTo)
       }
       if (request !== employmentRequest) return
@@ -208,7 +208,7 @@ const assignedDepartment = computed(() => {
     assignments.value
       .filter(
         (row) =>
-          businessInstant(row.effectiveFrom).getTime() < until &&
+          businessInstant(row.payrollEffectiveFrom ?? row.effectiveFrom).getTime() < until &&
           (!row.effectiveTo || businessInstant(row.effectiveTo).getTime() > from),
       )
       .map((row) => row.departmentId),

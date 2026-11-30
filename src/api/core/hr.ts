@@ -253,6 +253,7 @@ export interface HrAssignment {
   positionCode: string
   positionName: string
   effectiveFrom: string
+  payrollEffectiveFrom?: string | null
   effectiveTo: string | null
 }
 function departmentResponse(value: unknown): HrDepartment {

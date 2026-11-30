@@ -221,25 +221,33 @@ const assignment = (patch: Partial<HrAssignment> = {}): HrAssignment => ({
   effectiveTo: null,
   ...patch,
 })
+const october = {
+  name: '十月销售补贴',
+  from: '2026-10-01',
+  to: '2026-10-31',
+  nextName: '十一月销售补贴',
+  nextFrom: '2026-11-01',
+}
 async function openForEmployment(
   history: HrAssignment[] = [assignment()],
   linked: string | null = null,
   entryDate = '2026-10-14T16:00:00Z',
+  month = october,
 ) {
-  const correct = plan('十月销售补贴')
-  correct.definition.effectiveFrom = '2026-10-01'
-  correct.definition.effectiveTo = '2026-10-31'
-  const future = plan('十一月销售补贴')
-  future.definition.effectiveFrom = '2026-11-01'
+  const correct = plan(month.name)
+  correct.definition.effectiveFrom = month.from
+  correct.definition.effectiveTo = month.to
+  const future = plan(month.nextName)
+  future.definition.effectiveFrom = month.nextFrom
   const otherDepartment = plan('其他部门补贴')
   otherDepartment.definition.departmentIds = [2]
   const otherRole = plan('总部补贴')
   otherRole.definition.role = 'HEADQUARTERS'
-  const stopped = plan('十月停用补贴', {
+  const stopped = plan('当月停用补贴', {
     stateChanges: [
       {
         revision: 1,
-        effectiveMonth: '2026-10',
+        effectiveMonth: month.from.slice(0, 7),
         enabled: false,
         reason: '停用',
         actor: 'HR',
@@ -272,7 +280,7 @@ async function openForEmployment(
   })
   vi.mocked(hrOrganizationApi.assignments).mockResolvedValue(history)
   const form = newPayrollScheme()
-  form.effectiveFrom = '2026-10-01'
+  form.effectiveFrom = month.from
   form.personalPolicy = {
     exemptDays: [],
     allowanceVersionId: linked,
@@ -304,6 +312,67 @@ describe('个人补贴按所选档案的任职和生效月关联', () => {
     await flushPromises()
     expect(wrapper.vm.validate()).toBeNull()
     expect(form.personalPolicy?.allowanceVersionId).toBe('十月销售补贴')
+  })
+  it.each([
+    {
+      boundary: '十月月中',
+      month: october,
+      priorFrom: '2026-09-01',
+      entryDate: '2026-10-23T16:00:00Z',
+      registeredAt: '2026-11-03T05:52:47Z',
+    },
+    {
+      boundary: '跨年零点',
+      month: {
+        name: '一月销售补贴',
+        from: '2027-01-01',
+        to: '2027-01-31',
+        nextName: '二月销售补贴',
+        nextFrom: '2027-02-01',
+      },
+      priorFrom: '2026-12-01',
+      entryDate: '2026-12-31T16:00:00Z',
+      registeredAt: '2027-02-03T05:52:47Z',
+    },
+    {
+      boundary: '闰月末日',
+      month: {
+        name: '二月销售补贴',
+        from: '2028-02-01',
+        to: '2028-02-29',
+        nextName: '三月销售补贴',
+        nextFrom: '2028-03-01',
+      },
+      priorFrom: '2028-01-01',
+      entryDate: '2028-02-28T16:00:00Z',
+      registeredAt: '2028-03-03T05:52:47Z',
+    },
+  ])(
+    '$boundary晚登记首任职时按薪酬生效日匹配补贴',
+    async ({ month, priorFrom, entryDate, registeredAt }) => {
+      const term = assignment({ effectiveFrom: registeredAt, payrollEffectiveFrom: entryDate })
+      const form = await openForEmployment([term], month.name, entryDate, month)
+      expect(offeredPlans()).toEqual([month.name])
+      expect(wrapper.vm.validate()).toBeNull()
+      expect(term.effectiveFrom).toBe(registeredAt)
+
+      await wrapper.setProps({ modelValue: { ...form, effectiveFrom: priorFrom } })
+      expect(offeredPlans()).toEqual([])
+      expect(wrapper.vm.validate()).toContain('早于该员工档案的入职月份')
+
+      await wrapper.setProps({ modelValue: { ...form, effectiveFrom: month.nextFrom } })
+      expect(offeredPlans()).toEqual([month.nextName])
+      expect(form.personalPolicy?.allowanceVersionId).toBe(month.name)
+    },
+  )
+  it('后端未提供薪酬生效日时继续使用原任职起始日', async () => {
+    await openForEmployment(
+      [assignment({ effectiveFrom: '2026-11-03T05:52:47Z' })],
+      '十月销售补贴',
+      '2026-10-23T16:00:00Z',
+    )
+    expect(offeredPlans()).toEqual([])
+    expect(wrapper.vm.validate()).toContain('没有唯一有效的任职部门')
   })
   it('按薪资生效月份筛选而非今天；改变月份后原关联不自动覆盖', async () => {
     const form = await openForEmployment([assignment()], '十月销售补贴')
