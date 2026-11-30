@@ -5,9 +5,27 @@ import type {
   PayrollRecord,
 } from '@/api/core/payroll'
 import { payrollUnitName } from './payroll-dictionaries'
+import { payrollExpenseAttribution } from './payroll-workflow'
 
 const moneyFormat = '#,##0.00;[Red]-#,##0.00;0.00'
 const numeric = (value: number | null | undefined): CellValue => (value == null ? '-' : value)
+
+function orderCities(row: PayrollPerformanceExport): PayrollPerformanceCityBreakdown[] {
+  return row.cityBreakdown ?? [
+    {
+      cityCode: null,
+      cityName: null,
+      categories: row.categories,
+      salesAmount: row.salesAmount,
+      collectionAmount: row.collectionAmount,
+      commission: row.commission,
+    },
+  ]
+}
+
+function orderCityLabel(city: PayrollPerformanceCityBreakdown): string {
+  return city.cityCode?.trim() ? city.cityName?.trim() || city.cityCode.trim() : '城市待核对'
+}
 const quantity = (item: PayrollPerformanceExport['clothSales'][number] | undefined): CellValue => {
   if (!item || !Array.isArray(item.quantities))
     throw new Error('业绩服务尚未提供按单位付清数量，请更新HR服务后重新导出')
@@ -85,9 +103,13 @@ export function appendPayrollPerformance(
     throw new Error('业绩来源与所选工资单不一致，请刷新后重新导出')
   const months = [...new Set(records.map((row) => row.month))]
   if (months.length !== 1) throw new Error('业绩汇总表每次只能导出一个月份')
+  const expenseAttribution = new Map(records.map((row) => [row.id, payrollExpenseAttribution(row)]))
   const ordered = [...data].sort(
     (a, b) =>
-      (a.cityName || '').localeCompare(b.cityName || '', 'zh-CN') ||
+      (expenseAttribution.get(a.payrollId) || '').localeCompare(
+        expenseAttribution.get(b.payrollId) || '',
+        'zh-CN',
+      ) ||
       a.employeeName.localeCompare(b.employeeName, 'zh-CN') ||
       a.employeeCode.localeCompare(b.employeeCode),
   )
@@ -100,7 +122,7 @@ export function appendPayrollPerformance(
   page.getCell('A1').value = `${months[0]!.replace('-', '')}供应链项目业绩汇总表`
   for (const [from, to, label] of [
     [1, 1, '序号'],
-    [2, 2, '工资单城市'],
+    [2, 2, '薪酬费用归属'],
     [3, 3, '姓名'],
     [4, 5, '出勤'],
     [6, 7, '打卡'],
@@ -163,7 +185,7 @@ export function appendPayrollPerformance(
     if ((names.get(row.employeeName) ?? 0) > 1) notes.push(`员工编号 ${row.employeeCode}`)
     page.addRow([
       index + 1,
-      row.cityName || '-',
+      expenseAttribution.get(row.payrollId) || '待核定',
       row.employeeName,
       numeric(summary?.expectedDays),
       numeric(summary?.actualDays),
@@ -214,30 +236,33 @@ export function appendPayrollPerformance(
   source.addRow([
     '月份',
     '员工编号',
-    '城市',
+    '订单归属城市',
     '姓名',
     '商品品类',
     '当月销售额（元）',
     '整单付清业绩（元）',
     '工资快照提成（元）',
   ])
-  ordered.forEach((row) =>
-    row.categories.forEach((c) =>
-      source.addRow([
-        row.month,
-        row.employeeCode,
-        row.cityName || '-',
-        row.employeeName,
-        c.name,
-        c.salesAmount,
-        c.collectionAmount,
-        numeric(c.commission),
-      ]),
-    ),
-  )
+  for (const row of ordered) {
+    for (const city of orderCities(row)) {
+      for (const c of city.categories) {
+        source.addRow([
+          row.month,
+          row.employeeCode,
+          orderCityLabel(city),
+          row.employeeName,
+          c.name,
+          numeric(c.salesAmount),
+          numeric(c.collectionAmount),
+          numeric(c.commission),
+        ])
+      }
+    }
+  }
   const end = source.rowCount
   source.addRow([])
   for (const [label, text] of [
+    ['城市', '以订单生效归属城市列示各项金额。缺少归属依据时列为城市待核对。'],
     ['销售', '销售按下单月，按订单应付金额分摊整单优惠。'],
     ['回款', '按当月首次整单付清业绩（含跨月订单）汇总。启用回款人规则的月份以结清回款人归属，已确认工资使用保存的快照。'],
     ['台呢数量', '三组型号按本月首次整单付清订单中的台呢数量统计，包含跨月订单；按订单原单位分别汇总，不换算、不跨单位相加。'],
@@ -256,7 +281,7 @@ export function appendPayrollPerformance(
   }
   source.getRow(1).font = { bold: true }
   source.columns.forEach((c, i) => {
-    c.width = i === 1 ? 28 : i >= 5 ? 23 : 16
+    c.width = i === 1 ? 28 : i === 2 || i >= 5 ? 23 : 16
   })
   for (let r = 2; r <= end; r++)
     for (let c = 6; c <= 8; c++) source.getCell(r, c).numFmt = moneyFormat
@@ -265,35 +290,62 @@ export function appendPayrollPerformance(
   const evidence = workbook.addWorksheet('业绩指标依据')
   evidence.addRow([
     '月份',
-    '城市',
+    '订单归属城市',
     '员工编号',
     '姓名',
     '业务指标',
-    '实际值',
+    '归属口径',
+    '员工或管辖范围实际值',
+    '按订单城市实际值',
     '目标值',
     '权重（%）',
     '核定/规则依据',
   ])
-  for (const row of ordered)
+  for (const row of ordered) {
+    const manager = row.role === 'CITY_MANAGER' || row.role === 'TRAINEE_CITY_MANAGER'
     for (const m of row.metrics || [])
       if (!['CONTACTED_STORE_COUNT', 'ORDERED_STORE_COUNT'].includes(m.code))
         evidence.addRow([
           row.month,
-          row.cityName || '-',
+          '-',
           row.employeeCode,
           row.employeeName,
           m.name,
+          manager ? '管辖范围汇总' : '员工月度汇总',
           numeric(m.actual),
+          '-',
           numeric(m.target),
           numeric(m.weight),
           m.evidence || '-',
         ])
+    if (manager) continue
+    // Per-city actuals do not carry the employee's monthly target or weight.
+    for (const city of orderCities(row)) {
+      for (const [metric, amount, basis] of [
+        ['销售总额', city.salesAmount, '按下单月及订单生效归属城市汇总'],
+        ['整单付清业绩', city.collectionAmount, '按首次整单付清月及订单生效归属城市汇总'],
+      ] as const)
+        evidence.addRow([
+          row.month,
+          orderCityLabel(city),
+          row.employeeCode,
+          row.employeeName,
+          metric,
+          '订单城市明细',
+          '-',
+          numeric(amount),
+          '-',
+          '-',
+          basis,
+        ])
+    }
+  }
   evidence.columns.forEach((c, i) => {
-    c.width = i === 8 ? 65 : i === 2 ? 28 : 20
+    c.width = i === 10 ? 65 : i === 2 || i === 6 ? 28 : 20
   })
   evidence.getRow(1).font = { bold: true }
   evidence.views = [{ state: 'frozen', ySplit: 1 }]
-  evidence.autoFilter = `A1:I${evidence.rowCount}`
+  evidence.autoFilter = `A1:K${evidence.rowCount}`
 }
 
 function appendCitySummary(workbook: Workbook, data: PayrollPerformanceExport[], month: string) {
@@ -315,17 +367,7 @@ function appendCitySummary(workbook: Workbook, data: PayrollPerformanceExport[],
   type CityRow = PayrollPerformanceCityBreakdown & { employeeCode: string; noBreakdown: boolean }
   const groups = new Map<string | null, CityRow[]>()
   for (const row of data) {
-    const cities = row.cityBreakdown ?? [
-      {
-        cityCode: null,
-        cityName: null,
-        categories: row.categories,
-        salesAmount: row.salesAmount,
-        collectionAmount: row.collectionAmount,
-        commission: row.commission,
-      },
-    ]
-    for (const city of cities) {
+    for (const city of orderCities(row)) {
       const cityCode = city.cityCode?.trim() || null
       const rows = groups.get(cityCode) ?? []
       rows.push({ ...city, employeeCode: row.employeeCode, noBreakdown: row.cityBreakdown == null })

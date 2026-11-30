@@ -7,7 +7,12 @@ import {
 } from '@/utils/payroll-commission-detail'
 import type { PayrollRecord, PayrollPerformanceExport } from '@/api/core/payroll'
 import { appendPayrollPerformance } from '@/utils/payroll-performance-export'
-import { payrollPaid, payrollRemaining, payrollStatusLabel } from '@/utils/payroll-workflow'
+import {
+  payrollExpenseAttribution,
+  payrollPaid,
+  payrollRemaining,
+  payrollStatusLabel,
+} from '@/utils/payroll-workflow'
 import { payrollSalaryItems } from '@/utils/payroll-salary-items'
 import { loadPayrollProductUnits, payrollUnitName } from '@/utils/payroll-dictionaries'
 import { appendPayrollPaymentEvidence } from '@/utils/payroll-payment-export'
@@ -22,6 +27,10 @@ function exportReviewIssues(row: PayrollRecord): string[] {
     ))
     if (!issues.length) issues.push('提成金额为空，当前工资单未记录核对原因')
   }
+  const determinedDepartment = row.calculation.input?.departmentOverrideId
+  if (determinedDepartment != null && determinedDepartment !== row.departmentId) {
+    issues.unshift('本月核定部门与工资单保存的部门不一致，请核对费用归属')
+  }
   return [...new Set(issues)]
 }
 
@@ -32,6 +41,19 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
   const { Workbook } = excel.default || excel
   const workbook = new Workbook()
   if (performance) appendPayrollPerformance(workbook, records, performance)
+  const commissionCities = new Map(performance?.map((row) => [
+    row.payrollId,
+    new Map(row.commissionCities?.map((city) => [city.sourceLineId, city])),
+  ]))
+  const commissionCityHeader = performance ? '订单归属城市' : '订单城市（工资快照）'
+  const commissionCity = (
+    row: PayrollRecord,
+    line: PayrollRecord['calculation']['details'][number],
+  ) => {
+    const city = commissionCities.get(row.id)?.get(line.sourceLineId)
+    const code = (performance ? city?.cityCode : line.trace?.cityCode)?.trim()
+    return { code: code || null, label: code ? city?.cityName?.trim() || code : '城市待核对' }
+  }
   const identity = (row: PayrollRecord) => [row.month, row.employeeCode, row.employeeName]
   const headers = ['月份', '员工编号', '姓名']
   const sheet = (
@@ -93,7 +115,7 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
       return [
         ...identity(row),
         row.departmentName,
-        row.calculation.scheme?.scheme.definition.role === 'HEADQUARTERS' ? '总部' : row.cityName,
+        payrollExpenseAttribution(row),
         c.scheme?.scheme.definition.name || '历史规则',
         c.baseSalary,
         c.performance,
@@ -134,7 +156,7 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
       '订单',
       '商品规格',
       '受益角色',
-      '城市',
+      commissionCityHeader,
       '数量',
       '单位',
       '计提基数',
@@ -162,7 +184,7 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
         d.orderNo,
         d.productName,
         commissionRole(d.recipientRoleCode),
-        d.trace?.cityCode,
+        commissionCity(row, d).label,
         d.quantity,
         payrollUnitName(d.unitCode),
         d.trace?.baseAmount,
@@ -200,18 +222,19 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
         }
       >()
       row.calculation.details.forEach((d) => {
+        const city = dimension === 'city' ? commissionCity(row, d) : null
         const label =
           dimension === 'product'
             ? d.productName
             : dimension === 'rule'
               ? d.ruleName || '待关联规则'
-              : d.trace?.cityCode || row.cityName || '待关联城市'
+              : city?.label || '城市待核对'
         const stableKey =
           dimension === 'rule'
             ? `${d.ruleId}:${d.ruleRevision}`
             : dimension === 'product'
               ? `${d.trace?.variantId || label}:${d.unitCode}:${d.trace?.method}:${d.trace?.rate}`
-              : label
+              : JSON.stringify(city?.code ?? null)
         const key = `${stableKey}|${d.recipientRoleCode}`
         const value = groups.get(key) || {
           label,
@@ -275,7 +298,7 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
   )
   sheet('商品型号汇总', ['商品型号', '受益角色', '计提合计（元）', '本期发放（元）'], grouped('product'))
   sheet('商品组汇总', ['规则商品组', '受益角色', '计提合计（元）', '本期发放（元）'], grouped('rule'))
-  sheet('城市汇总', ['城市', '受益角色', '计提合计（元）', '本期发放（元）'], grouped('city'))
+  sheet('城市汇总', [commissionCityHeader, '受益角色', '计提合计（元）', '本期发放（元）'], grouped('city'))
   sheet(
     '城市总绩效汇总',
     [

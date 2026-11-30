@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import type { PayrollRecord } from '@/api/core/payroll'
+import type { PayrollPerformanceExport, PayrollRecord } from '@/api/core/payroll'
 import { buildPayrollWorkbook } from '@/utils/payroll-detail-export'
 import { newPayrollScheme } from '@/utils/payroll-scheme'
 import {
@@ -61,7 +61,103 @@ const record = (code: string): PayrollRecord => ({
   },
 })
 
+const performanceFor = (row: PayrollRecord): PayrollPerformanceExport => ({
+  payrollId: row.id,
+  payrollRevision: row.revision,
+  month: row.month,
+  employeeCode: row.employeeCode,
+  employeeName: row.employeeName,
+  cityName: row.cityName,
+  categories: [],
+  clothSales: ['A300_A500', 'A600_A800', 'SNOOKER'].map((code) => ({
+    code, name: code, salesAmount: 0, quantities: [],
+  })),
+  salesAmount: 0,
+  collectionAmount: 0,
+  refundAmount: 0,
+  collectionTarget: null,
+  salesTarget: null,
+  commission: row.calculation.commission,
+  issues: [],
+  cityCode: null,
+  role: 'SALES',
+  entryDate: null,
+  leaveDate: null,
+  summary: null,
+  metrics: [],
+  collectionTargetBasis: null,
+})
+
 describe('薪酬 Excel', () => {
+  it('完整工作簿逐页回读，订单城市、绩效指标和工资费用归属互不串用', async () => {
+    const wage = record('TRANSFER')
+    wage.departmentName = '宁波市'
+    wage.cityName = '金华旧档案'
+    const performance = performanceFor(wage)
+    const jinhua = { code: 'NOODLES', name: '方便面', salesAmount: 200, collectionAmount: 90, commission: 0.1 }
+    const ningbo = { code: 'CLOTH', name: '台呢', salesAmount: 300, collectionAmount: 410, commission: 0.2 }
+    performance.categories = [
+      jinhua,
+      ningbo,
+      { code: 'ACCESSORIES', name: '台球周边', salesAmount: 0, collectionAmount: 0, commission: 0 },
+    ]
+    performance.salesAmount = 500
+    performance.collectionAmount = 500
+    performance.collectionTarget = 900
+    performance.metrics = [
+      { code: 'FULLY_PAID_RECEIPT_BASIS', name: '整单付清业绩', actual: 500, target: 900, weight: null, evidence: '工资快照' },
+    ]
+    performance.cityBreakdown = [
+      { cityCode: 'JH', cityName: '金华市', categories: [jinhua], ...jinhua },
+      { cityCode: 'NB', cityName: '宁波市', categories: [ningbo], ...ningbo },
+    ]
+    performance.commissionCities = [
+      { sourceLineId: 'TRANSFER-0', cityCode: 'JH', cityName: '金华市' },
+      { sourceLineId: 'TRANSFER-1', cityCode: 'NB', cityName: '宁波市' },
+    ]
+    const standalone = await buildPayrollWorkbook([wage])
+    const workbook = await buildPayrollWorkbook([wage], [performance])
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await workbook.xlsx.writeBuffer())
+    expect(restored.worksheets.map(sheet => sheet.name)).toEqual([
+      '项目业绩汇总', '城市业绩汇总', '品类业绩明细', '业绩指标依据',
+      '薪酬概览', '工资组成', '商品提成明细', '商品分类汇总', '实际使用规则',
+      '商品型号汇总', '商品组汇总', '城市汇总', '城市总绩效汇总', '城市总绩效',
+      '销售绩效', '每日过程明细', '工资更正', '核对事项',
+    ])
+    expect(restored.getWorksheet('项目业绩汇总')!.getCell('B4').value).toBe('宁波市')
+    expect(restored.getWorksheet('薪酬概览')!.getCell('E2').value).toBe('宁波市')
+    const city = restored.getWorksheet('城市业绩汇总')!
+    const category = restored.getWorksheet('品类业绩明细')!
+    const details = restored.getWorksheet('商品提成明细')!
+    const commission = restored.getWorksheet('城市汇总')!
+    for (const [offset, name, sales, receipts, amount] of [
+      [0, '金华市', 200, 90, 0.1],
+      [1, '宁波市', 300, 410, 0.2],
+    ] as const) {
+      expect(category.getCell(`C${offset + 2}`).value).toBe(name)
+      expect(details.getCell(`G${offset + 2}`).value).toBe(name)
+      expect(commission.getCell(`D${offset + 2}`).value).toBe(name)
+      expect(category.getCell(`F${offset + 2}`).value).toBe(sales)
+      expect(city.getCell(`G${offset + 3}`).value).toBe(sales)
+      expect(category.getCell(`G${offset + 2}`).value).toBe(receipts)
+      expect(city.getCell(`H${offset + 3}`).value).toBe(receipts)
+      expect(category.getCell(`H${offset + 2}`).value).toBe(amount)
+      expect(city.getCell(`I${offset + 3}`).value).toBe(amount)
+      expect(commission.getCell(`G${offset + 2}`).value).toBe(amount)
+    }
+    const evidence = restored.getWorksheet('业绩指标依据')!
+    expect(evidence.getCell('I2').value).toBe(900)
+    expect(evidence.getCell('G2').value).toBe(500)
+    expect(['H4', 'H6'].map(cell => evidence.getCell(cell).value)).toEqual([90, 410])
+    expect(['I4', 'I6'].map(cell => evidence.getCell(cell).value)).toEqual(['-', '-'])
+    for (const sheet of standalone.worksheets) {
+      if (['商品提成明细', '城市汇总'].includes(sheet.name)) continue
+      expect(restored.getWorksheet(sheet.name)!.getSheetValues()).toEqual(sheet.getSheetValues())
+    }
+  })
+
   it('提成方法与表单选项一致，标准数值不换算为其他金额', async () => {
     const row = record('A')
     Object.assign(row.calculation.details[0]!, { trace: { method: 'PERCENT', rate: 4 } })
@@ -179,6 +275,70 @@ describe('薪酬 Excel', () => {
     const workbook = await buildPayrollWorkbook([row])
     expect(workbook.getWorksheet('薪酬概览')!.getCell('E2').value).toBe('总部')
     expect(workbook.getWorksheet('实际使用规则')!.getCell('D2').value).toBe('薪资档案')
+  })
+  it('薪酬费用归属取工资单部门快照，核定部门不同明确留痕', async () => {
+    const moved = record('MOVED')
+    moved.departmentName = '宁波市'
+    moved.cityName = '金华'
+    moved.calculation.input.departmentOverrideId = 2
+    const unknown = record('UNKNOWN')
+    unknown.departmentId = null
+    unknown.departmentName = null
+    const legacyHq = record('HQ')
+    legacyHq.calculation.salarySource = {
+      payrollCategory: 'HEADQUARTERS',
+      regularized: null,
+      regularizationDate: null,
+      regularSalary: null,
+      probationSalary: null,
+      effectiveFrom: null,
+    }
+    const workbook = await buildPayrollWorkbook([moved, unknown, legacyHq])
+    const overview = workbook.getWorksheet('薪酬概览')!
+    expect(overview.getCell('D2').value).toBe('宁波市')
+    expect(overview.getCell('E2').value).toBe('宁波市')
+    expect(overview.getCell('N2').value).toBe(4750.3)
+    expect(overview.getCell('S2').value).toContain('本月核定部门与工资单保存的部门不一致')
+    expect(workbook.getWorksheet('核对事项')!.getCell('D2').value)
+      .toContain('本月核定部门与工资单保存的部门不一致')
+    expect(overview.getCell('E3').value).toBe('待核定')
+    expect(overview.getCell('E4').value).toBe('总部')
+    expect(moved.cityName).toBe('金华')
+  })
+  it('整份导出逐笔使用有效订单城市，金额不转入工资单城市或旧提成快照', async () => {
+    const row = record('A')
+    Object.assign(row.calculation.details[0]!, { trace: { cityCode: 'OLD' } })
+    Object.assign(row.calculation.details[1]!, { trace: { cityCode: 'OLD' } })
+    const performance = performanceFor(row)
+    performance.commissionCities = [
+      { sourceLineId: 'A-0', cityCode: 'NINGBO', cityName: '宁波市' },
+      { sourceLineId: 'A-1', cityCode: null, cityName: null },
+    ]
+    const workbook = await buildPayrollWorkbook([row], [performance])
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await workbook.xlsx.writeBuffer())
+    const detail = restored.getWorksheet('商品提成明细')!
+    const groups = restored.getWorksheet('城市汇总')!
+    expect(detail.getCell('G1').value).toBe('订单归属城市')
+    expect(detail.getCell('G2').value).toBe('宁波市')
+    expect(detail.getCell('G3').value).toBe('城市待核对')
+    expect(groups.getCell('D2').value).toBe('宁波市')
+    expect(groups.getCell('G2').value).toBe(0.1)
+    expect(groups.getCell('D3').value).toBe('城市待核对')
+    expect(groups.getCell('G3').value).toBe(0.2)
+  })
+  it('单张工资明细仅显示保存的提成订单城市，缺少时不使用员工档案城市', async () => {
+    const row = record('A')
+    Object.assign(row.calculation.details[0]!, { trace: { cityCode: 'ORDER-CITY' } })
+    const workbook = await buildPayrollWorkbook([row])
+    const detail = workbook.getWorksheet('商品提成明细')!
+    const groups = workbook.getWorksheet('城市汇总')!
+    expect(detail.getCell('G1').value).toBe('订单城市（工资快照）')
+    expect(detail.getCell('G2').value).toBe('ORDER-CITY')
+    expect(detail.getCell('G3').value).toBe('城市待核对')
+    expect(groups.getCell('D2').value).toBe('ORDER-CITY')
+    expect(groups.getCell('D3').value).toBe('城市待核对')
   })
   it('导出全部员工与逐笔明细，商品组合计使用分且文本不变成公式', async () => {
     const workbook = await buildPayrollWorkbook([record('A'), record('B')])

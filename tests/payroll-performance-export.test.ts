@@ -13,6 +13,9 @@ const record = {
   month: '2026-10',
   employeeCode: 'E1',
   employeeName: '测试销售',
+  departmentId: 35,
+  departmentName: '宁波市',
+  calculation: {},
 } as PayrollRecord
 const employeeReport = (): PayrollPerformanceExport => ({
   payrollId: 'P1',
@@ -92,7 +95,7 @@ describe('项目业绩汇总主表', () => {
     expect(page.getCell('N2').master.address).toBe('L2')
     expect(page.getCell('W2').master.address).toBe('R2')
     expect(page.getCell('A3').master.address).toBe('A2')
-    expect(page.getCell('B2').value).toBe('工资单城市')
+    expect(page.getCell('B2').value).toBe('薪酬费用归属')
     expect(page.getCell('J2').value).toBe('过程绩效扣款')
     expect(page.getCell('K2').value).toBe('回款绩效扣款')
     expect(page.getCell('R3').value).toBe('A300/500B\n付清数量（按单位）')
@@ -163,6 +166,51 @@ describe('项目业绩汇总主表', () => {
     expect(page.getCell('AE4').value).toContain('员工编号 E1')
     expect(page.getCell('AE5').value).toContain('员工编号 E2')
   })
+  it('指标依据将员工实际和目标只列一次，城市实际独立列出且不分摊目标', async () => {
+    const data = report({
+      cityName: '工资旧城市',
+      metrics: [
+        { code: 'SALES_AMOUNT', name: '销售总额', actual: 500, target: 2000, weight: null, evidence: '订单汇总' },
+        { code: 'FULLY_PAID_RECEIPT_BASIS', name: '整单付清业绩', actual: 400, target: 1000, weight: null, evidence: '工资快照' },
+      ],
+    })
+    data.cityBreakdown = [
+      { cityCode: 'JH', cityName: '金华市', categories: [], salesAmount: 200, collectionAmount: 310, commission: 0 },
+      { cityCode: 'NB', cityName: '宁波市', categories: [], salesAmount: 300, collectionAmount: 190, commission: 0 },
+      { cityCode: null, cityName: null, categories: [], salesAmount: 0, collectionAmount: null, commission: null },
+    ]
+    const book = new Workbook()
+    appendPayrollPerformance(book, [record], [data])
+    const restored = new Workbook()
+    await restored.xlsx.load(await book.xlsx.writeBuffer())
+    const evidence = restored.getWorksheet('业绩指标依据')!
+    const values = (r: number) => ['B', 'E', 'F', 'G', 'H', 'I', 'J'].map((c) => evidence.getCell(`${c}${r}`).value)
+    expect(values(2)).toEqual(['-', '销售总额', '员工月度汇总', 500, '-', 2000, '-'])
+    expect(values(3)).toEqual(['-', '整单付清业绩', '员工月度汇总', 400, '-', 1000, '-'])
+    expect(values(4)).toEqual(['金华市', '销售总额', '订单城市明细', '-', 200, '-', '-'])
+    expect(values(5)).toEqual(['金华市', '整单付清业绩', '订单城市明细', '-', 310, '-', '-'])
+    expect(values(6)).toEqual(['宁波市', '销售总额', '订单城市明细', '-', 300, '-', '-'])
+    expect(values(7)).toEqual(['宁波市', '整单付清业绩', '订单城市明细', '-', 190, '-', '-'])
+    expect(values(8)).toEqual(['城市待核对', '销售总额', '订单城市明细', '-', 0, '-', '-'])
+    expect(values(9)).toEqual(['城市待核对', '整单付清业绩', '订单城市明细', '-', '-', '-', '-'])
+    expect(evidence.getCell('K3').value).toBe('工资快照')
+    expect(evidence.getCell('K5').value).toContain('首次整单付清')
+    expect(evidence.autoFilter).toBe('A1:K9')
+  })
+  it('城市总指标保留管辖汇总与核定依据，不以个人订单充当管辖业绩', () => {
+    const data = report({
+      role: 'CITY_MANAGER',
+      metrics: [
+        { code: 'SALES_AMOUNT', name: '销售总额', actual: 120_000, target: 150_000, weight: 60, evidence: '两地管辖任期汇总' },
+      ],
+    })
+    const book = new Workbook()
+    appendPayrollPerformance(book, [record], [data])
+    const evidence = book.getWorksheet('业绩指标依据')!
+    expect(evidence.rowCount).toBe(2)
+    expect(['B', 'F', 'G', 'H', 'I', 'J', 'K'].map((c) => evidence.getCell(`${c}2`).value))
+      .toEqual(['-', '管辖范围汇总', 120_000, '-', 150_000, 60, '两地管辖任期汇总'])
+  })
   it('不能扩大勾选人员范围，也不能混合不同版本工资或重复行', () => {
     for (const rows of [
       [],
@@ -222,7 +270,7 @@ describe('项目业绩汇总主表', () => {
     ]
     const book = new Workbook()
     appendPayrollPerformance(book, [record], [row])
-    expect(book.getWorksheet('项目业绩汇总')!.getCell('B4').value).toBe('金华')
+    expect(book.getWorksheet('项目业绩汇总')!.getCell('B4').value).toBe('宁波市')
     expect(book.getWorksheet('项目业绩汇总')!.getCell('AB4').value).toBe(500)
     expect(book.getWorksheet('项目业绩汇总')!.getCell('Y4').value).toBe(500)
     expect(book.getWorksheet('项目业绩汇总')!.getCell('AD4').value).toBe(25)

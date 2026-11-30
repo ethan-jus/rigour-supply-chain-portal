@@ -280,6 +280,8 @@ export interface PayrollPerformanceExport {
   }[]
   collectionTargetBasis: string | null
   cityBreakdown?: PayrollPerformanceCityBreakdown[] | null
+  /** Resolved from the same order facts as the city totals; null city means unresolved. */
+  commissionCities?: { sourceLineId: string; cityCode: string | null; cityName: string | null }[] | null
 }
 export interface PayrollCommissionReview {
   payrollId: string

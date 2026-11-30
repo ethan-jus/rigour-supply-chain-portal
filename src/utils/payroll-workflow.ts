@@ -20,6 +20,15 @@ export function payrollRole(row: PayrollRecord) {
     )[role || ''] || '身份待核定'
   )
 }
+
+/** Match the frozen wage cost attribution used by the payroll cost source. */
+export function payrollExpenseAttribution(row: PayrollRecord): string | null {
+  const { scheme, salarySource } = row.calculation
+  const role = scheme?.scheme.definition.role ?? salarySource?.payrollCategory
+  if (role === 'HEADQUARTERS') return '总部'
+  return row.departmentId == null ? null : row.departmentName?.trim() || null
+}
+
 export function previousPayrollMonth(now = new Date()) {
   return businessPeriodRange('last-month', now)[0].slice(0, 7)
 }
