@@ -245,6 +245,10 @@
               @click="openEditor()"
               ><SupplyActionLabel code="hr:employee:create" fallback="新增" /></el-button
             >
+            <el-button
+              v-if="can('hr:payroll-rule:write')"
+              @click="salaryTemplateVisible = true"
+            >批量设置薪资标准</el-button>
           </template>
           <CompactPagination
             v-model:current-page="page"
@@ -269,6 +273,13 @@
       :department-id="departmentId"
       :initial-tab="editorInitialTab"
       @saved="load"
+    />
+    <PayrollSalaryTemplatePanel
+      v-if="can('hr:payroll-rule:write')"
+      v-model="salaryTemplateVisible"
+      :default-department-id="departmentId"
+      :departments="departments"
+      @applied="load"
     />
     <el-dialog
       v-model="detailVisible"
@@ -564,6 +575,7 @@ import DepartmentSidebar from '@/components/supply/DepartmentSidebar.vue'
 import HrEmployeeEditor from './HrEmployeeEditor.vue'
 import PayrollComponentView from './PayrollComponentView.vue'
 import EmployeeCityScope from './components/EmployeeCityScope.vue'
+import PayrollSalaryTemplatePanel from './components/PayrollSalaryTemplatePanel.vue'
 import {
   getHrEmployee,
   getDhbBindingRisks,
@@ -642,6 +654,7 @@ const editorVisible = ref(false),
   detail = ref<HrEmployeeRecord | null>(null),
   detailError = ref(''),
   assignments = ref<HrAssignment[]>([])
+const salaryTemplateVisible = ref(false)
 const detailTab = ref('basic')
 const editorInitialTab = ref<'basic' | 'city-scope'>('basic')
 const identity = computed(() => identityDetails(detail.value?.profile?.idNumber))

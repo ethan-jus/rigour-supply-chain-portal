@@ -1,8 +1,28 @@
 <template>
   <el-form label-position="top" :disabled="disabled">
+    <el-form-item v-if="templateDepartment != null" label="从本部门模板填入">
+      <el-select
+        :model-value="filledTemplateId"
+        :loading="templatesLoading"
+        aria-label="从本部门模板填入"
+        placeholder="选择与当前身份一致的模板"
+        no-data-text="该部门暂无此身份的模板"
+        filterable
+        @visible-change="loadTemplates"
+        @update:model-value="fillFromTemplate"
+      >
+        <el-option
+          v-for="template in eligibleTemplates"
+          :key="template.id"
+          :label="`${template.name} · v${template.version}`"
+          :value="template.id"
+        />
+      </el-select>
+      <p v-if="templateError" class="field-hint" role="alert">{{ templateError }}</p>
+    </el-form-item>
     <div class="scheme-grid">
       <el-form-item label="薪资标准方式" required
-        ><el-select v-model="form.baseSalary.mode"
+        ><el-select v-model="form.baseSalary.mode" @change="ensureSalaryTiers"
           ><el-option label="固定底薪" value="FIXED" /><el-option
             label="按金银铜牌档位"
             value="TIERS" /></el-select
@@ -67,6 +87,7 @@
       ></el-form-item>
     </div>
     <PayrollPersonalPolicyEditor
+      v-if="!templateOnly"
       ref="personalEditor"
       v-model="form"
       :disabled="disabled"
@@ -75,15 +96,77 @@
   </el-form>
 </template>
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { errorMessage } from '@/api/core/error'
 import { displayCell } from '@/utils/business-display'
+import {
+  getPayrollSalaryTemplates,
+  type PayrollSalaryTemplate,
+} from '@/api/core/payroll-scheme/salary-templates'
 import type { PayrollSchemeDefinition } from '@/api/core/payroll-scheme/models/PayrollSchemeDefinition'
 import PayrollPersonalPolicyEditor from './PayrollPersonalPolicyEditor.vue'
-import { prorationOptions } from '@/utils/payroll-scheme'
-defineProps<{ disabled?: boolean; employeeCode?: string }>()
+import { copySharedSalaryFields, newPayrollScheme, prorationOptions } from '@/utils/payroll-scheme'
+const props = defineProps<{ disabled?: boolean; employeeCode?: string; templateOnly?: boolean }>()
 const form = defineModel<PayrollSchemeDefinition>({ required: true })
 const personalEditor = ref<InstanceType<typeof PayrollPersonalPolicyEditor>>()
 defineExpose({ validate: () => personalEditor.value?.validate() ?? null })
+const templates = ref<PayrollSalaryTemplate[]>([])
+const templatesLoading = ref(false)
+const templateError = ref('')
+const filledTemplateId = ref<string>()
+let templateRequest = 0
+const templateDepartment = computed(() =>
+  props.disabled || !props.employeeCode || props.templateOnly
+    ? null
+    : (personalEditor.value?.templateDepartment ?? null),
+)
+const eligibleTemplates = computed(() =>
+  templates.value.filter((template) => template.role === form.value.role),
+)
+watch(templateDepartment, () => {
+  templateRequest++
+  templates.value = []
+  templatesLoading.value = false
+  templateError.value = ''
+  filledTemplateId.value = undefined
+})
+watch(
+  () => form.value.role,
+  () => (filledTemplateId.value = undefined),
+)
+
+async function loadTemplates(open: boolean) {
+  const department = templateDepartment.value
+  if (!open || department == null || templatesLoading.value) return
+  const request = ++templateRequest
+  templatesLoading.value = true
+  templates.value = []
+  templateError.value = ''
+  try {
+    const result = await getPayrollSalaryTemplates(department)
+    if (request === templateRequest) templates.value = result
+  } catch (cause) {
+    if (request === templateRequest)
+      templateError.value = errorMessage(cause, '薪资标准模板加载失败')
+  } finally {
+    if (request === templateRequest) templatesLoading.value = false
+  }
+}
+
+function fillFromTemplate(id: string) {
+  const template = eligibleTemplates.value.find((item) => item.id === id)
+  if (!template || template.departmentId !== templateDepartment.value) return
+  Object.assign(form.value, copySharedSalaryFields(template))
+  filledTemplateId.value = id
+}
+
+function ensureSalaryTiers(mode: string) {
+  if (mode !== 'TIERS' || form.value.baseSalary.tiers?.length) return
+  const defaults = newPayrollScheme().baseSalary
+  form.value.baseSalary.tiers = defaults.tiers
+  form.value.baseSalary.firstMonthTier = defaults.firstMonthTier
+}
+
 const fields = [
   { key: 'base', label: '底薪折算' },
   { key: 'performance', label: '绩效折算' },

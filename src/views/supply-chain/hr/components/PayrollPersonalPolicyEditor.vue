@@ -203,8 +203,11 @@ const assignmentDate = computed(() => {
 const assignedDepartment = computed(() => {
   if (!assignmentDate.value) return null
   const from = businessInstant(assignmentDate.value).getTime()
-  const until = from + 86_400_000
-  const departments = new Set(
+  const departments = departmentsDuring(from, from + 86_400_000)
+  return departments.size === 1 ? [...departments][0]! : null
+})
+function departmentsDuring(from: number, until: number) {
+  return new Set(
     assignments.value
       .filter(
         (row) =>
@@ -213,8 +216,7 @@ const assignedDepartment = computed(() => {
       )
       .map((row) => row.departmentId),
   )
-  return departments.size === 1 ? [...departments][0]! : null
-})
+}
 const employmentIssue = computed(() => {
   if (!props.employeeCode || employmentLoading.value) return ''
   if (employmentError.value) return employmentError.value
@@ -223,6 +225,37 @@ const employmentIssue = computed(() => {
   if (assignedDepartment.value == null)
     return '该员工在薪资生效月份没有唯一有效的任职部门，请核对入职日期和任职记录'
   return ''
+})
+const templateDepartment = computed(() => {
+  const person = employee.value
+  if (
+    !person?.entryDate ||
+    employmentLoading.value ||
+    employmentIssue.value ||
+    !assignmentDate.value
+  )
+    return null
+  if (person.employmentStatus === 'LEFT' && !person.leaveDate) return null
+  const department = assignedDepartment.value
+  if (department == null) return null
+  const [, monthEnd] = businessMonthRange(salaryMonth.value.slice(0, 7))
+  let leave: string | null
+  try {
+    leave = person.leaveDate ? businessDate(person.leaveDate) : null
+  } catch {
+    return null
+  }
+  const lastDay = businessInstant(leave && leave < monthEnd ? leave : monthEnd).getTime()
+  const firstDay = businessInstant(assignmentDate.value).getTime()
+  const until = lastDay + 86_400_000
+  // 调岗月或月底没有明确任职时，请单独维护员工标准。
+  if (
+    lastDay < firstDay ||
+    departmentsDuring(firstDay, until).size !== 1 ||
+    !departmentsDuring(lastDay, until).has(department)
+  )
+    return null
+  return department
 })
 const plans = computed(() =>
   options.value.filter(
@@ -261,7 +294,7 @@ function validate() {
     ? null
     : '关联补贴方案不适用于当前身份、任职部门或生效月份，请重新选择或清除关联'
 }
-defineExpose({ validate })
+defineExpose({ validate, templateDepartment })
 onMounted(async () => {
   loading.value = true
   try {

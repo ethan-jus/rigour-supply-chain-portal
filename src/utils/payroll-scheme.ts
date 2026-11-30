@@ -16,6 +16,21 @@ export const prorationOptions = [
   { value: 'WORK_DAYS', label: '按在职工作日' },
   { value: 'CONFIRMED_ATTENDANCE', label: '按已确认出勤' },
 ]
+type SharedSalaryFields = Pick<
+  PayrollSchemeDefinition,
+  'baseSalary' | 'performanceBase' | 'proration'
+>
+
+export function copySharedSalaryFields(source: SharedSalaryFields): SharedSalaryFields {
+  return {
+    baseSalary: {
+      ...source.baseSalary,
+      tiers: (source.baseSalary.tiers ?? []).map((tier) => ({ ...tier })),
+    },
+    performanceBase: source.performanceBase,
+    proration: { ...source.proration },
+  }
+}
 export function managerCompletionSteps(): PayrollMetricStep[] {
   return [
     {

@@ -25,7 +25,12 @@ vi.mock('@/views/supply-chain/hr/components/EmployeeCityScope.vue', () => ({
     template: '<div class="employee-city-scope">管辖城市：{{ employee.employeeName }}</div>',
   },
 }))
-const links = vi.hoisted(() => ({ query: {} as Record<string, string>, canUpdate: true, canDelete: false }))
+const links = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+  canUpdate: true,
+  canDelete: false,
+  canWriteSalary: true,
+}))
 vi.mock('vue-router', () => ({ useRoute: () => links }))
 vi.mock('@/api/core/hr', () => ({
   getHrEmployee: vi.fn(),
@@ -37,7 +42,12 @@ vi.mock('@/api/core/hr', () => ({
 }))
 vi.mock('@/composables/useSupplyPermissions', () => ({
   useSupplyPermissions: () => ({
-    can: (permission: string) => (permission === 'hr:employee:delete' ? links.canDelete : permission === 'hr:employee:update' ? links.canUpdate : true),
+    can: (permission: string) => {
+      if (permission === 'hr:employee:delete') return links.canDelete
+      if (permission === 'hr:employee:update') return links.canUpdate
+      if (permission === 'hr:payroll-rule:write') return links.canWriteSalary
+      return true
+    },
   }),
 }))
 vi.mock('@/stores/navigation', () => ({ useNavigationStore: () => ({ getNavigation: () => [] }) }))
@@ -66,6 +76,7 @@ beforeEach(() => {
   links.query = {}
   links.canUpdate = true
   links.canDelete = false
+  links.canWriteSalary = true
   vi.mocked(getDhbBindingRisks).mockResolvedValue([])
   vi.mocked(hrOrganizationApi.employeeDepartments).mockResolvedValue(deps)
   vi.mocked(getHrPositions).mockResolvedValue({
@@ -75,6 +86,36 @@ beforeEach(() => {
   vi.mocked(getHrEmployees).mockResolvedValue({ items: [], total: 0, begin: 0, step: 20 })
   vi.spyOn(ElMessage, 'success').mockReturnValue({ close: vi.fn() })
   vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
+})
+
+it('员工档案批量薪资入口带入选中的部门，并受薪资标准写权限限制', async () => {
+  const SalaryPanel = defineComponent({
+    name: 'PayrollSalaryTemplatePanel',
+    props: ['modelValue', 'defaultDepartmentId'],
+    template: '<div v-if="modelValue">批量薪资部门 {{ defaultDepartmentId }}</div>',
+  })
+  const mountPage = () =>
+    mount(Employees, {
+      global: {
+        plugins: [ElementPlus, createPinia()],
+        stubs: { HrEmployeeEditor: true, ElDialog: Dialog, PayrollSalaryTemplatePanel: SalaryPanel },
+      },
+    })
+  links.canWriteSalary = false
+  wrapper = mountPage()
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('批量设置薪资标准')
+  wrapper.unmount()
+
+  links.canWriteSalary = true
+  wrapper = mountPage()
+  await flushPromises()
+  wrapper.getComponent(Sidebar).vm.$emit('update:modelValue', 2)
+  await flushPromises()
+  const entry = wrapper.findAll('button').find((item) => item.text() === '批量设置薪资标准')
+  expect(entry).toBeDefined()
+  await entry!.trigger('click')
+  expect(wrapper.text()).toContain('批量薪资部门 2')
 })
 
 it('城市总汇总跳转直接打开同一份员工档案的管辖页签，不要求员工基本资料修改权限', async () => {
