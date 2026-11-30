@@ -369,9 +369,14 @@ describe('批量设置薪资标准', () => {
     wrapper.unmount()
   })
 
-  it('模板已关联的旧版本仍适用时保留原链接，同时推荐当前版本', async () => {
+  it('模板已关联的旧版本自动显示生效的新版本，保存时保留同一规则的原关联', async () => {
     const bound = allowancePlan('已关联旧补贴')
-    const latest = { ...bound, id: '当前补贴', version: 2 }
+    const latest = {
+      ...bound,
+      id: '当前补贴',
+      version: 2,
+      definition: { ...bound.definition, name: '当前补贴' },
+    }
     const existing = { ...templates[0]!, allowanceVersionId: bound.id }
     client.get.mockImplementation(async (url) =>
       url.endsWith('/components') ? [latest, bound] : [existing],
@@ -379,21 +384,19 @@ describe('批量设置薪资标准', () => {
     client.post.mockResolvedValueOnce(existing)
     const wrapper = mountPanel()
     await flushPromises()
-    expect(wrapper.text()).toContain('已关联旧补贴')
+    expect(wrapper.text()).toContain('当前补贴 · 750.00元/月')
+    expect(wrapper.text()).not.toContain('已关联旧补贴')
     expect(wrapper.text()).not.toContain('所选月份需核对')
     await button(wrapper, '发布模板新版本').trigger('click')
     const select = wrapper
       .findAllComponents({ name: 'ElSelect' })
       .find((item) => item.props('placeholder') === '沿用部门销售补贴')!
-    expect(select.props('modelValue')).toBe(bound.id)
+    expect(select.props('modelValue')).toBe(latest.id)
     expect(
       select
         .findAllComponents({ name: 'ElOption' })
         .map((option) => [option.props('value'), option.props('disabled')]),
-    ).toEqual([
-      [bound.id, true],
-      [latest.id, false],
-    ])
+    ).toEqual([[latest.id, false]])
     await button(wrapper, '保存模板').trigger('click')
     await flushPromises()
     expect(client.post.mock.calls[0]?.[1]).toMatchObject({ allowanceVersionId: bound.id })
@@ -523,7 +526,7 @@ describe('单人薪资标准从模板填入', () => {
     wrapper.unmount()
   })
 
-  it('仅在没有个人方案且模板补贴适用时带入所选版本', async () => {
+  it('仅在没有个人方案时带入模板规则，并显示所选月份的生效版本', async () => {
     const bound = allowancePlan('无锡本月补贴')
     const { form, wrapper } = setupEmployee([assignment], null, bound, [
       { ...bound, id: '后续补贴新版', version: 2 },
@@ -541,6 +544,10 @@ describe('单人薪资标准从模板填入', () => {
       probationBasePercent: 100,
       postProbationBasePercent: 100,
     })
+    const allowanceSelect = wrapper
+      .findAllComponents({ name: 'ElSelect' })
+      .find((item) => item.props('placeholder') === '未单独关联时，沿用适用的部门补贴规则')
+    expect(allowanceSelect?.props('modelValue')).toBe('后续补贴新版')
     expect(form.performanceBase).toBe(1200)
     expect(client.post).not.toHaveBeenCalled()
     wrapper.unmount()

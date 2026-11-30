@@ -37,7 +37,7 @@
         </el-form-item>
         <el-form-item v-if="draft.role === 'SALES'" label="关联补贴方案">
           <el-select
-            v-model="draftAllowanceId"
+            v-model="draftAllowanceSelection"
             aria-label="关联补贴方案"
             placeholder="沿用部门销售补贴"
             :loading="loadingAllowances"
@@ -46,7 +46,11 @@
             @visible-change="retryAllowances"
           >
             <el-option
-              v-if="draftAllowanceId && !availableAllowanceIds.has(draftAllowanceId)"
+              v-if="
+                draftAllowanceId &&
+                draftAllowanceSelection &&
+                !availableAllowanceIds.has(draftAllowanceSelection)
+              "
               :label="allowanceSummary(draftAllowanceId)"
               :value="draftAllowanceId"
               disabled
@@ -62,7 +66,7 @@
             {{ allowanceError }}
           </p>
           <p v-else class="salary-template-note">
-            可选 {{ month }} 适用的方案。员工已关联个人补贴时，优先保留个人方案。
+            按所选月份采用同一方案的生效版本。员工已关联个人补贴时，优先保留个人方案。
           </p>
         </el-form-item>
       </el-form>
@@ -243,8 +247,8 @@ import { businessMonth } from '@/utils/business-date'
 import { departmentTree } from '@/utils/hr-department-tree'
 import {
   allowancePlanLabel,
-  applicableAllowanceVersion,
-  componentVersionState,
+  allowanceVersionsForMonth,
+  linkedAllowanceVersion,
 } from '@/utils/payroll-component-versions'
 import { copySharedSalaryFields, newPayrollScheme, payrollRoles } from '@/utils/payroll-scheme'
 import { payrollMoney } from '@/utils/payroll-workflow'
@@ -296,15 +300,17 @@ const needsAllowances = computed(
 const availableAllowances = computed(() => {
   const department = departmentId.value
   if (!month.value || department == null) return []
-  return allowancePlans.value.filter(
-    (plan) =>
-      applicableAllowanceVersion(plan, 'SALES', department, month.value) &&
-      componentVersionState(plan, allowancePlans.value, `${month.value}-01`) === '使用中',
-  )
+  return allowanceVersionsForMonth(allowancePlans.value, 'SALES', department, month.value)
 })
 const availableAllowanceIds = computed(
   () => new Set(availableAllowances.value.map((plan) => plan.id)),
 )
+const draftAllowanceSelection = computed({
+  get: () => effectiveAllowance(draftAllowanceId.value)?.id ?? draftAllowanceId.value,
+  set: (id?: string | null) => {
+    if (!id || id !== draftAllowanceSelection.value) draftAllowanceId.value = id || null
+  },
+})
 const busy = computed(
   () => loadingTemplates.value || saving.value || previewing.value || applying.value,
 )
@@ -346,14 +352,14 @@ function salarySummary(
 function allowanceSummary(id?: string | null) {
   if (!id) return '沿用部门销售补贴'
   if (loadingAllowances.value) return '正在加载补贴方案'
-  const plan = allowancePlans.value.find((item) => item.id === id)
-  if (!plan) return '已关联补贴方案，资料暂不可用'
-  const label = allowancePlanLabel(plan)
-  return departmentId.value != null &&
-    month.value &&
-    applicableAllowanceVersion(plan, 'SALES', departmentId.value, month.value)
-    ? label
-    : `${label}（所选月份需核对）`
+  const effective = effectiveAllowance(id)
+  if (effective) return allowancePlanLabel(effective)
+  const anchor = allowancePlans.value.find((item) => item.id === id)
+  return anchor ? `${anchor.definition.name}（所选月份需核对）` : '已关联补贴方案，资料暂不可用'
+}
+
+function effectiveAllowance(id?: string | null) {
+  return linkedAllowanceVersion(allowancePlans.value, availableAllowances.value, id)
 }
 
 async function loadAllowances() {

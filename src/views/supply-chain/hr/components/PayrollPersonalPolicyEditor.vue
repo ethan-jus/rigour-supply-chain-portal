@@ -45,7 +45,7 @@
     <el-form-item label="关联补贴方案">
       <el-select
         :model-value="activeSelection"
-        @update:model-value="policy.allowanceVersionId = $event || null"
+        @update:model-value="changeAllowance"
         clearable
         filterable
         :loading="loading || employmentLoading"
@@ -53,13 +53,16 @@
         placeholder="未单独关联时，沿用适用的部门补贴规则"
       >
         <el-option
-          v-for="plan in selectablePlans"
+          v-for="plan in plans"
           :key="plan.id"
           :value="plan.id"
           :label="allowancePlanLabel(plan)"
         />
       </el-select>
-      <p v-if="policy.allowanceVersionId && !activeSelection" class="field-hint">
+      <p
+        v-if="policy.allowanceVersionId && !activeSelection && !loading && !employmentLoading"
+        class="field-hint"
+      >
         已关联：{{ historicalSelection }}。当前条件下不可选用，请核对身份、任职部门和生效月份。
         <el-button v-if="!disabled" link type="primary" @click="policy.allowanceVersionId = null"
           >清除历史关联</el-button
@@ -126,8 +129,8 @@ import { getPayrollComponents } from '@/api/core/payroll-scheme/components'
 import { errorMessage } from '@/api/core/error'
 import {
   allowancePlanLabel,
-  applicableAllowanceVersion,
-  componentVersionState,
+  allowanceVersionsForMonth,
+  linkedAllowanceVersion,
 } from '@/utils/payroll-component-versions'
 import { businessDate, businessInstant, businessMonthRange } from '@/utils/business-date'
 import {
@@ -266,60 +269,38 @@ const templateDepartment = computed(() => {
     return null
   return department
 })
-const plans = computed(() =>
-  options.value.filter(
-    (p) =>
-      !p.deleted &&
-      p.definition.role === form.value.role &&
-      !!salaryMonth.value &&
-      componentVersionState(p, options.value, salaryMonth.value) === '使用中' &&
-      (!props.employeeCode ||
-        (!employmentLoading.value &&
-          !employmentIssue.value &&
-          assignedDepartment.value != null &&
-          p.definition.departmentIds.includes(assignedDepartment.value))),
-  ),
-)
-const activeSelection = computed(() => {
-  const id = policy.value.allowanceVersionId
-  return id && isApplicableAllowance(id) ? id : null
-})
-const selectablePlans = computed(() => {
-  const selected = options.value.find((plan) => plan.id === activeSelection.value)
-  return selected && !plans.value.some((plan) => plan.id === selected.id)
-    ? [...plans.value, selected]
-    : plans.value
-})
-const historicalSelection = computed(() => {
-  const plan = options.value.find((p) => p.id === policy.value.allowanceVersionId)
-  return plan ? allowancePlanLabel(plan) : '已关联的历史补贴版本'
-})
-
-function isApplicableAllowance(id: string) {
-  if (!props.employeeCode) return plans.value.some((plan) => plan.id === id)
+const plans = computed(() => {
   if (
     !salaryMonth.value ||
-    assignedDepartment.value == null ||
-    employmentIssue.value ||
-    employmentLoading.value ||
-    loading.value
+    loading.value ||
+    (props.employeeCode &&
+      (employmentLoading.value || employmentIssue.value || assignedDepartment.value == null))
   )
-    return false
-  const plan = options.value.find((item) => item.id === id)
-  return (
-    !!plan &&
-    applicableAllowanceVersion(
-      plan,
-      form.value.role,
-      assignedDepartment.value,
-      salaryMonth.value.slice(0, 7),
-    )
+    return []
+  return allowanceVersionsForMonth(
+    options.value,
+    form.value.role,
+    assignedDepartment.value,
+    salaryMonth.value.slice(0, 7),
   )
+})
+const activeSelection = computed(
+  () =>
+    linkedAllowanceVersion(options.value, plans.value, policy.value?.allowanceVersionId)?.id ??
+    null,
+)
+const historicalSelection = computed(() => {
+  const plan = options.value.find((p) => p.id === policy.value.allowanceVersionId)
+  return plan?.definition.name ?? '补贴方案资料暂不可用'
+})
+
+function changeAllowance(id?: string | null) {
+  if (!id || id !== activeSelection.value) policy.value.allowanceVersionId = id || null
 }
 
 function fillTemplateAllowance(id: string) {
   if (policy.value.allowanceVersionId) return true
-  if (!isApplicableAllowance(id)) return false
+  if (!linkedAllowanceVersion(options.value, plans.value, id)) return false
   policy.value.allowanceVersionId = id
   return true
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { getPayrollProducts, type PayrollProduct } from '@/api/core/payroll'
+import { getPayrollComponents } from '@/api/core/payroll-scheme/components'
 import PayrollRuleDetail from '@/views/supply-chain/hr/components/PayrollRuleDetail.vue'
 import PayrollRuleParameters from '@/views/supply-chain/hr/components/PayrollRuleParameters.vue'
 import PayrollCommissionRateEditor from '@/views/supply-chain/hr/components/PayrollCommissionRateEditor.vue'
@@ -11,6 +12,7 @@ import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/mode
 import { newPayrollScheme, newSchemeCommission } from '@/utils/payroll-scheme'
 
 vi.mock('@/api/core/payroll', () => ({ getPayrollProducts: vi.fn().mockResolvedValue([]) }))
+vi.mock('@/api/core/payroll-scheme/components', () => ({ getPayrollComponents: vi.fn() }))
 vi.mock('@/utils/payroll-dictionaries', () => ({
   loadPayrollProductUnits: vi.fn().mockResolvedValue(undefined),
   payrollUnitName: (code: string) => (code === 'SET' ? '套' : code === 'BED' ? '床' : '-'),
@@ -49,6 +51,53 @@ function record(amount: number | null = 500): PayrollComponentVersionView {
   }
 }
 describe('规则详情按保存配置展示', () => {
+  it('员工薪资标准详情显示对应月份的关联补贴版本', async () => {
+    const old = record()
+    old.definition.name = '原补贴'
+    old.definition.effectiveFrom = '2020-01-01'
+    old.definition.effectiveTo = '9999-12-31'
+    const successor = {
+      ...old,
+      id: 'version-2',
+      version: 2,
+      definition: { ...old.definition, name: '更新补贴', effectiveFrom: '2021-01-01' },
+    }
+    vi.mocked(getPayrollComponents).mockResolvedValue([old, successor])
+    const form = newPayrollScheme()
+    const definition = {
+      ...old.definition,
+      kind: 'SALARY' as const,
+      departmentIds: [],
+      effectiveTo: '2020-12-31',
+      salary: {
+        baseSalary: form.baseSalary,
+        performanceBase: form.performanceBase,
+        proration: form.proration,
+        personalPolicy: {
+          allowanceVersionId: old.id,
+          exemptDays: [],
+          probationUntil: null,
+          probationBasePercent: null,
+          protectionUntil: null,
+          salaryChangeDate: null,
+          baseAfterChange: null,
+          performanceAfterChange: null,
+        },
+      },
+    }
+    wrapper = mount(PayrollRuleParameters, {
+      props: { definition, categories: [] },
+      global: { plugins: [ElementPlus] },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('原补贴')
+    expect(wrapper.text()).toContain('v1（核算按当月任职部门匹配）')
+
+    await wrapper.setProps({ definition: { ...definition, effectiveTo: '9999-12-31' } })
+    expect(wrapper.text()).toContain('更新补贴')
+    expect(wrapper.text()).toContain('v2（核算按当月任职部门匹配）')
+  })
+
   it('历史销售补贴保留原折算方式，详情不混入编辑控件', () => {
     wrapper = mount(PayrollRuleDetail, {
       props: {

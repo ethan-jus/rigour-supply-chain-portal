@@ -15,30 +15,50 @@ function stateAt(row: PayrollComponentVersionView, date: string) {
     .sort((a, b) => b.revision - a.revision)[0]
 }
 
-/** A salary linked to an exact version can still use it when a newer version exists. */
-export function applicableAllowanceVersion(
-  row: PayrollComponentVersionView,
+export function allowanceVersionsForMonth(
+  versions: PayrollComponentVersionView[],
   role: string,
-  department: number,
+  department: number | null,
   month: string,
-): boolean {
+): PayrollComponentVersionView[] {
   const [start, end] = businessMonthRange(month)
-  const definition = row.definition
-  return (
-    !row.deleted &&
-    definition.kind === 'ALLOWANCE' &&
-    definition.role === role &&
-    definition.departmentIds.includes(department) &&
-    definition.effectiveFrom <= start &&
-    definition.effectiveTo >= end &&
-    stateAt(row, start)?.enabled !== false &&
-    !(row.stateChanges ?? []).some(
-      (change) =>
-        change.retired &&
-        change.effectiveMonth <= month &&
-        change.replacedDepartmentIds?.includes(department),
+  const families = new Map<string, PayrollComponentVersionView>()
+  for (const row of versions) {
+    if (row.deleted || row.definition.kind !== 'ALLOWANCE' || row.definition.effectiveFrom > start)
+      continue
+    const previous = families.get(row.ruleId)
+    if (!previous || previous.version < row.version) families.set(row.ruleId, row)
+  }
+  return [...families.values()].filter((row) => {
+    const definition = row.definition
+    const scope = department == null ? definition.departmentIds : [department]
+    return (
+      (definition.role === role || definition.role === 'ALL') &&
+      definition.effectiveTo >= end &&
+      stateAt(row, start)?.enabled !== false &&
+      scope.some(
+        (id) =>
+          definition.departmentIds.includes(id) &&
+          !(row.stateChanges ?? []).some(
+            (change) =>
+              change.retired &&
+              change.effectiveMonth <= month &&
+              (!change.replacedDepartmentIds || change.replacedDepartmentIds.includes(id)),
+          ),
+      )
     )
-  )
+  })
+}
+
+/** The persisted version identifies the linked rule. The month determines the applied version. */
+export function linkedAllowanceVersion(
+  versions: PayrollComponentVersionView[],
+  applicableVersions: PayrollComponentVersionView[],
+  anchorId?: string | null,
+) {
+  if (!anchorId) return undefined
+  const anchor = versions.find((row) => row.id === anchorId && row.definition.kind === 'ALLOWANCE')
+  return anchor && applicableVersions.find((row) => row.ruleId === anchor.ruleId)
 }
 
 export function componentListGroupKey(row: PayrollComponentListRow): string {

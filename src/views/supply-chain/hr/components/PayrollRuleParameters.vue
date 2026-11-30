@@ -8,6 +8,11 @@ import { payrollUnitName } from '@/utils/payroll-dictionaries'
 import { targetMetrics } from '../target-settings-model'
 import { getPayrollComponents } from '@/api/core/payroll-scheme/components'
 import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/models/PayrollComponentVersionView'
+import { businessMonth } from '@/utils/business-date'
+import {
+  allowanceVersionsForMonth,
+  linkedAllowanceVersion,
+} from '@/utils/payroll-component-versions'
 import { prorationOptions } from '@/utils/payroll-scheme'
 import { commissionProductRows } from '@/utils/payroll-commission-rows'
 import { displayAmount, displayCell, displayValue } from '@/utils/business-display'
@@ -39,20 +44,45 @@ const firstSalaryTier = computed(() => {
       ?.name || '-'
   )
 })
-const allowancePlan = ref<PayrollComponentVersionView | null>(null)
+const allowancePlans = ref<PayrollComponentVersionView[]>([])
 const allowanceLoading = ref(false)
+const allowanceId = computed(() => salary.value?.personalPolicy?.allowanceVersionId)
+const allowanceMonth = computed(() => {
+  const { effectiveFrom, effectiveTo } = props.definition
+  const current = businessMonth(new Date())
+  const start = effectiveFrom.slice(0, 7)
+  const end = effectiveTo.slice(0, 7)
+  if (current < start) return start
+  return current > end ? end : current
+})
+const allowancePlan = computed(() =>
+  linkedAllowanceVersion(
+    allowancePlans.value,
+    allowanceVersionsForMonth(
+      allowancePlans.value,
+      props.definition.role,
+      null,
+      allowanceMonth.value,
+    ),
+    allowanceId.value,
+  ),
+)
+const allowanceName = computed(
+  () =>
+    allowancePlan.value?.definition.name ??
+    allowancePlans.value.find((plan) => plan.id === allowanceId.value)?.definition.name,
+)
 let allowanceRequest = 0
 watch(
-  () => salary.value?.personalPolicy?.allowanceVersionId,
+  allowanceId,
   async (id) => {
     const current = ++allowanceRequest
-    allowancePlan.value = null
+    allowancePlans.value = []
     allowanceLoading.value = !!id
     if (!id) return
     try {
       const plans = await getPayrollComponents('ALLOWANCE')
-      if (current === allowanceRequest)
-        allowancePlan.value = plans.find((plan) => plan.id === id) ?? null
+      if (current === allowanceRequest) allowancePlans.value = plans
     } catch {
       /* 历史关联仍保留，读取失败不能将它显示为未关联。 */
     } finally {
@@ -298,14 +328,20 @@ watch(() => commission.value?.rules, loadCommissionProducts, { immediate: true }
                 salary.personalPolicy.allowanceVersionId
                   ? allowanceLoading
                     ? '加载中'
-                    : allowancePlan?.definition.name || '已关联历史补贴规则，资料暂不可用'
+                    : allowanceName || '已关联补贴方案，资料暂不可用'
                   : '沿用适用的部门补贴规则'
               }}
             </dd>
           </div>
-          <div v-if="allowancePlan">
-            <dt>关联补贴生效日期</dt>
-            <dd>{{ allowancePlan.definition.effectiveFrom }}</dd>
+          <div v-if="allowanceId && allowanceName">
+            <dt>{{ allowanceMonth }} 补贴规则版本</dt>
+            <dd>
+              {{
+                allowancePlan
+                  ? `v${allowancePlan.version}（核算按当月任职部门匹配）`
+                  : '所选月份无适用版本'
+              }}
+            </dd>
           </div>
           <div>
             <dt>个人免考核日期</dt>

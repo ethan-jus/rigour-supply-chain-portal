@@ -233,12 +233,17 @@ async function openForEmployment(
   linked: string | null = null,
   entryDate = '2026-10-14T16:00:00Z',
   month = october,
+  reviseSameRule = false,
 ) {
   const correct = plan(month.name)
   correct.definition.effectiveFrom = month.from
   correct.definition.effectiveTo = month.to
   const future = plan(month.nextName)
   future.definition.effectiveFrom = month.nextFrom
+  if (reviseSameRule) {
+    future.ruleId = correct.ruleId
+    future.version = 2
+  }
   const otherDepartment = plan('其他部门补贴')
   otherDepartment.definition.departmentIds = [2]
   const otherRole = plan('总部补贴')
@@ -302,6 +307,24 @@ const offeredPlans = () =>
   wrapper.findAllComponents({ name: 'ElOption' }).map((option) => option.props('value'))
 
 describe('个人补贴按所选档案的任职和生效月关联', () => {
+  it('同一规则跨月发布新版后自动显示当月版本并保留旧关联', async () => {
+    const form = await openForEmployment([assignment()], october.name, undefined, october, true)
+    const select = wrapper.getComponent({ name: 'ElSelect' })
+    expect(select.props('modelValue')).toBe(october.name)
+    expect(wrapper.vm.validate()).toBeNull()
+
+    await wrapper.setProps({ modelValue: { ...form, effectiveFrom: october.nextFrom } })
+    expect(select.props('modelValue')).toBe(october.nextName)
+    expect(offeredPlans()).toEqual([october.nextName])
+    expect(wrapper.vm.validate()).toBeNull()
+    expect(form.personalPolicy?.allowanceVersionId).toBe(october.name)
+
+    select.vm.$emit('update:modelValue', october.nextName)
+    await flushPromises()
+    expect(form.personalPolicy?.allowanceVersionId).toBe(october.name)
+    await wrapper.setProps({ modelValue: form })
+    expect(select.props('modelValue')).toBe(october.name)
+  })
   it('同部门同名离职档案在前时仍只查在职员工编号，月中入职可选择当月适用补贴', async () => {
     const form = await openForEmployment()
     expect(getHrEmployees).toHaveBeenCalledWith({ begin: 0, step: 2, employeeCode: 'E-ACTIVE' })

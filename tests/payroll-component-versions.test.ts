@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  allowanceVersionsForMonth,
   componentVersionPeriod,
   componentVersionState,
+  linkedAllowanceVersion,
   visibleComponentVersions,
 } from '@/utils/payroll-component-versions'
 import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/models/PayrollComponentVersionView'
@@ -13,6 +15,72 @@ const version = (id: string, number: number, start: string, end = '9999-12-31') 
     version: number,
     definition: { effectiveFrom: start, effectiveTo: end },
   }) as PayrollComponentVersionView
+
+describe('关联补贴按月份跟随同一规则', () => {
+  const plan = (id: string, revision: number, start: string, end?: string) => {
+    const row = version(id, revision, start, end)
+    row.definition = { ...row.definition, kind: 'ALLOWANCE', role: 'SALES', departmentIds: [1] }
+    return row
+  }
+  const linked = (rows: PayrollComponentVersionView[], month: string) =>
+    linkedAllowanceVersion(rows, allowanceVersionsForMonth(rows, 'SALES', 1, month), 'original')?.id
+
+  it('跨月和同月修订按生效月份应用，历史月份仍能找到原版', () => {
+    const rows = [
+      plan('revised-again', 3, '2026-12-01'),
+      plan('revised', 2, '2026-12-01'),
+      plan('original', 1, '2026-10-01'),
+    ]
+    expect(linked(rows, '2026-11')).toBe('original')
+    expect(linked(rows, '2026-12')).toBe('revised-again')
+    expect(linked(rows, '2027-01')).toBe('revised-again')
+  })
+
+  it('新版到期、失去部门适用范围或被停用时不回退旧版，也不改用其他规则', () => {
+    const original = plan('original', 1, '2026-10-01')
+    const expired = plan('expired', 2, '2026-12-01', '2026-12-31')
+    const moved = plan('moved', 2, '2026-12-01')
+    moved.definition.departmentIds = [2]
+    const disabled = plan('disabled', 2, '2026-12-01')
+    disabled.stateChanges = [
+      {
+        revision: 1,
+        effectiveMonth: '2026-12',
+        enabled: false,
+        reason: '停用',
+        actor: 'HR',
+        time: '2026-12-01',
+      },
+    ]
+    const other = { ...plan('other', 1, '2026-12-01'), ruleId: 'other-family' }
+    for (const revision of [expired, moved, disabled]) {
+      const rows = [original, revision, other]
+      expect(linked(rows, '2027-01')).toBeUndefined()
+      expect(allowanceVersionsForMonth(rows, 'SALES', 1, '2027-01')).toEqual([other])
+    }
+  })
+
+  it('从被替代部门排除关联，但未替代部门和更早月份仍可使用', () => {
+    const row = plan('original', 1, '2026-10-01')
+    row.definition.departmentIds = [1, 2]
+    row.stateChanges = [
+      {
+        revision: 1,
+        effectiveMonth: '2026-12',
+        enabled: false,
+        retired: true,
+        replacedDepartmentIds: [1],
+        reason: '替代',
+        actor: 'HR',
+        time: '2026-12-01',
+      },
+    ]
+    expect(linked([row], '2026-11')).toBe('original')
+    expect(linked([row], '2026-12')).toBeUndefined()
+    expect(allowanceVersionsForMonth([row], 'SALES', 2, '2026-12')).toEqual([row])
+  })
+})
+
 describe('薪资标准的有效版本展示', () => {
   it('未来调薪与当前标准同时展示，不提前替换本月金额', () => {
     const rows = [version('old', 1, '2026-09-01'), version('future', 2, '2026-11-01')]
