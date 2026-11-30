@@ -212,6 +212,22 @@ export interface PayrollQuery {
   payrollCategory?: string
   payrollIds?: string[]
 }
+
+export interface PayrollPerformanceCityBreakdown {
+  cityCode: string | null
+  cityName: string | null
+  categories: {
+    code: string
+    name: string
+    salesAmount: number | null
+    collectionAmount: number | null
+    commission: number | null
+  }[]
+  salesAmount: number | null
+  collectionAmount: number | null
+  commission: number | null
+}
+
 export interface PayrollPerformanceExport {
   payrollId: string
   payrollRevision: number
@@ -252,6 +268,7 @@ export interface PayrollPerformanceExport {
     expectedVisits: number | null
     actualVisits: number | null
     processDeduction: number | null
+    collectionDeduction?: number | null
   } | null
   metrics: {
     code: string
@@ -262,6 +279,7 @@ export interface PayrollPerformanceExport {
     evidence: string | null
   }[]
   collectionTargetBasis: string | null
+  cityBreakdown?: PayrollPerformanceCityBreakdown[] | null
 }
 export interface PayrollCommissionReview {
   payrollId: string
