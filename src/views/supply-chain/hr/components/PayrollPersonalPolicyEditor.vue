@@ -52,7 +52,12 @@
         :disabled="disabled || (!!employeeCode && (employmentLoading || !!employmentIssue))"
         placeholder="未单独关联时，沿用适用的部门补贴规则"
       >
-        <el-option v-for="plan in plans" :key="plan.id" :value="plan.id" :label="planLabel(plan)" />
+        <el-option
+          v-for="plan in selectablePlans"
+          :key="plan.id"
+          :value="plan.id"
+          :label="allowancePlanLabel(plan)"
+        />
       </el-select>
       <p v-if="policy.allowanceVersionId && !activeSelection" class="field-hint">
         已关联：{{ historicalSelection }}。当前条件下不可选用，请核对身份、任职部门和生效月份。
@@ -119,7 +124,11 @@ import type { PayrollSchemeDefinition } from '@/api/core/payroll-scheme/models/P
 import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/models/PayrollComponentVersionView'
 import { getPayrollComponents } from '@/api/core/payroll-scheme/components'
 import { errorMessage } from '@/api/core/error'
-import { componentVersionState } from '@/utils/payroll-component-versions'
+import {
+  allowancePlanLabel,
+  applicableAllowanceVersion,
+  componentVersionState,
+} from '@/utils/payroll-component-versions'
 import { businessDate, businessInstant, businessMonthRange } from '@/utils/business-date'
 import {
   getHrEmployees,
@@ -271,19 +280,48 @@ const plans = computed(() =>
           p.definition.departmentIds.includes(assignedDepartment.value))),
   ),
 )
-const activeSelection = computed(() =>
-  plans.value.some((p) => p.id === policy.value.allowanceVersionId)
-    ? policy.value.allowanceVersionId
-    : null,
-)
+const activeSelection = computed(() => {
+  const id = policy.value.allowanceVersionId
+  return id && isApplicableAllowance(id) ? id : null
+})
+const selectablePlans = computed(() => {
+  const selected = options.value.find((plan) => plan.id === activeSelection.value)
+  return selected && !plans.value.some((plan) => plan.id === selected.id)
+    ? [...plans.value, selected]
+    : plans.value
+})
 const historicalSelection = computed(() => {
   const plan = options.value.find((p) => p.id === policy.value.allowanceVersionId)
-  return plan ? planLabel(plan) : '已关联的历史补贴版本'
+  return plan ? allowancePlanLabel(plan) : '已关联的历史补贴版本'
 })
-function planLabel(plan: PayrollComponentVersionView) {
-  const amount =
-    plan.definition.allowance?.items.reduce((s, item) => s + (item.amount || 0), 0) || 0
-  return `${plan.definition.name} · ${amount.toFixed(2)}元/月 · ${plan.definition.effectiveFrom}起 · v${plan.version}`
+
+function isApplicableAllowance(id: string) {
+  if (!props.employeeCode) return plans.value.some((plan) => plan.id === id)
+  if (
+    !salaryMonth.value ||
+    assignedDepartment.value == null ||
+    employmentIssue.value ||
+    employmentLoading.value ||
+    loading.value
+  )
+    return false
+  const plan = options.value.find((item) => item.id === id)
+  return (
+    !!plan &&
+    applicableAllowanceVersion(
+      plan,
+      form.value.role,
+      assignedDepartment.value,
+      salaryMonth.value.slice(0, 7),
+    )
+  )
+}
+
+function fillTemplateAllowance(id: string) {
+  if (policy.value.allowanceVersionId) return true
+  if (!isApplicableAllowance(id)) return false
+  policy.value.allowanceVersionId = id
+  return true
 }
 function validate() {
   if (!policy.value?.allowanceVersionId) return null
@@ -294,7 +332,7 @@ function validate() {
     ? null
     : '关联补贴方案不适用于当前身份、任职部门或生效月份，请重新选择或清除关联'
 }
-defineExpose({ validate, templateDepartment })
+defineExpose({ validate, templateDepartment, fillTemplateAllowance })
 onMounted(async () => {
   loading.value = true
   try {

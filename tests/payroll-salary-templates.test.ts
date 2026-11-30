@@ -12,6 +12,7 @@ import {
   type HrEmployeeRecord,
 } from '@/api/core/hr'
 import type { PayrollSalaryTemplate } from '@/api/core/payroll-scheme/salary-templates'
+import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/models/PayrollComponentVersionView'
 import { businessMonth } from '@/utils/business-date'
 import { newPayrollScheme } from '@/utils/payroll-scheme'
 
@@ -49,6 +50,34 @@ const templates: PayrollSalaryTemplate[] = [
     proration: { base: 'NONE', performance: 'NONE', allowance: 'NONE' },
   },
 ]
+const allowancePlan = (
+  id: string,
+  departmentId = 34,
+  effectiveFrom = '2000-01-01',
+  effectiveTo = '9999-12-31',
+): PayrollComponentVersionView => ({
+  id,
+  ruleId: id,
+  ruleCode: id,
+  version: 1,
+  reason: '',
+  createdBy: '',
+  createdTime: '',
+  definition: {
+    name: id,
+    kind: 'ALLOWANCE',
+    role: 'SALES',
+    departmentIds: [departmentId],
+    effectiveFrom,
+    effectiveTo,
+    salary: null,
+    performance: null,
+    commission: null,
+    calendar: null,
+    allowance: { items: [{ code: 'TRANSPORT', name: '交通补贴', amount: 750 }], proration: 'NONE' },
+    employeeCodes: [],
+  },
+})
 const preview = {
   rows: [
     {
@@ -105,7 +134,9 @@ function setupPreview() {
 }
 
 beforeEach(() => {
-  client.get.mockReset().mockResolvedValue(templates)
+  client.get
+    .mockReset()
+    .mockImplementation(async (url) => (url.endsWith('/components') ? [] : templates))
   client.post.mockReset()
   HTMLElement.prototype.scrollIntoView = vi.fn()
 })
@@ -257,6 +288,7 @@ describe('批量设置薪资标准', () => {
         baseSalary: original.baseSalary,
         performanceBase: original.performanceBase,
         proration: original.proration,
+        allowanceVersionId: null,
         previousId: undefined,
       },
     ])
@@ -288,15 +320,138 @@ describe('批量设置薪资标准', () => {
     expect(button(wrapper, '确认应用').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
+
+  it('仅列出所选部门和月份可用的补贴版本，保存关联且支持新版恢复部门补贴', async () => {
+    const existing = templates[0]!
+    const allowed = allowancePlan('无锡本月补贴')
+    client.get.mockImplementation(async (url) =>
+      url.endsWith('/components')
+        ? [
+            allowed,
+            allowancePlan('宁波补贴', 35),
+            allowancePlan('未来补贴', 34, '2099-01-01'),
+            allowancePlan('到期补贴', 34, '1999-01-01', '1999-12-31'),
+          ]
+        : [existing],
+    )
+    client.post
+      .mockResolvedValueOnce({ ...existing, id: 'template-2', allowanceVersionId: allowed.id })
+      .mockResolvedValueOnce({ ...existing, id: 'template-3', allowanceVersionId: null })
+    const wrapper = mountPanel()
+    await flushPromises()
+    expect(wrapper.text()).toContain('沿用部门销售补贴')
+    await button(wrapper, '发布模板新版本').trigger('click')
+    await flushPromises()
+    const select = () =>
+      wrapper
+        .findAllComponents({ name: 'ElSelect' })
+        .find((item) => item.props('placeholder') === '沿用部门销售补贴')!
+    expect(
+      select()
+        .findAllComponents({ name: 'ElOption' })
+        .map((item) => item.props('value')),
+    ).toEqual([allowed.id])
+    select().vm.$emit('update:modelValue', allowed.id)
+    await wrapper.vm.$nextTick()
+    await button(wrapper, '保存模板').trigger('click')
+    await flushPromises()
+    expect(client.post.mock.calls[0]?.[1]).toMatchObject({ allowanceVersionId: allowed.id })
+    expect(wrapper.text()).toContain('无锡本月补贴')
+    expect(wrapper.text()).toContain('员工已有个人补贴时优先使用个人方案')
+    await button(wrapper, '发布模板新版本').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(select().props('modelValue')).toBe(allowed.id)
+    select().vm.$emit('update:modelValue', null)
+    await wrapper.vm.$nextTick()
+    await button(wrapper, '保存模板').trigger('click')
+    await flushPromises()
+    expect(client.post.mock.calls[1]?.[1]).toMatchObject({ allowanceVersionId: null })
+    wrapper.unmount()
+  })
+
+  it('模板已关联的旧版本仍适用时保留原链接，同时推荐当前版本', async () => {
+    const bound = allowancePlan('已关联旧补贴')
+    const latest = { ...bound, id: '当前补贴', version: 2 }
+    const existing = { ...templates[0]!, allowanceVersionId: bound.id }
+    client.get.mockImplementation(async (url) =>
+      url.endsWith('/components') ? [latest, bound] : [existing],
+    )
+    client.post.mockResolvedValueOnce(existing)
+    const wrapper = mountPanel()
+    await flushPromises()
+    expect(wrapper.text()).toContain('已关联旧补贴')
+    expect(wrapper.text()).not.toContain('所选月份需核对')
+    await button(wrapper, '发布模板新版本').trigger('click')
+    const select = wrapper
+      .findAllComponents({ name: 'ElSelect' })
+      .find((item) => item.props('placeholder') === '沿用部门销售补贴')!
+    expect(select.props('modelValue')).toBe(bound.id)
+    expect(
+      select
+        .findAllComponents({ name: 'ElOption' })
+        .map((option) => [option.props('value'), option.props('disabled')]),
+    ).toEqual([
+      [bound.id, true],
+      [latest.id, false],
+    ])
+    await button(wrapper, '保存模板').trigger('click')
+    await flushPromises()
+    expect(client.post.mock.calls[0]?.[1]).toMatchObject({ allowanceVersionId: bound.id })
+    wrapper.unmount()
+  })
+
+  it('切换为非销售身份时清除已选补贴方案', async () => {
+    const allowed = allowancePlan('销售补贴')
+    const existing = templates[0]!
+    client.get.mockImplementation(async (url) => (url.endsWith('/components') ? [allowed] : []))
+    client.post.mockResolvedValueOnce({ ...existing, role: 'HEADQUARTERS' })
+    const wrapper = mountPanel()
+    await flushPromises()
+    await button(wrapper, '新建模板').trigger('click')
+    await flushPromises()
+    const selects = wrapper.findAllComponents({ name: 'ElSelect' })
+    selects
+      .find((item) => item.props('placeholder') === '沿用部门销售补贴')!
+      .vm.$emit('update:modelValue', allowed.id)
+    const role = selects.find((item) =>
+      item
+        .findAllComponents({ name: 'ElOption' })
+        .some((option) => option.props('value') === 'HEADQUARTERS'),
+    )!
+    role.vm.$emit('update:modelValue', 'HEADQUARTERS')
+    role.vm.$emit('change', 'HEADQUARTERS')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).not.toContain('关联补贴方案')
+    const editor = wrapper.getComponent(PayrollSalaryEditor)
+    editor.vm.$emit('update:modelValue', {
+      ...editor.props('modelValue'),
+      name: '总部模板',
+      baseSalary: existing.baseSalary,
+      performanceBase: existing.performanceBase,
+    })
+    await wrapper.vm.$nextTick()
+    await button(wrapper, '保存模板').trigger('click')
+    await flushPromises()
+    expect(client.post.mock.calls[0]?.[1]).toMatchObject({
+      role: 'HEADQUARTERS',
+      allowanceVersionId: null,
+    })
+    wrapper.unmount()
+  })
 })
 
 describe('单人薪资标准从模板填入', () => {
-  function setupEmployee(history: HrAssignment[]) {
+  function setupEmployee(
+    history: HrAssignment[],
+    personalAllowance: string | null = 'employee-only',
+    plan = allowancePlan('无锡本月补贴'),
+    otherPlans: PayrollComponentVersionView[] = [],
+  ) {
     const form = newPayrollScheme()
     form.effectiveFrom = '2026-12-01'
     form.personalPolicy = {
       exemptDays: ['2026-12-14'],
-      allowanceVersionId: 'employee-only',
+      allowanceVersionId: personalAllowance,
       probationUntil: '2027-03-01',
       probationBasePercent: 80,
       postProbationBasePercent: 100,
@@ -319,7 +474,11 @@ describe('单人薪资标准从模板填入', () => {
       ],
     })
     vi.mocked(hrOrganizationApi.assignments).mockResolvedValue(history)
-    client.get.mockImplementation(async (url) => (url.endsWith('/components') ? [] : templates))
+    client.get.mockImplementation(async (url) =>
+      url.endsWith('/components')
+        ? [plan, ...otherPlans]
+        : templates.map((template) => ({ ...template, allowanceVersionId: plan.id })),
+    )
     const wrapper = mount(PayrollSalaryEditor, {
       props: { modelValue: form, employeeCode: 'EMP01' },
       global: { plugins: [ElementPlus], stubs: { HrDateCalendar: true } },
@@ -338,7 +497,7 @@ describe('单人薪资标准从模板填入', () => {
     effectiveTo: null,
   }
 
-  it('使用入职任职查本部门模板，只填共有薪资字段且不自动提交', async () => {
+  it('使用入职任职查本部门模板，保留个人补贴和日期，不自动提交', async () => {
     const { form, wrapper } = setupEmployee([assignment])
     const personal = structuredClone(form.personalPolicy)
     await flushPromises()
@@ -352,11 +511,58 @@ describe('单人薪资标准从模板填入', () => {
     await wrapper.vm.$nextTick()
     expect(form.baseSalary).toEqual(templates[0]!.baseSalary)
     expect(form.performanceBase).toBe(1200)
-    expect(form.personalPolicy).toEqual(personal)
+    expect(form.personalPolicy).toEqual({
+      ...personal,
+      probationBasePercent: 100,
+      postProbationBasePercent: 100,
+    })
     expect(form.effectiveFrom).toBe('2026-12-01')
     expect(client.post).not.toHaveBeenCalled()
     form.baseSalary.fixedAmount = 4300
     expect(templates[0]!.baseSalary.fixedAmount).toBe(4200)
+    wrapper.unmount()
+  })
+
+  it('仅在没有个人方案且模板补贴适用时带入所选版本', async () => {
+    const bound = allowancePlan('无锡本月补贴')
+    const { form, wrapper } = setupEmployee([assignment], null, bound, [
+      { ...bound, id: '后续补贴新版', version: 2 },
+    ])
+    const personal = structuredClone(form.personalPolicy)
+    await flushPromises()
+    const select = wrapper.getComponent({ name: 'ElSelect' })
+    select.vm.$emit('visible-change', true)
+    await flushPromises()
+    select.vm.$emit('update:modelValue', 'template-1')
+    await wrapper.vm.$nextTick()
+    expect(form.personalPolicy).toEqual({
+      ...personal,
+      allowanceVersionId: '无锡本月补贴',
+      probationBasePercent: 100,
+      postProbationBasePercent: 100,
+    })
+    expect(form.performanceBase).toBe(1200)
+    expect(client.post).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('当模板关联方案不适用于生效月时保留原单人表单', async () => {
+    const { form, wrapper } = setupEmployee(
+      [assignment],
+      null,
+      allowancePlan('下月补贴', 34, '2027-01-01'),
+    )
+    const personal = structuredClone(form.personalPolicy)
+    await flushPromises()
+    const select = wrapper.getComponent({ name: 'ElSelect' })
+    select.vm.$emit('visible-change', true)
+    await flushPromises()
+    select.vm.$emit('update:modelValue', 'template-1')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('模板补贴方案在所选月份不可用')
+    expect(form.personalPolicy).toEqual(personal)
+    expect(form.baseSalary.mode).toBe('TIERS')
+    expect(client.post).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

@@ -9,6 +9,7 @@ export interface PayrollSalaryTemplateDefinition {
   baseSalary: PayrollSchemeBaseSalary
   performanceBase: number | null
   proration: PayrollProrationPolicy
+  allowanceVersionId?: string | null
 }
 
 export interface PayrollSalaryTemplate extends PayrollSalaryTemplateDefinition {

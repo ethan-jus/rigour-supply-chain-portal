@@ -1,11 +1,44 @@
 import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/models/PayrollComponentVersionView'
 import type { PayrollComponentListRow } from '@/api/core/payroll-scheme/models/PayrollComponentListRow'
 import type { PayrollComponentListGroup } from '@/api/core/payroll-scheme/models/PayrollComponentListGroup'
+import { businessMonthRange } from './business-date'
+
+export function allowancePlanLabel(plan: PayrollComponentVersionView) {
+  const amount =
+    plan.definition.allowance?.items.reduce((sum, item) => sum + (item.amount ?? 0), 0) ?? 0
+  return `${plan.definition.name} · ${amount.toFixed(2)}元/月 · ${plan.definition.effectiveFrom}起 · v${plan.version}`
+}
 
 function stateAt(row: PayrollComponentVersionView, date: string) {
   return (row.stateChanges ?? [])
     .filter((change) => !change.retired && change.effectiveMonth <= date.slice(0, 7))
     .sort((a, b) => b.revision - a.revision)[0]
+}
+
+/** A salary linked to an exact version can still use it when a newer version exists. */
+export function applicableAllowanceVersion(
+  row: PayrollComponentVersionView,
+  role: string,
+  department: number,
+  month: string,
+): boolean {
+  const [start, end] = businessMonthRange(month)
+  const definition = row.definition
+  return (
+    !row.deleted &&
+    definition.kind === 'ALLOWANCE' &&
+    definition.role === role &&
+    definition.departmentIds.includes(department) &&
+    definition.effectiveFrom <= start &&
+    definition.effectiveTo >= end &&
+    stateAt(row, start)?.enabled !== false &&
+    !(row.stateChanges ?? []).some(
+      (change) =>
+        change.retired &&
+        change.effectiveMonth <= month &&
+        change.replacedDepartmentIds?.includes(department),
+    )
+  )
 }
 
 export function componentListGroupKey(row: PayrollComponentListRow): string {

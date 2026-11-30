@@ -35,6 +35,36 @@
             <el-option v-for="role in payrollRoles" :key="role.value" v-bind="role" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="draft.role === 'SALES'" label="关联补贴方案">
+          <el-select
+            v-model="draftAllowanceId"
+            aria-label="关联补贴方案"
+            placeholder="沿用部门销售补贴"
+            :loading="loadingAllowances"
+            clearable
+            filterable
+            @visible-change="retryAllowances"
+          >
+            <el-option
+              v-if="draftAllowanceId && !availableAllowanceIds.has(draftAllowanceId)"
+              :label="allowanceSummary(draftAllowanceId)"
+              :value="draftAllowanceId"
+              disabled
+            />
+            <el-option
+              v-for="plan in availableAllowances"
+              :key="plan.id"
+              :label="allowancePlanLabel(plan)"
+              :value="plan.id"
+            />
+          </el-select>
+          <p v-if="allowanceError" class="salary-template-note" role="alert">
+            {{ allowanceError }}
+          </p>
+          <p v-else class="salary-template-note">
+            可选 {{ month }} 适用的方案。员工已关联个人补贴时，优先保留个人方案。
+          </p>
+        </el-form-item>
       </el-form>
       <PayrollSalaryEditor v-model="draft" template-only :disabled="saving" />
     </template>
@@ -93,8 +123,15 @@
       <p v-if="selectedTemplate" class="salary-template-note">
         {{ salarySummary(selectedTemplate.baseSalary, selectedTemplate.performanceBase) }}
       </p>
+      <p v-if="selectedTemplate?.role === 'SALES'" class="salary-template-note">
+        <strong>补贴</strong> {{ allowanceSummary(selectedTemplate.allowanceVersionId) }}。
+        员工已有个人补贴时优先使用个人方案。
+      </p>
+      <p v-if="selectedTemplate?.role === 'SALES'" class="salary-template-note">
+        试用期和结束后底薪比例均为 100%，仍按实际出勤折算。
+      </p>
       <p
-        v-else-if="departmentId && !loadingTemplates && !templates.length && !error"
+        v-if="departmentId && !loadingTemplates && !templates.length && !error"
         class="salary-template-note"
       >
         此部门还没有薪资标准模板，请先新建。
@@ -189,6 +226,7 @@
 import { computed, ref, watch } from 'vue'
 import type { HrDepartmentOption } from '@/api/core/hr'
 import { errorMessage } from '@/api/core/error'
+import { getPayrollComponents } from '@/api/core/payroll-scheme/components'
 import {
   applyPayrollSalaryTemplate,
   getPayrollSalaryTemplates,
@@ -199,9 +237,15 @@ import {
   type PayrollSalaryTemplatePreviewRow,
 } from '@/api/core/payroll-scheme/salary-templates'
 import type { PayrollSchemeBaseSalary } from '@/api/core/payroll-scheme/models/PayrollSchemeBaseSalary'
+import type { PayrollComponentVersionView } from '@/api/core/payroll-scheme/models/PayrollComponentVersionView'
 import type { PayrollSchemeDefinition } from '@/api/core/payroll-scheme/models/PayrollSchemeDefinition'
 import { businessMonth } from '@/utils/business-date'
 import { departmentTree } from '@/utils/hr-department-tree'
+import {
+  allowancePlanLabel,
+  applicableAllowanceVersion,
+  componentVersionState,
+} from '@/utils/payroll-component-versions'
 import { copySharedSalaryFields, newPayrollScheme, payrollRoles } from '@/utils/payroll-scheme'
 import { payrollMoney } from '@/utils/payroll-workflow'
 import { randomId } from '@/utils/random-id'
@@ -218,6 +262,10 @@ const templateId = ref('')
 const month = ref('')
 const templates = ref<PayrollSalaryTemplate[]>([])
 const draft = ref<PayrollSchemeDefinition | null>(null)
+const draftAllowanceId = ref<string | null>(null)
+const allowancePlans = ref<PayrollComponentVersionView[]>([])
+const loadingAllowances = ref(false)
+const allowanceError = ref('')
 const previousId = ref<string>()
 const error = ref('')
 const loadingTemplates = ref(false)
@@ -230,6 +278,8 @@ const selectedCodes = ref(new Set<string>())
 const selectionLimit = 100
 const actionLabel = { CREATE: '新建', UPDATE: '调整', BLOCKED: '不可应用' }
 let loadSequence = 0
+let allowanceRequest = 0
+let allowancesLoaded = false
 let lastAttempt: { selections: string; requestId: string } | null = null
 
 const departmentOptions = computed(() =>
@@ -239,6 +289,21 @@ const departmentOptions = computed(() =>
 )
 const selectedTemplate = computed(() =>
   templates.value.find((item) => item.id === templateId.value),
+)
+const needsAllowances = computed(
+  () => draft.value?.role === 'SALES' || !!selectedTemplate.value?.allowanceVersionId,
+)
+const availableAllowances = computed(() => {
+  const department = departmentId.value
+  if (!month.value || department == null) return []
+  return allowancePlans.value.filter(
+    (plan) =>
+      applicableAllowanceVersion(plan, 'SALES', department, month.value) &&
+      componentVersionState(plan, allowancePlans.value, `${month.value}-01`) === '使用中',
+  )
+})
+const availableAllowanceIds = computed(
+  () => new Set(availableAllowances.value.map((plan) => plan.id)),
 )
 const busy = computed(
   () => loadingTemplates.value || saving.value || previewing.value || applying.value,
@@ -276,6 +341,40 @@ function salarySummary(
       )
       .join(' · ')
   return `底薪 ${payrollMoney(base.fixedAmount)} / 绩效基数 ${payrollMoney(performance)}`
+}
+
+function allowanceSummary(id?: string | null) {
+  if (!id) return '沿用部门销售补贴'
+  if (loadingAllowances.value) return '正在加载补贴方案'
+  const plan = allowancePlans.value.find((item) => item.id === id)
+  if (!plan) return '已关联补贴方案，资料暂不可用'
+  const label = allowancePlanLabel(plan)
+  return departmentId.value != null &&
+    month.value &&
+    applicableAllowanceVersion(plan, 'SALES', departmentId.value, month.value)
+    ? label
+    : `${label}（所选月份需核对）`
+}
+
+async function loadAllowances() {
+  if (loadingAllowances.value || allowancesLoaded) return
+  const request = ++allowanceRequest
+  loadingAllowances.value = true
+  allowanceError.value = ''
+  try {
+    const plans = await getPayrollComponents('ALLOWANCE')
+    if (request !== allowanceRequest) return
+    allowancePlans.value = plans
+    allowancesLoaded = true
+  } catch (cause) {
+    if (request === allowanceRequest) allowanceError.value = errorMessage(cause, '补贴方案加载失败')
+  } finally {
+    if (request === allowanceRequest) loadingAllowances.value = false
+  }
+}
+
+function retryAllowances(open: boolean) {
+  if (open) void loadAllowances()
 }
 
 function resetPreview() {
@@ -316,6 +415,11 @@ watch(
   (open) => {
     if (!open) {
       loadSequence++
+      allowanceRequest++
+      allowancesLoaded = false
+      allowancePlans.value = []
+      loadingAllowances.value = false
+      allowanceError.value = ''
       return
     }
     draft.value = null
@@ -325,6 +429,9 @@ watch(
   },
   { immediate: true },
 )
+watch([visible, needsAllowances], ([open, needed]) => {
+  if (open && needed) void loadAllowances()
+})
 
 function chooseTemplate(id: string) {
   templateId.value = id
@@ -338,6 +445,7 @@ function changeMonth(value: string) {
 
 function startEdit(item?: PayrollSalaryTemplate) {
   previousId.value = item?.id
+  draftAllowanceId.value = item?.allowanceVersionId ?? null
   const form = newPayrollScheme()
   if (item) Object.assign(form, copySharedSalaryFields(item), { name: item.name, role: item.role })
   error.value = ''
@@ -353,6 +461,7 @@ function cancelEdit() {
 
 function changeRole(role: string) {
   if (draft.value) draft.value.baseSalary.mode = role === 'SALES' ? 'TIERS' : 'FIXED'
+  if (role !== 'SALES') draftAllowanceId.value = null
 }
 
 async function saveTemplate() {
@@ -389,6 +498,7 @@ async function saveTemplate() {
       baseSalary: form.baseSalary,
       performanceBase: form.performanceBase,
       proration: { ...form.proration, allowance: 'NONE' },
+      allowanceVersionId: form.role === 'SALES' ? draftAllowanceId.value || null : null,
       previousId: replacedId,
     })
     templates.value = [...templates.value.filter((item) => item.id !== replacedId), saved]

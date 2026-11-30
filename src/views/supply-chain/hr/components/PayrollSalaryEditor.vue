@@ -75,6 +75,7 @@
     </template>
     <el-divider content-position="left">入离职及出勤折算</el-divider>
     <p v-if="form.role === 'SALES'" class="field-hint">
+      <template v-if="templateOnly">试用期和结束后底薪比例均为 100%。</template>
       销售底薪按整月应出勤和实际出勤折算；补贴按“月补贴标准÷部门整月应出勤天数×员工实际出勤天数”计算，入职当月也使用部门整月分母。绩效按原绩效规则核算。
     </p>
     <div v-if="form.role !== 'SALES'" class="scheme-grid">
@@ -156,7 +157,20 @@ async function loadTemplates(open: boolean) {
 function fillFromTemplate(id: string) {
   const template = eligibleTemplates.value.find((item) => item.id === id)
   if (!template || template.departmentId !== templateDepartment.value) return
+  if (
+    template.role === 'SALES' &&
+    template.allowanceVersionId &&
+    !personalEditor.value?.fillTemplateAllowance(template.allowanceVersionId)
+  ) {
+    templateError.value = '模板补贴方案在所选月份不可用，请核对补贴规则或单独维护。'
+    return
+  }
+  templateError.value = ''
   Object.assign(form.value, copySharedSalaryFields(template))
+  if (template.role === 'SALES' && form.value.personalPolicy) {
+    form.value.personalPolicy.probationBasePercent = 100
+    form.value.personalPolicy.postProbationBasePercent = 100
+  }
   filledTemplateId.value = id
 }
 
