@@ -34,8 +34,8 @@ export const actPayrollComponent = (
   )
 export const getPayrollComponentOperations = (id: string) =>
   apiClient.get<PayrollRuleOperation[]>(`${root}/${encodeURIComponent(id)}/operations`, options)
-export const getPayrollRuleReviews = (subject: PayrollRuleReview['subject'], month: string) =>
-  apiClient.get<PayrollRuleReview[]>(`${root}/reviews`, { ...options, params: { subject, month } })
+export const getPayrollRuleReviews = (subject: PayrollRuleReview['subject'], month: string, signal?: AbortSignal) =>
+  apiClient.get<PayrollRuleReview[]>(`${root}/reviews`, { ...options, signal, params: { subject, month } })
 export const resolvePayrollRuleReview = (id: string, reason: string) =>
   apiClient.post<void>(
     `${root}/reviews/${encodeURIComponent(id)}/resolve`,

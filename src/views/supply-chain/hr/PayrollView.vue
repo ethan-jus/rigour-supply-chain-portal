@@ -32,15 +32,13 @@
             v-model="employeeNameFilter"
             clearable
             placeholder="请输入员工姓名"
-            aria-label="员工姓名"
-            @keyup.enter="search" /></el-form-item
+            aria-label="员工姓名" /></el-form-item
         ><el-form-item label="员工编号"
           ><el-input
             v-model="employeeCodeFilter"
             clearable
             placeholder="请输入员工编号"
-            aria-label="员工编号"
-            @keyup.enter="search" /></el-form-item
+            aria-label="员工编号" /></el-form-item
         ><el-form-item label="部门"
           ><el-tree-select
             v-model="departmentId"
@@ -67,7 +65,7 @@
               v-bind="role"
             /> </el-select></el-form-item
         ><el-form-item class="filter-actions"
-          ><el-button type="primary" :loading="loading" @click="search">查询</el-button
+          ><el-button type="primary" native-type="submit" :loading="loading">查询</el-button
           ><el-button @click="reset">重置</el-button></el-form-item
         ></el-form
       ></el-card
@@ -90,7 +88,7 @@
     <PayrollBatchDialog ref="batchDialog" @changed="workflowChanged" @busy="batchBusy = $event" />
     <el-card class="list-card" shadow="never">
       <h3 class="payroll-table-title">员工月度工资表</h3>
-      <div class="payroll-list-header">
+      <div class="payroll-list-header" :class="{ 'is-exporting': reportProgress }">
         <div class="workflow-filter">
           <div class="payroll-stage-tabs" role="tablist" aria-label="月度薪酬处理阶段">
             <button
@@ -131,23 +129,26 @@
           <el-button
             v-if="can('hr:payroll:calculate')"
             :loading="reviewExporting"
-            :disabled="loading || saving || batchBusy || exporting"
+            :disabled="loading || saving || batchBusy || exporting || reviewExporting"
             title="按现行付清日规则试算缺少历史政策的销售订单，仅导出差异，不保存工资"
-            @click="exportCommissionReview"
+            @click="exportReport('commission')"
             >提成试算差异</el-button
           >
           <el-button
             :loading="exporting"
-            :disabled="loading || saving || batchBusy"
+            :disabled="loading || saving || batchBusy || exporting || reviewExporting"
             :aria-label="selection.length ? `导出已选${selection.length}人` : '导出筛选结果'"
             :title="selection.length ? '仅导出已勾选的工资单' : '导出当前筛选条件下全部工资单'"
-            @click="exportAll"
+            @click="exportReport('performance')"
             >{{ selection.length ? `导出已选（${selection.length}）` : '导出' }}</el-button
           >
           <el-button :loading="loading" :disabled="batchBusy" @click="workflowChanged"
             >刷新</el-button
           >
         </div>
+        <p v-if="reportProgress" class="payroll-export-progress" role="status">
+          {{ reportProgress }}
+        </p>
       </div>
       <div
         class="payroll-summary"
@@ -250,7 +251,7 @@
                 link
                 type="primary"
                 :title="row.employeeCode"
-                @click="showDetail(row as PayrollRecord)"
+                @click="showDetail(row as PayrollListRecord)"
                 >{{ row.employeeName }}</el-button
               >
             </template>
@@ -270,7 +271,7 @@
           />
           <el-table-column label="薪酬身份" min-width="105"
             ><template #default="{ row }">{{
-              payrollRole(row as PayrollRecord)
+              payrollRole(row as PayrollListRecord)
             }}</template></el-table-column
           >
           <el-table-column
@@ -288,7 +289,7 @@
           </el-table-column>
           <el-table-column label="实际发放" min-width="110" align="right"
             ><template #default="{ row }">{{
-              payrollMoney(payrollPaid(row as PayrollRecord))
+              payrollMoney(payrollPaid(row as PayrollListRecord))
             }}</template></el-table-column
           >
           <el-table-column label="状态" min-width="180">
@@ -297,7 +298,7 @@
                 v-if="row.statusCode === 'REVIEW'"
                 link
                 type="warning"
-                @click="showDetail(row as PayrollRecord, 'review')"
+                @click="showDetail(row as PayrollListRecord, 'review')"
               >
                 待处理<span v-if="row.calculation.issues?.length">
                   · {{ payrollReviewGroups(row.calculation.issues).length }}类</span
@@ -305,7 +306,7 @@
               </el-button>
               <el-tag v-else :type="row.statusCode === 'PAID' ? 'success' : 'primary'">{{
                 payrollStatusLabel(
-                  row as PayrollRecord,
+                  row as PayrollListRecord,
                   costLabel('PAYROLL_STATUS', row.statusCode),
                 )
               }}</el-tag>
@@ -326,14 +327,14 @@
           <el-table-column label="操作" width="260" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
-                <el-button link type="primary" @click="showDetail(row as PayrollRecord)"
+                <el-button link type="primary" @click="showDetail(row as PayrollListRecord)"
                   >明细</el-button
                 >
                 <el-button
                   v-if="row.statusCode === 'REVIEW' && !can('hr:payroll:calculate')"
                   link
                   type="primary"
-                  @click="showDetail(row as PayrollRecord, 'review')"
+                  @click="showDetail(row as PayrollListRecord, 'review')"
                   >处理</el-button
                 >
                 <el-button
@@ -341,15 +342,15 @@
                   link
                   type="primary"
                   :disabled="saving || batchBusy"
-                  @click="openSettlement(row as PayrollRecord, 'confirm')"
+                  @click="openSettlement(row as PayrollListRecord, 'confirm')"
                   >确认工资</el-button
                 >
                 <el-button
-                  v-if="unlocked(row as PayrollRecord) && can('hr:payroll:calculate')"
+                  v-if="unlocked(row as PayrollListRecord) && can('hr:payroll:calculate')"
                   link
                   type="primary"
                   :disabled="saving || batchBusy"
-                  @click="editInput(row as PayrollRecord)"
+                  @click="editInput(row as PayrollListRecord)"
                   >核定薪酬</el-button
                 >
                 <el-button
@@ -357,7 +358,7 @@
                   link
                   type="primary"
                   :disabled="saving || batchBusy"
-                  @click="openSettlement(row as PayrollRecord, 'paid')"
+                  @click="openSettlement(row as PayrollListRecord, 'paid')"
                   ><SupplyActionLabel code="hr:payroll:paid" fallback="登记发放" /></el-button
                 >
                 <el-dropdown
@@ -371,25 +372,25 @@
                   <template #dropdown
                     ><el-dropdown-menu>
                       <el-dropdown-item
-                        v-if="unlocked(row as PayrollRecord) && can('hr:payroll:calculate')"
-                        @click="recalculate(row as PayrollRecord)"
+                        v-if="unlocked(row as PayrollListRecord) && can('hr:payroll:calculate')"
+                        @click="recalculate(row as PayrollListRecord)"
                         >重新核算</el-dropdown-item
                       >
                       <el-dropdown-item
                         v-if="
                           row.statusCode === 'CONFIRMED' &&
-                          !row.payments?.length &&
+                          !(row.hasPayments ?? !!row.payments?.length) &&
                           can('hr:payroll:confirm')
                         "
-                        @click="settlementDialog?.open(row as PayrollRecord, 'reopen')"
+                        @click="settlementDialog?.open(row as PayrollListRecord, 'reopen')"
                         >撤回确认</el-dropdown-item
                       >
                       <el-dropdown-item
                         v-if="
-                          (row.statusCode === 'PAID' || row.payments?.length) &&
+                          (row.statusCode === 'PAID' || (row.hasPayments ?? !!row.payments?.length)) &&
                           can('hr:payroll:confirm')
                         "
-                        @click="settlementDialog?.open(row as PayrollRecord, 'correct')"
+                        @click="settlementDialog?.open(row as PayrollListRecord, 'correct')"
                         >补差 / 冲回</el-dropdown-item
                       >
                     </el-dropdown-menu></template
@@ -403,14 +404,14 @@
       <div class="payroll-table-footer">
         <span class="payroll-unit">金额单位：元</span>
         <el-pagination
-          v-model:current-page="currentPage"
-          v-model:page-size="pageSize"
+          :current-page="currentPage"
+          :page-size="pageSize"
           :disabled="batchBusy"
           :total="page.total"
           :page-sizes="[20, 50, 100]"
           layout="total, sizes, prev, pager, next"
-          @current-change="load"
-          @size-change="search"
+          @update:current-page="changePage"
+          @update:page-size="changePageSize"
         />
       </div>
     </el-card>
@@ -576,7 +577,10 @@
       size="min(1440px, 96vw)"
       class="payroll-payslip business-detail-panel"
       destroy-on-close
-      ><template v-if="detail"
+      >
+      <el-alert v-if="detailError" :title="detailError" type="error" :closable="false" />
+      <p v-else-if="detailLoading" role="status">正在读取工资明细</p>
+      <template v-if="detail"
         ><div class="payslip-heading">
           <header class="business-detail-hero">
             <div>
@@ -1007,18 +1011,20 @@ import {
 } from '@/utils/payroll-workflow'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
-import { errorMessage } from '@/api/core/error'
+import { ApiError, errorMessage } from '@/api/core/error'
 import { departmentTree } from '@/utils/hr-department-tree'
 import type { CostAudit } from '@/api/core/cost'
 import {
   calculatePayroll,
   exportPayroll,
   exportPayrollPerformance,
+  getPayrollExportSelection,
   previewPayrollCommission,
   getPayrollDetail,
   cancelPayrollCorrection,
   type PayrollCorrection,
   getPayroll,
+  getPayrollWorkspace,
   getPayrollSummary,
   getPayrollDepartments,
   getPayrollHistory,
@@ -1027,7 +1033,10 @@ import {
   type PayrollCalculation,
   type PayrollInput,
   type PayrollDepartment,
+  type PayrollExportReference,
+  type PayrollListRecord,
   type PayrollPage,
+  type PayrollQuery,
   type PayrollRecord,
   type PayrollPayment,
 } from '@/api/core/payroll'
@@ -1035,6 +1044,7 @@ import {
 import { payrollUnitName } from '@/utils/payroll-dictionaries'
 import { exportPayrollRecords, exportPayrollDetails } from '@/utils/payroll-detail-export'
 import { exportCommissionReviewWorkbook } from '@/utils/payroll-commission-review-export'
+import { readPayrollReportBatches } from '@/utils/payroll-report-batch'
 import { loadBusinessDictionaries } from '@/utils/business-dictionary'
 import { auditLabel } from '../cost/cost-audit'
 import { displayRecordDateTime } from '@/utils/business-display'
@@ -1097,7 +1107,7 @@ const preparationPanel = ref<InstanceType<typeof PayrollPreparationPanel>>(),
   settlementDialog = ref<InstanceType<typeof PayrollSettlementDialog>>()
 const summary = ref<PayrollSummary | null>(null)
 const payrollTable = ref<TableInstance>()
-const selection = ref<PayrollRecord[]>([])
+const selection = ref<PayrollListRecord[]>([])
 const batchDialog = ref<InstanceType<typeof PayrollBatchDialog>>()
 const batchBusy = ref(false)
 function stageCount(code: string) {
@@ -1107,7 +1117,7 @@ function stageCount(code: string) {
     : Object.values(summary.value.statusCounts).reduce((sum, n) => sum + n, 0)
 }
 async function exportDetail() {
-  if (!detail.value) return
+  if (!detail.value || exporting.value || reviewExporting.value) return
   exporting.value = true
   try {
     await exportPayrollDetails(detail.value)
@@ -1121,7 +1131,7 @@ async function workflowChanged() {
   await Promise.all([load(), preparationPanel.value?.refresh()])
   if (detailVisible.value && detail.value) detail.value = await getPayrollDetail(detail.value.id)
 }
-const page = ref<PayrollPage<PayrollRecord>>({ total: 0, begin: 0, step: 20, items: [] })
+const page = ref<PayrollPage<PayrollListRecord>>({ total: 0, begin: 0, step: 20, items: [] })
 const departments = ref<PayrollDepartment[]>([])
 const departmentTreeProps = { label: 'name', children: 'children' }
 const departmentOptionsTree = computed(() => departmentTree(departments.value))
@@ -1158,7 +1168,7 @@ const determinationExtra = ref<string[]>([])
 const inputVisible = ref(false),
   inputLoading = ref(false),
   inputError = ref(''),
-  inputRow = ref<PayrollRecord | null>(null),
+  inputRow = ref<PayrollListRecord | null>(null),
   input = ref<PayrollInput>({
     revision: 0,
     baseOverride: null,
@@ -1229,6 +1239,9 @@ window.addEventListener('beforeunload', beforeUnload)
 onBeforeUnmount(() => {
   inputGeneration++
   loadVersion++
+  detailLoadVersion++
+  loadController?.abort()
+  reportController?.abort()
   window.removeEventListener('beforeunload', beforeUnload)
 })
 const determiningHeadquarters = computed(
@@ -1246,66 +1259,101 @@ const metricName = (code: string) =>
 const detailVisible = ref(false),
   detailTab = ref('overview'),
   detail = ref<PayrollRecord | null>(null),
+  detailLoading = ref(false),
+  detailError = ref(''),
   history = ref<CostAudit[]>([]),
   historyLoading = ref(false),
   historyError = ref('')
 let loadVersion = 0
-async function load() {
+let loadController: AbortController | undefined
+let detailLoadVersion = 0
+let summaryFilter = ''
+let reviewsMonth = ''
+let legacyWorkspace = false
+function payrollFilters() {
+  return {
+    month: month.value,
+    employeeName: employeeNameFilter.value.trim() || undefined,
+    employeeCode: employeeCodeFilter.value.trim() || undefined,
+    departmentId: departmentId.value || undefined,
+    statusCode: statusCode.value || undefined,
+    payrollCategory: payrollCategory.value || undefined,
+  }
+}
+async function load(mode: 'refresh' | 'page' = 'refresh') {
   const version = ++loadVersion
+  loadController?.abort()
+  loadController = new AbortController()
+  const signal = loadController.signal
+  const filters = payrollFilters()
+  const filterKey = JSON.stringify(filters)
+  const query = { ...filters, begin: (currentPage.value - 1) * pageSize.value, step: pageSize.value }
+  const includeSummary = mode === 'refresh' || summaryFilter !== filterKey
+  const includeReviews = mode === 'refresh' || reviewsMonth !== filters.month
+  const current = () => version === loadVersion
   loading.value = true
   loadError.value = ''
-  summaryError.value = ''
-  ruleReviews.value = []
-  reviewError.value = ''
-  try {
-    selection.value = []
-    payrollTable.value?.clearSelection()
+  selection.value = []
+  payrollTable.value?.clearSelection()
+  if (includeSummary) {
+    summaryFilter = ''
     summary.value = null
-    const query = {
-      begin: (currentPage.value - 1) * pageSize.value,
-      step: pageSize.value,
-      month: month.value,
-      employeeName: employeeNameFilter.value.trim() || undefined,
-      employeeCode: employeeCodeFilter.value.trim() || undefined,
-      departmentId: departmentId.value || undefined,
-      statusCode: statusCode.value || undefined,
-      payrollCategory: payrollCategory.value || undefined,
+    summaryError.value = ''
+  }
+  if (includeReviews) {
+    reviewsMonth = ''
+    ruleReviews.value = []
+    reviewError.value = ''
+  }
+  const reviews = includeReviews && getPayrollRuleReviews('PAYROLL', filters.month, signal).then((items) => {
+    if (current()) {
+      ruleReviews.value = items
+      reviewsMonth = filters.month
     }
-    const [result, totals, reviews] = await Promise.allSettled([
-      getPayroll(query),
-      getPayrollSummary(query),
-      getPayrollRuleReviews('PAYROLL', month.value)
-        .then((items) => ({ items, error: '' }))
-        .catch((e) => ({
-          items: [] as PayrollRuleReview[],
-          error: errorMessage(e, '规则复核状态加载失败，请重试'),
-        })),
-    ])
-    if (version === loadVersion) {
-      if (reviews.status === 'fulfilled') {
-        ruleReviews.value = reviews.value.items
-        reviewError.value = reviews.value.error
-      } else reviewError.value = errorMessage(reviews.reason, '规则复核状态加载失败，请重试')
-      if (result.status === 'fulfilled') page.value = result.value
-      else {
-        page.value = { ...page.value, items: [], total: 0 }
-        loadError.value = '薪酬列表加载失败：' + errorMessage(result.reason, '请稍后重试')
+  }, (error) => {
+    if (current()) reviewError.value = errorMessage(error, '规则复核状态加载失败，请重试')
+  })
+  const setSummary = (totals: PayrollSummary) => {
+    if (current()) {
+      summary.value = totals
+      summaryFilter = filterKey
+    }
+  }
+  const fetchSummary = () => getPayrollSummary(query, signal).then(setSummary, (error) => {
+    if (current()) summaryError.value = '薪酬汇总暂不可用：' + errorMessage(error, '请稍后重试')
+  })
+  const setPage = (result: PayrollPage<PayrollListRecord>) => {
+    if (current()) page.value = result
+  }
+  const failPage = (error: unknown) => {
+    if (current()) {
+      page.value = { ...page.value, items: [], total: 0 }
+      loadError.value = '薪酬列表加载失败：' + errorMessage(error, '请稍后重试')
+    }
+  }
+  try {
+    if (!legacyWorkspace) {
+      try {
+        const workspace = await getPayrollWorkspace({ ...query, includeSummary }, signal)
+        if (!current()) return
+        setPage(workspace)
+        if (includeSummary) {
+          if (workspace.summary) setSummary(workspace.summary)
+          else await fetchSummary()
+        }
+        return
+      } catch (error) {
+        if (!current()) return
+        if (!(error instanceof ApiError) || error.status !== 404) throw error
+        legacyWorkspace = true
       }
-      if (totals.status === 'fulfilled') summary.value = totals.value
-      else {
-        summary.value = null
-        summaryError.value = '薪酬汇总暂不可用：' + errorMessage(totals.reason, '请稍后重试')
-      }
     }
-  } catch (e) {
-    if (version === loadVersion) {
-      summary.value = null
-      page.value.items = []
-      page.value.total = 0
-      loadError.value = errorMessage(e, '薪酬查询失败')
-    }
+    await Promise.all([getPayroll(query, signal).then(setPage, failPage), includeSummary && fetchSummary()])
+  } catch (error) {
+    failPage(error)
   } finally {
-    if (version === loadVersion) loading.value = false
+    if (current()) loading.value = false
+    await reviews
   }
 }
 function selectStage(code: string) {
@@ -1331,6 +1379,17 @@ function search() {
   currentPage.value = 1
   void load()
 }
+function changePage(next: number) {
+  if (next === currentPage.value) return
+  currentPage.value = next
+  void load('page')
+}
+function changePageSize(next: number) {
+  if (next === pageSize.value) return
+  pageSize.value = next
+  currentPage.value = 1
+  void load('page')
+}
 function reset() {
   employeeNameFilter.value = ''
   employeeCodeFilter.value = ''
@@ -1340,10 +1399,10 @@ function reset() {
   month.value = previousPayrollMonth()
   search()
 }
-function unlocked(row: PayrollRecord) {
+function unlocked(row: PayrollListRecord) {
   return row.statusCode === 'REVIEW' || row.statusCode === 'READY'
 }
-async function recalculate(row: PayrollRecord) {
+async function recalculate(row: PayrollListRecord) {
   saving.value = true
   try {
     const results = await calculatePayroll(row.month, [row.employeeCode])
@@ -1360,7 +1419,7 @@ async function presentCalculation(result?: PayrollRecord, prefix = '已重新核
     ElMessage.warning(`${prefix}，请刷新检查结果`)
     return
   }
-  await showDetail(result)
+  await showDetail(result, undefined, result)
   if (result.statusCode === 'REVIEW') {
     ElMessage.warning(
       `${prefix}，仍有 ${payrollReviewGroups(result.calculation.issues).length} 类问题待处理`,
@@ -1369,7 +1428,7 @@ async function presentCalculation(result?: PayrollRecord, prefix = '已重新核
     ElMessage.success(`${prefix}，检查通过，已进入待确认`)
   }
 }
-async function editInput(row: PayrollRecord, target?: 'department' | 'performance' | 'amount') {
+async function editInput(row: PayrollListRecord, target?: 'department' | 'performance' | 'amount') {
   if (!(await leaveInput())) return
   const serial = ++inputGeneration
   const selected = { id: row.id, month: row.month, employeeCode: row.employeeCode }
@@ -1381,13 +1440,17 @@ async function editInput(row: PayrollRecord, target?: 'department' | 'performanc
   inputError.value = ''
   monthlyFacts.value = null
   try {
-    const [amounts, facts] = await Promise.all([
+    const [amounts, { detail, facts }] = await Promise.all([
       getPayrollInput(selected.month, selected.employeeCode),
-      row.calculation.scheme
-        ? getPayrollSchemeFacts(selected.month, selected.employeeCode)
-        : Promise.resolve(null),
+      getPayrollDetail(selected.id).then(async (detail) => ({
+        detail,
+        facts: detail.calculation.scheme && currentInput(serial, selected)
+          ? await getPayrollSchemeFacts(selected.month, selected.employeeCode)
+          : null,
+      })),
     ])
     if (!currentInput(serial, selected)) return
+    inputRow.value = detail
     input.value = amounts
     monthlyFacts.value = facts && {
       ...facts,
@@ -1479,16 +1542,17 @@ async function voidCorrection(correction: PayrollCorrection) {
       },
     )
     await cancelPayrollCorrection(detail.value.id, correction, value.trim())
-    await showDetail(await getPayrollDetail(detail.value.id))
+    await showDetail(detail.value)
     await workflowChanged()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(errorMessage(e, '作废失败'))
   }
 }
-async function openSettlement(row: PayrollRecord, action: 'confirm' | 'paid') {
+async function openSettlement(row: PayrollListRecord, action: 'confirm' | 'paid') {
   const reason =
     action === 'paid'
       ? reviewError.value ||
+        (reviewsMonth !== row.month ? '正在读取规则复核状态，请稍候再登记发放。' : '') ||
         (needsRuleReview(row.id) ? '规则变更尚未复核，请先完成规则复核后再登记发放。' : '')
       : ''
   if (reason) {
@@ -1500,82 +1564,123 @@ async function openSettlement(row: PayrollRecord, action: 'confirm' | 'paid') {
   }
   await settlementDialog.value?.open(row, action)
 }
-async function showDetail(row: PayrollRecord, tab?: string) {
-  detail.value = row
+async function showDetail(row: Pick<PayrollRecord, 'id'>, tab?: string, loaded?: PayrollRecord) {
+  const version = ++detailLoadVersion
+  const current = () => version === detailLoadVersion
+  detail.value = loaded ?? null
   detailTab.value = tab || 'overview'
   detailVisible.value = true
+  detailLoading.value = !loaded
+  detailError.value = ''
   history.value = []
   historyError.value = ''
   historyLoading.value = true
-  try {
-    const [fresh, logs] = await Promise.all([getPayrollDetail(row.id), getPayrollHistory(row.id)])
-    detail.value = fresh
-    history.value = logs
-  } catch (e) {
-    historyError.value = errorMessage(e, '操作记录加载失败')
-  } finally {
-    historyLoading.value = false
-  }
+  const detailRequest = !loaded && getPayrollDetail(row.id).then((fresh) => {
+    if (current()) detail.value = fresh
+  }, (error) => {
+    if (current()) detailError.value = errorMessage(error, '工资明细加载失败')
+  }).finally(() => {
+    if (current()) detailLoading.value = false
+  })
+  const historyRequest = getPayrollHistory(row.id).then((logs) => {
+    if (current()) history.value = logs
+  }, (error) => {
+    if (current()) historyError.value = errorMessage(error, '操作记录加载失败')
+  }).finally(() => {
+    if (current()) historyLoading.value = false
+  })
+  await Promise.all([detailRequest, historyRequest])
 }
 const exporting = ref(false)
 const reviewExporting = ref(false)
-async function exportCommissionReview() {
-  reviewExporting.value = true
+const reportProgress = ref('')
+let reportController: AbortController | undefined
+async function exportReport(kind: 'performance' | 'commission') {
+  if (exporting.value || reviewExporting.value) return
+  const busy = kind === 'commission' ? reviewExporting : exporting
+  const filters = payrollFilters()
+  const selected = new Set(selection.value.map((row) => row.id))
+  reportController = new AbortController()
+  const signal = reportController.signal
+  busy.value = true
+  reportProgress.value = '正在读取工资单'
   try {
-    const ids = [...new Set(selection.value.map(r => r.id))]
-    const rows = await exportPayroll({ begin: 0, step: 200, month: month.value,
-      employeeName: employeeNameFilter.value.trim() || undefined, employeeCode: employeeCodeFilter.value.trim() || undefined,
-      departmentId: departmentId.value, statusCode: statusCode.value || undefined, payrollCategory: payrollCategory.value || undefined,
-      ...(ids.length ? { payrollIds: ids } : {}) })
-    if (ids.length && (rows.length !== ids.length || rows.some(r => !ids.includes(r.id)))) throw new Error('所选工资单已变更，请刷新后重新选择')
-    if (!rows.length) { ElMessage.info('当前范围没有工资单'); return }
-    const reviews = []
-    for (let begin = 0; begin < rows.length; begin += 200) reviews.push(...await previewPayrollCommission({ begin: 0, step: 200,
-      month: month.value, payrollIds: rows.slice(begin, begin + 200).map(r => r.id) }))
-    await exportCommissionReviewWorkbook(rows, reviews)
-    ElMessage.success('提成试算差异已导出，正式工资未修改')
-  } catch (e) { ElMessage.error(errorMessage(e, '提成试算失败')) }
-  finally { reviewExporting.value = false }
-}
-async function exportAll() {
-  exporting.value = true
-  try {
-    const targetMonth = month.value
-    const selectedIds = [...new Set(selection.value.map((row) => row.id))]
-    const results = await exportPayroll({
-      begin: 0,
-      step: 200,
-      month: targetMonth,
-      employeeName: employeeNameFilter.value.trim() || undefined,
-      employeeCode: employeeCodeFilter.value.trim() || undefined,
-      departmentId: departmentId.value,
-      statusCode: statusCode.value || undefined,
-      payrollCategory: payrollCategory.value || undefined,
-      ...(selectedIds.length ? { payrollIds: selectedIds } : {}),
-    })
-    // Older services may ignore the new query field. Keep the requested IDs authoritative.
-    const selected = new Set(selectedIds)
-    const rows = selected.size ? results.filter((row) => selected.has(row.id)) : results
-    if (selected.size && new Set(rows.map((row) => row.id)).size !== selected.size)
-      throw new Error('部分勾选工资单已变更或无访问权限，请刷新列表后重新选择')
-    if (!rows.length) {
+    const query = { ...filters, begin: 0, step: 20 }
+    let references: PayrollExportReference[] | undefined
+    let readRecords = exportPayroll
+    let verifySelection = !legacyWorkspace
+    if (!legacyWorkspace) {
+      if (selected.size) {
+        references = page.value.items.filter((row) => selected.has(row.id))
+        if (references.length !== selected.size)
+          throw new Error('部分勾选工资单已变更或无访问权限，请刷新列表后重新选择')
+      } else {
+        try {
+          references = await getPayrollExportSelection(query, signal)
+        } catch (error) {
+          // The HR service can roll out after the Portal.
+          if (!(error instanceof ApiError) || error.status !== 404) throw error
+        }
+      }
+    }
+    if (!references) {
+      verifySelection = false
+      const results = await exportPayroll({
+        ...query,
+        ...(selected.size ? { payrollIds: [...selected] } : {}),
+      }, signal)
+      const rows = selected.size ? results.filter((row) => selected.has(row.id)) : results
+      if (selected.size && (rows.length !== selected.size || (kind === 'commission' && rows.length !== results.length)))
+        throw new Error('部分勾选工资单已变更或无访问权限，请刷新列表后重新选择')
+      references = rows
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      readRecords = async (batch: PayrollQuery) => batch.payrollIds!.map((id) => byId.get(id)!)
+    }
+    signal.throwIfAborted()
+    const original = references
+    const total = original.length
+    if (total === 0) {
       ElMessage.info('当前筛选下暂无工资数据')
       return
     }
-    const performance = []
-    for (let begin = 0; begin < rows.length; begin += 200) {
-      performance.push(...await exportPayrollPerformance({ begin: 0, step: 200, month: targetMonth,
-        payrollIds: rows.slice(begin, begin + 200).map(row => row.id) }))
+    const progress = (completed: number, retrying: boolean) => {
+      reportProgress.value = `${retrying ? '正在重试当前批次，' : ''}已读取 ${completed} / ${total} 人`
     }
-    await exportPayrollRecords(
-      rows,
-      '项目业绩汇总_' + targetMonth + (selected.size ? `_已选${selected.size}人` : ''),
-      performance,
-    )
-  } catch (e) {
-    ElMessage.error(errorMessage(e, '整月导出失败'))
+    const prepareWorkbook = async () => {
+      if (verifySelection) {
+        reportProgress.value = '正在核对导出范围'
+        const latest = await getPayrollExportSelection({
+          ...query,
+          ...(selected.size ? { payrollIds: [...selected] } : {}),
+        }, signal)
+        const byId = new Map(latest.map((row) => [row.id, row]))
+        if (latest.length !== total || byId.size !== total || original.some((row) => {
+          const current = byId.get(row.id)
+          return !current || current.revision !== row.revision ||
+            current.month !== row.month || current.employeeCode !== row.employeeCode
+        })) throw new Error('导出范围或工资单版本已变更，请刷新列表后重新导出')
+      }
+      signal.throwIfAborted()
+      reportProgress.value = '正在生成 Excel'
+    }
+    progress(0, false)
+    if (kind === 'commission') {
+      const { records, facts } = await readPayrollReportBatches(original, filters, readRecords, previewPayrollCommission, progress, signal)
+      await prepareWorkbook()
+      await exportCommissionReviewWorkbook(records, facts)
+      ElMessage.success('提成试算差异已导出，正式工资未修改')
+    } else {
+      const { records, facts } = await readPayrollReportBatches(original, filters, readRecords, exportPayrollPerformance, progress, signal)
+      const name = `项目业绩汇总_${filters.month}${selected.size ? `_已选${selected.size}人` : ''}`
+      await prepareWorkbook()
+      await exportPayrollRecords(records, name, facts)
+    }
+  } catch (error) {
+    if (!signal.aborted) ElMessage.error(errorMessage(error, kind === 'commission' ? '提成试算失败' : '整月导出失败'))
   } finally {
-    exporting.value = false
+    busy.value = false
+    reportProgress.value = ''
+    reportController = undefined
   }
 }
 // BI 原单追溯复用正式详情接口，仍由 HR 校验工资单权限与当前版本。
@@ -1585,10 +1690,11 @@ async function openLinkedPayroll(value: unknown) {
   try {
     const row = await getPayrollDetail(value)
     month.value = row.month
-    await showDetail(row)
+    await showDetail(row, undefined, row)
     await load()
   } catch (e) {
     ElMessage.error(errorMessage(e, '工资单不存在或当前无访问权限'))
+    await load()
   }
 }
 watch(
@@ -1596,8 +1702,9 @@ watch(
   (value) => void openLinkedPayroll(value),
 )
 onMounted(async () => {
-  void load()
-  void openLinkedPayroll(payrollRoute?.query.sourceId)
+  const sourceId = payrollRoute?.query.sourceId
+  if (typeof sourceId === 'string' && sourceId) void openLinkedPayroll(sourceId)
+  else void load()
   const results = await Promise.allSettled([
     loadBusinessDictionaries(
       ['PAYROLL_STATUS', 'PAYROLL_RULE_KIND', 'COMMISSION_RECIPIENT_ROLE', 'PRODUCT_UNIT'].map(
@@ -1958,6 +2065,15 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
+}
+.payroll-list-header.is-exporting {
+  flex-wrap: wrap;
+}
+.payroll-export-progress {
+  flex: 0 0 100%;
+  margin: 0;
+  color: var(--el-text-color-regular);
+  font-size: var(--app-font-size-base);
 }
 .payroll-list-header .workflow-filter {
   flex: 1;

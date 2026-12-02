@@ -3,6 +3,8 @@ import type { PayrollRecord } from '@/api/core/payroll'
 import { payrollPaymentAttachmentContent, payrollPaymentAttachmentLink } from '@/api/core/payroll-payment-attachments'
 import { businessDateTime } from '@/utils/business-date'
 
+const attachmentBatchSize = 4
+
 function bytesOf(blob: Blob): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -49,6 +51,7 @@ export async function appendPayrollPaymentEvidence(workbook: Workbook, records: 
   const page = workbook.addWorksheet('发放凭证')
   const overviewRows = new Map(records.map((record, index) => [record.id, index + 2]))
   const linked = new Set<string>()
+  const reads: (() => Promise<() => void>)[] = []
   page.columns = [
     { header: '工资月份', width: 14 }, { header: '员工编号', width: 24 }, { header: '员工姓名', width: 16 },
     { header: '发放日期', width: 16 }, { header: '登记金额（元）', width: 20 },
@@ -81,45 +84,61 @@ export async function appendPayrollPaymentEvidence(workbook: Workbook, records: 
         linked.add(record.id)
       }
       if (file?.contentType === 'application/pdf') {
-        try {
-          const link = await payrollPaymentAttachmentLink(record.id, payment.id, file.id)
-          if (new URL(link.url).protocol !== 'https:' || !Number.isFinite(Date.parse(link.expiresAt))
-            || Date.parse(link.expiresAt) <= Date.now()) throw new Error('凭证链接无效')
-          row.getCell(6).value = { text: file.fileName, hyperlink: link.url, tooltip: '打开 PDF 凭证' }
-          row.getCell(6).font = { color: { argb: 'FF245A86' }, underline: true }
-          row.getCell(8).value = businessDateTime(link.expiresAt)
-        } catch {
-          throw new Error(`${record.employeeName}的凭证“${file.fileName}”链接生成失败，导出未完成，请重试`)
-        }
+        reads.push(async () => {
+          try {
+            const link = await payrollPaymentAttachmentLink(record.id, payment.id, file.id)
+            if (new URL(link.url).protocol !== 'https:' || !Number.isFinite(Date.parse(link.expiresAt))
+              || Date.parse(link.expiresAt) <= Date.now()) throw new Error('凭证链接无效')
+            return () => {
+              row.getCell(6).value = { text: file.fileName, hyperlink: link.url, tooltip: '打开 PDF 凭证' }
+              row.getCell(6).font = { color: { argb: 'FF245A86' }, underline: true }
+              row.getCell(8).value = businessDateTime(link.expiresAt)
+            }
+          } catch {
+            throw new Error(`${record.employeeName}的凭证“${file.fileName}”链接生成失败，导出未完成，请重试`)
+          }
+        })
         continue
       }
       if (!file?.contentType.startsWith('image/')) continue
-      try {
-        const blob = await payrollPaymentAttachmentContent(record.id, payment.id, file.id)
-        const bytes = await bytesOf(blob)
-        const size = imageSize(bytes, file.contentType)
-        if (!size.width || !size.height || bytes.length > 10 * 1024 * 1024) throw new Error('图片尺寸或大小无效')
-        const scale = Math.min(440 / size.width, 280 / size.height, 1)
-        const width = Math.max(1, size.width * scale), height = Math.max(1, size.height * scale)
-        const id = workbook.addImage({ base64: await dataUrl(new Blob([bytes], { type: file.contentType })),
-          extension: file.contentType === 'image/png' ? 'png' : 'jpeg' })
-        row.height = Math.max(32, Math.ceil((height + 12) * 0.75))
-        // ExcelJS 4 的单锚点序列化含不适用的 editAs 属性；双锚点保持标准 DrawingML，
-        // 用 EMU 偏移固定等比图片大小，避免不同 Excel 读取器忽略图片。
-        const anchor = (x: number, y: number) => ({ col: 6, row: row.number - 1,
-          nativeCol: 6, nativeRow: row.number - 1,
-          nativeColOff: Math.round(x * 9525), nativeRowOff: Math.round(y * 9525),
-        }) as Anchor
-        page.addImage(id, { tl: anchor(6, 6), br: anchor(width + 6, height + 6), editAs: 'oneCell' })
-      } catch {
-        throw new Error(`${record.employeeName}的凭证“${file.fileName}”读取失败，导出未完成，请重试`)
-      }
+      reads.push(async () => {
+        try {
+          const blob = await payrollPaymentAttachmentContent(record.id, payment.id, file.id)
+          const bytes = await bytesOf(blob)
+          const size = imageSize(bytes, file.contentType)
+          if (!size.width || !size.height || bytes.length > 10 * 1024 * 1024) throw new Error('图片尺寸或大小无效')
+          const scale = Math.min(440 / size.width, 280 / size.height, 1)
+          const width = Math.max(1, size.width * scale), height = Math.max(1, size.height * scale)
+          const base64 = await dataUrl(new Blob([bytes], { type: file.contentType }))
+          return () => {
+            const id = workbook.addImage({ base64, extension: file.contentType === 'image/png' ? 'png' : 'jpeg' })
+            row.height = Math.max(32, Math.ceil((height + 12) * 0.75))
+            // ExcelJS 4 的单锚点序列化含不适用的 editAs 属性；双锚点保持标准 DrawingML，
+            // 用 EMU 偏移固定等比图片大小，避免不同 Excel 读取器忽略图片。
+            const anchor = (x: number, y: number) => ({ col: 6, row: row.number - 1,
+              nativeCol: 6, nativeRow: row.number - 1,
+              nativeColOff: Math.round(x * 9525), nativeRowOff: Math.round(y * 9525),
+            }) as Anchor
+            page.addImage(id, { tl: anchor(6, 6), br: anchor(width + 6, height + 6), editAs: 'oneCell' })
+          }
+        } catch {
+          throw new Error(`${record.employeeName}的凭证“${file.fileName}”读取失败，导出未完成，请重试`)
+        }
+      })
     }
     // 一笔发放可附多份凭证，基本信息和金额仅展示一次；每个文件仍各占一行。
     // 分组区域含合并单元格，不启用会拆散附件组的逐行自动筛选。
     if (files.length > 1) {
       for (let column = 1; column <= 5; column++)
         page.mergeCells(firstRow, column, page.rowCount, column)
+    }
+  }
+  for (let begin = 0; begin < reads.length; begin += attachmentBatchSize) {
+    const batch = reads.slice(begin, begin + attachmentBatchSize)
+    const results = await Promise.allSettled(batch.map((read) => read()))
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+      result.value()
     }
   }
 }

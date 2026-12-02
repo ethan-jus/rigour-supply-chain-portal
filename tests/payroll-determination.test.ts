@@ -12,6 +12,8 @@ import { getPayrollRuleReviews } from '@/api/core/payroll-scheme/components'
 import type { PayrollSchemeFactsView } from '@/api/core/payroll-scheme/models/PayrollSchemeFactsView'
 import { exportPayrollRecords } from '@/utils/payroll-detail-export'
 import { exportCommissionReviewWorkbook } from '@/utils/payroll-commission-review-export'
+import { ApiError } from '@/api/core/error'
+import { previousPayrollMonth } from '@/utils/payroll-workflow'
 
 vi.mock('@/utils/payroll-commission-review-export', () => ({ exportCommissionReviewWorkbook: vi.fn().mockResolvedValue(undefined) }))
 
@@ -37,6 +39,7 @@ vi.mock('@/composables/useSupplyPermissions', () => ({
 }))
 vi.mock('@/api/core/payroll', () => ({
   getPayroll: vi.fn(),
+  getPayrollWorkspace: vi.fn(),
   getPayrollSummary: vi.fn(),
   getPayrollDepartments: vi.fn(),
   getPayrollHistory: vi.fn(),
@@ -45,6 +48,7 @@ vi.mock('@/api/core/payroll', () => ({
   savePayrollDetermination: vi.fn(),
   calculatePayroll: vi.fn(),
   exportPayroll: vi.fn(),
+  getPayrollExportSelection: vi.fn(),
   exportPayrollPerformance: vi.fn().mockResolvedValue([]),
   previewPayrollCommission: vi.fn().mockResolvedValue([]),
   cancelPayrollCorrection: vi.fn(),
@@ -68,6 +72,34 @@ let wrapper: VueWrapper
 let row: PayrollRecord
 let currentInput: PayrollInput
 const button = (name: string) => wrapper.findAll('button').find((b) => b.text() === name)!
+const exportMonth = previousPayrollMonth()
+const abortSignal = expect.any(AbortSignal)
+const Pagination = defineComponent({
+  name: 'PayrollPaginationStub',
+  emits: ['update:current-page', 'update:page-size'],
+  setup: () => () => h('div'),
+})
+const reference = (record: PayrollRecord) => ({
+  payrollId: record.id,
+  payrollRevision: record.revision,
+  month: record.month,
+  employeeCode: record.employeeCode,
+})
+const performance = (record: PayrollRecord) => reference(record) as api.PayrollPerformanceExport
+const commissionReview = (record: PayrollRecord) => ({
+  ...reference(record),
+  sourceFingerprint: record.calculation.sourceFingerprint,
+}) as api.PayrollCommissionReview
+function mockExportRows(records: PayrollRecord[]) {
+  const selected = new Map(records.map((record) => [record.id, record]))
+  vi.mocked(api.exportPayroll).mockResolvedValue(records)
+  vi.mocked(api.exportPayrollPerformance).mockImplementation(async (query) =>
+    query.payrollIds!.map((id) => performance(selected.get(id)!)),
+  )
+  vi.mocked(api.previewPayrollCommission).mockImplementation(async (query) =>
+    query.payrollIds!.map((id) => commissionReview(selected.get(id)!)),
+  )
+}
 // 布局控件在无浏览器尺寸的测试环境中简化；表单、页面操作和状态反馈使用真实组件。
 const Table = defineComponent({
   props: ['data'],
@@ -99,6 +131,8 @@ const Dialog = defineComponent({
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(api.getPayrollWorkspace).mockRejectedValue(new ApiError({ code: 'NOT_FOUND' }, 404))
+  vi.mocked(api.getPayrollExportSelection).mockResolvedValue([])
   vi.mocked(api.exportPayrollPerformance).mockResolvedValue([])
   vi.mocked(api.previewPayrollCommission).mockResolvedValue([])
   routeGuards.leave = []
@@ -197,8 +231,9 @@ afterEach(() => {
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
-async function openList() {
+async function openList(attachTo?: HTMLElement) {
   wrapper = mount(PayrollView, {
+    attachTo,
     global: {
       plugins: [ElementPlus],
       stubs: {
@@ -226,7 +261,7 @@ async function openList() {
         }),
         ElTable: Table,
         ElTableColumn: Column,
-        ElPagination: true,
+        ElPagination: Pagination,
         ElDialog: Dialog,
         ElDrawer: Dialog,
       },
@@ -282,6 +317,7 @@ describe('工资列表汇总', () => {
     ).toBe(true)
     expect(api.getPayrollSummary).toHaveBeenCalledWith(
       expect.objectContaining({ month: expect.any(String) }),
+      abortSignal,
     )
   })
   it('没有完整工资时合计显示空缺，并仅加载薪酬相关字典', async () => {
@@ -387,7 +423,7 @@ describe('工资列表汇总', () => {
   })
   it('姓名和编号是独立条件，列表、总计、导出保持一致，重置清空两个字段', async () => {
     vi.mocked(api.exportPayroll).mockResolvedValue([])
-    await openList()
+    await openList(document.body)
     await wrapper.get('input[aria-label="员工姓名"]').setValue(' 测试 ')
     await wrapper.get('input[aria-label="员工编号"]').setValue(' EMP-1 ')
     await button('查询').trigger('click')
@@ -395,6 +431,7 @@ describe('工资列表汇总', () => {
     for (const request of [api.getPayroll, api.getPayrollSummary]) {
       expect(request).toHaveBeenLastCalledWith(
         expect.objectContaining({ employeeName: '测试', employeeCode: 'EMP-1' }),
+        abortSignal,
       )
       expect(vi.mocked(request).mock.calls.at(-1)?.[0]).not.toHaveProperty('keyword')
     }
@@ -402,14 +439,17 @@ describe('工资列表汇总', () => {
     await flushPromises()
     expect(api.exportPayroll).toHaveBeenLastCalledWith(
       expect.objectContaining({ employeeName: '测试', employeeCode: 'EMP-1' }),
+      abortSignal,
     )
     await button('重置').trigger('click')
     await flushPromises()
     expect(api.getPayroll).toHaveBeenLastCalledWith(
       expect.objectContaining({ employeeName: undefined, employeeCode: undefined }),
+      abortSignal,
     )
   })
   it('勾选一人后顶部导出只包含该工资单，兼容旧服务返回全部筛选结果', async () => {
+    row.month = exportMonth
     row.employeeName = '李怀伦'
     row.statusCode = 'READY'
     row.calculation = { ...row.calculation, baseSalary: 3600, performance: 1640, allowance: 750,
@@ -417,28 +457,29 @@ describe('工资列表汇总', () => {
     const other = { ...row, id: 'other-payroll', employeeCode: 'OTHER', employeeName: '其他员工',
       statusCode: 'REVIEW', calculation: { ...row.calculation, commission: null, grossPay: null, netPay: null,
         issues: ['其他员工的提成依据待核对'] } }
-    vi.mocked(api.exportPayroll).mockResolvedValue([other, row])
+    mockExportRows([other, row])
     await openList()
     wrapper.findComponent(Table).vm.$emit('selection-change', [row])
     await flushPromises()
     await button('导出已选（1）').trigger('click')
     await flushPromises()
-    expect(api.exportPayroll).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id] }))
+    expect(api.exportPayroll).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id] }), abortSignal)
     const month = vi.mocked(api.exportPayroll).mock.calls[0]![0].month
-    expect(exportPayrollRecords).toHaveBeenCalledExactlyOnceWith([row], `项目业绩汇总_${month}_已选1人`, [])
-    expect(api.exportPayrollPerformance).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id] }))
+    expect(exportPayrollRecords).toHaveBeenCalledExactlyOnceWith([row], `项目业绩汇总_${month}_已选1人`, [performance(row)])
+    expect(api.exportPayrollPerformance).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id] }), abortSignal)
     expect(vi.mocked(exportPayrollRecords).mock.calls[0]![0][0]!.calculation.commission).toBe(203.64)
     expect(api.calculatePayroll).not.toHaveBeenCalled()
   })
   it('历史提成试算只读取所选工资，不能调用重算或保存工资', async () => {
-    vi.mocked(api.exportPayroll).mockResolvedValue([row])
+    row.month = exportMonth
+    mockExportRows([row])
     await openList()
     wrapper.findComponent(Table).vm.$emit('selection-change', [row])
     await flushPromises()
     await button('提成试算差异').trigger('click')
     await flushPromises()
-    expect(api.previewPayrollCommission).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id] }))
-    expect(exportCommissionReviewWorkbook).toHaveBeenCalledWith([row], [])
+    expect(api.previewPayrollCommission).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id] }), abortSignal)
+    expect(exportCommissionReviewWorkbook).toHaveBeenCalledWith([row], [commissionReview(row)])
     expect(api.calculatePayroll).not.toHaveBeenCalled()
     expect(api.savePayrollDetermination).not.toHaveBeenCalled()
   })
@@ -463,26 +504,28 @@ describe('工资列表汇总', () => {
     expect(document.body.textContent).toContain('部分勾选工资单已变更或无访问权限')
   })
   it('勾选多人后即使响应顺序不同且包含未选人员，也只导出已选集合', async () => {
+    row.month = exportMonth
     const selected = { ...row, id: 'selected-second', employeeCode: 'SELECTED-2' }
     const other = { ...row, id: 'not-selected', employeeCode: 'NOT-SELECTED' }
-    vi.mocked(api.exportPayroll).mockResolvedValue([selected, other, row])
+    mockExportRows([selected, other, row])
     await openList()
     wrapper.findComponent(Table).vm.$emit('selection-change', [row, selected])
     await flushPromises()
     await button('导出已选（2）').trigger('click')
     await flushPromises()
-    expect(api.exportPayroll).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id, selected.id] }))
+    expect(api.exportPayroll).toHaveBeenCalledWith(expect.objectContaining({ payrollIds: [row.id, selected.id] }), abortSignal)
     expect(vi.mocked(exportPayrollRecords).mock.calls[0]![0]).toEqual([selected, row])
   })
   it('没有勾选时导出全部筛选结果，不能局限在当前页', async () => {
+    row.month = exportMonth
     const other = { ...row, id: 'next-page-payroll', employeeCode: 'NEXT-PAGE' }
-    vi.mocked(api.exportPayroll).mockResolvedValue([row, other])
+    mockExportRows([row, other])
     await openList()
     await button('导出').trigger('click')
     await flushPromises()
     expect(vi.mocked(api.exportPayroll).mock.calls.at(-1)?.[0]).not.toHaveProperty('payrollIds')
     const month = vi.mocked(api.exportPayroll).mock.calls[0]![0].month
-    expect(exportPayrollRecords).toHaveBeenCalledExactlyOnceWith([row, other], `项目业绩汇总_${month}`, [])
+    expect(exportPayrollRecords).toHaveBeenCalledExactlyOnceWith([row, other], `项目业绩汇总_${month}`, [performance(row), performance(other)])
   })
   it('状态标签保留键盘切换、选中态及相同的状态查询条件', async () => {
     await openList()
@@ -490,12 +533,14 @@ describe('工资列表汇总', () => {
     await flushPromises()
     expect(api.getPayroll).toHaveBeenLastCalledWith(
       expect.objectContaining({ statusCode: 'REVIEW' }),
+      abortSignal,
     )
     expect(wrapper.get('[aria-label="待处理（1）"]').attributes('aria-selected')).toBe('true')
     await wrapper.get('[aria-label="待处理（1）"]').trigger('keydown', { key: 'Home' })
     await flushPromises()
     expect(api.getPayroll).toHaveBeenLastCalledWith(
       expect.objectContaining({ statusCode: undefined }),
+      abortSignal,
     )
   })
   it.each([null, '当月考勤尚未确认'] as const)(
@@ -514,6 +559,221 @@ describe('工资列表汇总', () => {
       expect(button('确认工资').attributes('disabled')).toBeUndefined()
     },
   )
+})
+describe('薪酬工作台批量读', () => {
+  const totals = {
+    total: 98,
+    completeCount: 98,
+    pendingCount: 0,
+    grossPay: 98000,
+    netPay: 95000,
+    statusCounts: { READY: 98 },
+  }
+  function mockBatches(count: number) {
+    const rows = Array.from({ length: count }, (_, index) => ({
+      ...row,
+      month: exportMonth,
+      id: `payroll-${index + 1}`,
+      employeeName: `员工 ${index + 1}`,
+      employeeCode: `E${index + 1}`,
+      revision: index + 1,
+    }))
+    const byId = new Map(rows.map((record) => [record.id, record]))
+    vi.mocked(api.getPayrollWorkspace).mockResolvedValue({
+      total: count, begin: 0, step: 20, items: rows.slice(0, 20), summary: totals,
+    })
+    vi.mocked(api.getPayrollExportSelection).mockResolvedValue(rows.map(
+      ({ id, month, employeeCode, revision }) => ({ id, month, employeeCode, revision }),
+    ))
+    vi.mocked(api.exportPayroll).mockImplementation(async (query) =>
+      query.payrollIds!.map((id) => byId.get(id)!).reverse(),
+    )
+    vi.mocked(api.exportPayrollPerformance).mockImplementation(async (query) =>
+      query.payrollIds!.map((id) => performance(byId.get(id)!)).reverse(),
+    )
+    vi.mocked(api.previewPayrollCommission).mockImplementation(async (query) =>
+      query.payrollIds!.map((id) => commissionReview(byId.get(id)!)).reverse(),
+    )
+    return rows
+  }
+  it('组合首屏列表和汇总，翻页不重复请求汇总或规则，忽略迟到的旧页', async () => {
+    const second = deferred<api.PayrollWorkspace>()
+    const third = deferred<api.PayrollWorkspace>()
+    vi.mocked(api.getPayrollWorkspace).mockImplementation((query) => {
+      if (query.begin === 20) return second.promise
+      if (query.begin === 40) return third.promise
+      return Promise.resolve({ total: 98, begin: 0, step: 20, items: [row], summary: totals })
+    })
+    await openList()
+    const pagination = wrapper.findComponent(Pagination)
+    expect(api.getPayrollWorkspace).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ begin: 0, step: 20, includeSummary: true }), abortSignal,
+    )
+    pagination.vm.$emit('update:current-page', 2)
+    pagination.vm.$emit('update:current-page', 3)
+    pagination.vm.$emit('update:current-page', 3)
+    expect(vi.mocked(api.getPayrollWorkspace).mock.calls[1]?.[1]?.aborted).toBe(true)
+    expect(vi.mocked(api.getPayrollWorkspace).mock.calls.map(([query]) => [query.begin, query.includeSummary]))
+      .toEqual([[0, true], [20, false], [40, false]])
+    third.resolve({ total: 98, begin: 40, step: 20, items: [{ ...row, employeeName: '第三页员工' }] })
+    await flushPromises()
+    second.resolve({ total: 98, begin: 20, step: 20, items: [{ ...row, employeeName: '过期第二页员工' }] })
+    await flushPromises()
+    expect(wrapper.get('.table-viewport').text()).toContain('第三页员工')
+    expect(wrapper.get('.table-viewport').text()).not.toContain('过期第二页员工')
+    expect(wrapper.get('.summary-people').text()).toContain('98')
+    expect(api.getPayroll).not.toHaveBeenCalled()
+    expect(api.getPayrollSummary).not.toHaveBeenCalled()
+    expect(getPayrollRuleReviews).toHaveBeenCalledTimes(1)
+    await wrapper.get('input[aria-label="员工姓名"]').setValue('查询员工')
+    await wrapper.get('.filter-card form').trigger('submit')
+    await flushPromises()
+    expect(api.getPayrollWorkspace).toHaveBeenLastCalledWith(
+      expect.objectContaining({ employeeName: '查询员工', begin: 0, includeSummary: true }), abortSignal,
+    )
+  })
+  it('工作台查询被拒绝时保留错误，不改走旧接口', async () => {
+    vi.mocked(api.getPayrollWorkspace).mockRejectedValue(new ApiError({ code: 'IAM_FORBIDDEN' }, 403))
+    await openList()
+    expect(wrapper.text()).toContain('薪酬列表加载失败')
+    expect(api.getPayroll).not.toHaveBeenCalled()
+    expect(api.getPayrollSummary).not.toHaveBeenCalled()
+  })
+  it('列表仅读取精简字段也能展示薪酬身份、已发金额和发放状态', async () => {
+    const monthlyRow: api.PayrollListRecord = {
+      id: row.id, month: exportMonth, departmentId: row.departmentId, departmentName: row.departmentName,
+      cityName: row.cityName, employeeCode: row.employeeCode, employeeName: row.employeeName,
+      updatedTime: row.updatedTime, revision: row.revision, statusCode: 'CONFIRMED',
+      payrollRole: 'SALES', actualPaid: 1250.75, hasPayments: true,
+      calculation: {
+        baseSalary: 4000, performance: 800, commission: 0, allowance: 750, deduction: 0,
+        grossPay: 5550, netPay: 5550, issues: [],
+      },
+    }
+    vi.mocked(api.getPayrollWorkspace).mockResolvedValue({
+      total: 1, begin: 0, step: 20, items: [monthlyRow], summary: totals,
+    })
+    await openList()
+    const table = wrapper.get('.table-viewport')
+    expect(table.get('[label="薪酬身份"]').text()).toBe('销售')
+    expect(table.get('[label="实际发放"]').text()).toBe('1,250.75')
+    expect(table.get('[label="状态"]').text()).toContain('部分发放')
+    expect(table.text()).not.toContain('撤回确认')
+    expect(api.getPayrollDetail).not.toHaveBeenCalled()
+  })
+  it('独立加载详情，操作记录失败仍显示真实工资详情', async () => {
+    mockBatches(1)
+    vi.mocked(api.getPayrollHistory).mockRejectedValue(new Error('操作记录获取超时'))
+    await openList()
+    await button('明细').trigger('click')
+    await flushPromises()
+    expect(api.getPayrollDetail).toHaveBeenCalledExactlyOnceWith('payroll-1')
+    expect(wrapper.get('.payslip-heading').text()).toContain(row.employeeName)
+    expect(wrapper.text()).toContain('操作记录获取超时')
+  })
+  it('98 人工资与业绩每批最多 20 人，仅重试当前超时读取，按顺序生成一次报表', async () => {
+    const rows = mockBatches(98)
+    const secondBatch = deferred<api.PayrollPerformanceExport[]>()
+    const normal = vi.mocked(api.exportPayrollPerformance).getMockImplementation()!
+    vi.mocked(api.exportPayrollPerformance)
+      .mockImplementationOnce(normal)
+      .mockRejectedValueOnce(new ApiError({}, undefined, '', 'ETIMEDOUT'))
+      .mockReturnValueOnce(secondBatch.promise)
+    await openList()
+    await button('导出').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.payroll-list-header .payroll-export-progress').text())
+      .toBe('正在重试当前批次，已读取 20 / 98 人')
+    expect(wrapper.get('.payroll-summary').text()).toContain('98')
+    expect(wrapper.get('.table-viewport').text()).toContain('员工 1')
+    expect(exportPayrollRecords).not.toHaveBeenCalled()
+    secondBatch.resolve(rows.slice(20, 40).map(performance).reverse())
+    await flushPromises()
+    expect(api.getPayrollExportSelection).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(api.exportPayroll).mock.calls.map(([query]) => query.payrollIds?.length))
+      .toEqual([20, 20, 20, 20, 18])
+    expect(vi.mocked(api.exportPayrollPerformance).mock.calls.map(([query]) => query.payrollIds?.length))
+      .toEqual([20, 20, 20, 20, 20, 18])
+    expect(vi.mocked(api.exportPayrollPerformance).mock.calls[1]?.[0])
+      .toEqual(vi.mocked(api.exportPayrollPerformance).mock.calls[2]?.[0])
+    expect(exportPayrollRecords).toHaveBeenCalledExactlyOnceWith(
+      rows, `项目业绩汇总_${exportMonth}`, rows.map(performance),
+    )
+  })
+  it('部分批次被拒绝立即停止，并显示完成进度与失败批次', async () => {
+    mockBatches(41)
+    const normal = vi.mocked(api.exportPayrollPerformance).getMockImplementation()!
+    vi.mocked(api.exportPayrollPerformance)
+      .mockImplementationOnce(normal)
+      .mockRejectedValueOnce(new ApiError({ code: 'IAM_FORBIDDEN' }, 403))
+    await openList()
+    await button('导出').trigger('click')
+    await flushPromises()
+    expect(api.exportPayrollPerformance).toHaveBeenCalledTimes(2)
+    expect(api.exportPayroll).toHaveBeenCalledTimes(2)
+    expect(exportPayrollRecords).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('第 2 批读取失败，已读取 20 / 41 人')
+  })
+  it('勾选工资单的快照版本变动时终止，避免用新工资搭配旧选择', async () => {
+    const [chosen] = mockBatches(1)
+    vi.mocked(api.exportPayroll).mockResolvedValueOnce([{ ...chosen!, revision: chosen!.revision + 1 }])
+    await openList()
+    wrapper.findComponent(Table).vm.$emit('selection-change', [chosen])
+    await flushPromises()
+    await button('导出已选（1）').trigger('click')
+    await flushPromises()
+    expect(api.getPayrollExportSelection).not.toHaveBeenCalled()
+    expect(api.exportPayroll).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ payrollIds: [chosen!.id] }), abortSignal,
+    )
+    expect(api.exportPayrollPerformance).not.toHaveBeenCalled()
+    expect(exportPayrollRecords).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('所选工资单已变更，请刷新后重新导出')
+  })
+  it('生成前只复核已勾选工资单的版本和权限', async () => {
+    const [chosen] = mockBatches(2)
+    vi.mocked(api.getPayrollExportSelection).mockResolvedValue([chosen!])
+    await openList()
+    wrapper.findComponent(Table).vm.$emit('selection-change', [chosen])
+    await flushPromises()
+    await button('导出已选（1）').trigger('click')
+    await flushPromises()
+    expect(api.getPayrollExportSelection).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ payrollIds: [chosen!.id] }), abortSignal,
+    )
+    expect(exportPayrollRecords).toHaveBeenCalledExactlyOnceWith(
+      [chosen], `项目业绩汇总_${exportMonth}_已选1人`, [performance(chosen!)],
+    )
+  })
+  it('整月分批读取完成后再次校验全部工资版本，拒绝期间已变更的结果', async () => {
+    const rows = mockBatches(21)
+    vi.mocked(api.getPayrollExportSelection)
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce(rows.map((record, index) => index === 0
+        ? { ...record, revision: record.revision + 1 }
+        : record,
+      ))
+    await openList()
+    await button('导出').trigger('click')
+    await flushPromises()
+    expect(api.exportPayrollPerformance).toHaveBeenCalledTimes(2)
+    expect(api.getPayrollExportSelection).toHaveBeenCalledTimes(2)
+    expect(exportPayrollRecords).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('导出范围或工资单版本已变更')
+  })
+  it('提成复核跨批按工资版本及来源快照校验，来源变动时拒绝生成报表', async () => {
+    const rows = mockBatches(21)
+    vi.mocked(api.previewPayrollCommission)
+      .mockResolvedValueOnce(rows.slice(0, 20).map(commissionReview))
+      .mockResolvedValueOnce([{ ...commissionReview(rows[20]!), sourceFingerprint: 'stale' }])
+    await openList()
+    await button('提成试算差异').trigger('click')
+    await flushPromises()
+    expect(api.previewPayrollCommission).toHaveBeenCalledTimes(2)
+    expect(exportCommissionReviewWorkbook).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('业绩来源与所选工资单不一致')
+    expect(api.calculatePayroll).not.toHaveBeenCalled()
+  })
 })
 describe('当月核定完整交互', () => {
   it('要求一次说明，提交部门和零绩效后自动重算，并展示确认入口与核定依据', async () => {

@@ -58,7 +58,7 @@ describe('工资批量操作', () => {
     const rows = items()
     vi.mocked(changePayrollStatus).mockImplementation(async (row) => {
       if (row.id === 'B') throw new Error('来源已变化，请重新核算')
-      return { ...row, statusCode: 'CONFIRMED' }
+      return { ...record(row.id, 'CONFIRMED'), revision: row.revision }
     })
     await runPayrollBatch(rows, 'confirm', '核对完毕', () => true)
     expect(rows.map((r) => r.status)).toEqual(['SUCCESS', 'FAILED', 'SUCCESS'])
@@ -75,7 +75,7 @@ describe('工资批量操作', () => {
     let proceed = true
     vi.mocked(changePayrollStatus).mockImplementation(async (row) => {
       proceed = false
-      return { ...row, statusCode: 'CONFIRMED' }
+      return { ...record(row.id, 'CONFIRMED'), revision: row.revision }
     })
     await runPayrollBatch(rows, 'confirm', '', () => proceed)
     expect(rows.map((r) => r.status)).toEqual(['SUCCESS', 'STOPPED', 'STOPPED'])

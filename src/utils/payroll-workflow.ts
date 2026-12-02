@@ -1,4 +1,4 @@
-import type { PayrollPreparationEmployee, PayrollRecord } from '@/api/core/payroll'
+import type { PayrollListRecord, PayrollPreparationEmployee, PayrollRecord } from '@/api/core/payroll'
 import { businessPeriodRange } from '@/utils/business-date'
 
 export function payrollMoney(value: number | null | undefined) {
@@ -7,8 +7,8 @@ export function payrollMoney(value: number | null | undefined) {
     : Number(value).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-export function payrollRole(row: PayrollRecord) {
-  const role = row.calculation.scheme?.scheme.definition.role
+export function payrollRole(row: Pick<PayrollListRecord, 'calculation' | 'payrollRole'>) {
+  const role = row.payrollRole ?? row.calculation.scheme?.scheme.definition.role
   return (
     (
       {
@@ -32,7 +32,8 @@ export function payrollExpenseAttribution(row: PayrollRecord): string | null {
 export function previousPayrollMonth(now = new Date()) {
   return businessPeriodRange('last-month', now)[0].slice(0, 7)
 }
-export function payrollPaid(row: PayrollRecord) {
+export function payrollPaid(row: Pick<PayrollListRecord, 'statusCode' | 'payments' | 'calculation' | 'actualPaid'>) {
+  if (row.actualPaid != null) return row.actualPaid
   // 历史已发放单没有结构化登记，沿用已完成状态，不伪造付款日期和凭证。
   if (row.statusCode === 'PAID' && !row.payments?.length) return row.calculation.netPay ?? 0
   return (row.payments ?? []).reduce((sum, p) => sum + Math.round(Number(p.amount) * 100), 0) / 100
@@ -151,10 +152,10 @@ export function payrollReviewGroups(issues: string[] = []): PayrollReviewGroup[]
   return [...groups.values()]
 }
 export function payrollStatusLabel(
-  row: Pick<PayrollRecord, 'statusCode' | 'payments'>,
+  row: Pick<PayrollListRecord, 'statusCode' | 'payments' | 'hasPayments'>,
   dictionaryLabel: string,
 ) {
-  if (row.statusCode === 'CONFIRMED' && row.payments?.length) return '部分发放'
+  if (row.statusCode === 'CONFIRMED' && (row.hasPayments ?? !!row.payments?.length)) return '部分发放'
   if (row.statusCode === 'READY' && dictionaryLabel === '可确认') return '待确认'
   if (row.statusCode === 'CONFIRMED' && dictionaryLabel === '已确认') return '待发放'
   if (

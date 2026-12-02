@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { PayrollPerformanceExport, PayrollRecord } from '@/api/core/payroll'
 import { buildPayrollWorkbook } from '@/utils/payroll-detail-export'
+import { readPayrollReportBatches } from '@/utils/payroll-report-batch'
 import { newPayrollScheme } from '@/utils/payroll-scheme'
 import {
   clearBusinessDictionariesForTest,
@@ -249,6 +250,38 @@ describe('薪酬 Excel', () => {
     expect(page.getCell('F3').master.address).toBe('F3')
     expect(page.getCell('F3').hyperlink).toContain('q-signature=example')
   })
+  it('发放凭证每次最多读取四份，异步返回顺序不改变工作簿行序', async () => {
+    const row = record('A')
+    const files = Array.from({ length: 6 }, (_, index) => ({
+      id: `F${index}`, fileName: `凭证${index}.pdf`, contentType: 'application/pdf', size: 100,
+      createdBy: 'U', createdByName: '李四', createdTime: '2026-10-21T03:00:00Z',
+    }))
+    row.payments = [{
+      id: 'P', requestId: 'R', paidDate: '2026-10-21', amount: 4000, referenceNo: '', reason: '',
+      createdTime: '', attachments: files,
+    }]
+    const finish = new Map<string, () => void>()
+    attachments.link.mockImplementation((_id, _payment, fileId: string) => new Promise((resolve) => {
+      finish.set(fileId, () => resolve({
+        url: `https://example.com/receipt/${fileId}`, expiresAt: '2099-10-30T08:00:00Z',
+      }))
+    }))
+    const pending = buildPayrollWorkbook([row])
+    await vi.waitFor(() => expect(attachments.link).toHaveBeenCalledTimes(4))
+    for (const id of ['F3', 'F1', 'F0', 'F2']) finish.get(id)!()
+    await vi.waitFor(() => expect(attachments.link).toHaveBeenCalledTimes(6))
+    for (const id of ['F5', 'F4']) finish.get(id)!()
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await (await pending).xlsx.writeBuffer())
+    const receipts = restored.getWorksheet('发放凭证')!
+    expect(files.map((_file, index) => receipts.getCell(index + 2, 6).text))
+      .toEqual(files.map((file) => file.fileName))
+    expect(files.map((_file, index) => receipts.getCell(index + 2, 6).hyperlink))
+      .toEqual(files.map((file) => `https://example.com/receipt/${file.id}`))
+    expect(receipts.getCell('E2').value).toBe(4000)
+    expect(receipts.getCell('E7').master.address).toBe('E2')
+  })
   it('签名链接失败或已过期时停止导出，不生成无法打开的凭证文件名', async () => {
     const row = record('A')
     row.payments = [{ id: 'P', requestId: 'R', paidDate: '2026-09-30', amount: 100, referenceNo: '',
@@ -378,8 +411,8 @@ describe('薪酬 Excel', () => {
     expect(workbook.getWorksheet('商品组汇总')!.getCell('F2').value).toBe('待核定')
     expect(workbook.getWorksheet('商品组汇总')!.getCell('G2').value).toBe(0.3)
   })
-  it('200人全部导出与同一员工单独导出一致，提成金额、零和待核定互不覆盖', async () => {
-    const rows = Array.from({ length: 200 }, (_, index) => {
+  it.each([98, 200])('%i人分批导出的 Excel 保留完整工资、城市和品类，金额与单人导出一致', async (count) => {
+    const rows = Array.from({ length: count }, (_, index) => {
       const row = record(`E${String(index).padStart(3, '0')}`)
       const amount = index === 0 ? 559.1 : index === 1 ? 0 : index === 2 ? null : index + 0.3
       row.calculation.commission = amount
@@ -390,13 +423,56 @@ describe('薪酬 Excel', () => {
       row.calculation.issues = amount == null ? ['SO1：提成标准未配置'] : []
       return row
     })
-    const workbook = await buildPayrollWorkbook(rows)
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const byEmployee = new Map(rows.map((row, index) => {
+      const report = performanceFor(row)
+      const cityCode = index % 2 === 0 ? 'NB' : 'JH'
+      const cityName = cityCode === 'NB' ? '宁波市' : '金华市'
+      const category = {
+        code: 'NOODLES', name: '方便面', salesAmount: 100, collectionAmount: 80,
+        commission: row.calculation.commission,
+      }
+      return [row.id, {
+        ...report,
+        ...category,
+        categories: [category],
+        cityBreakdown: [{ cityCode, cityName, ...category, categories: [category] }],
+      }]
+    }))
+    const progress = vi.fn()
+    const { records, facts } = await readPayrollReportBatches(
+      rows.map(({ id, revision, month, employeeCode }) => ({ id, revision, month, employeeCode })),
+      { month: '2026-09' },
+      async (query) => query.payrollIds!.map((id) => byId.get(id)!).reverse(),
+      async (query) => query.payrollIds!.map((id) => byEmployee.get(id)!).reverse(),
+      progress,
+      new AbortController().signal,
+    )
+    expect(progress.mock.calls.map(([done]) => done)).toEqual(
+      Array.from({ length: Math.ceil(count / 20) }, (_, index) => Math.min((index + 1) * 20, count)),
+    )
+    const workbook = await buildPayrollWorkbook(records, facts)
     const { Workbook } = await import('exceljs')
     const restored = new Workbook()
     await restored.xlsx.load(await workbook.xlsx.writeBuffer())
     const overview = restored.getWorksheet('薪酬概览')!
-    expect(overview.rowCount).toBe(201)
-    for (const index of [0, 1, 2, 99, 199]) {
+    expect(overview.rowCount).toBe(count + 1)
+    expect(overview.getColumn('B').values?.slice(2)).toEqual(rows.map((row) => row.employeeCode))
+    expect(restored.getWorksheet('项目业绩汇总')!.rowCount).toBe(count + 3)
+    const categories = restored.getWorksheet('品类业绩明细')!
+    expect(categories.getColumn('B').values?.slice(2, count + 2)).toEqual(rows.map((row) => row.employeeCode))
+    expect(categories.getCell('C21').value).toBe('金华市')
+    expect(categories.getCell('C22').value).toBe('宁波市')
+    expect(categories.getCell('E22').value).toBe('方便面')
+    expect(categories.getCell('F22').value).toBe(100)
+    const cities = restored.getWorksheet('城市业绩汇总')!
+    expect([cities.getCell('B3').value, cities.getCell('B4').value].sort()).toEqual(['宁波市', '金华市'])
+    for (const index of [3, 4]) {
+      expect(cities.getCell(`C${index}`).value).toBe(count / 2)
+      expect(cities.getCell(`G${index}`).value).toBe(100 * count / 2)
+      expect(cities.getCell(`H${index}`).value).toBe(80 * count / 2)
+    }
+    for (const index of [0, 1, 2, Math.floor(count / 2), count - 1]) {
       const single = await buildPayrollWorkbook([rows[index]!])
       expect(overview.getRow(index + 2).values)
         .toEqual(single.getWorksheet('薪酬概览')!.getRow(2).values)

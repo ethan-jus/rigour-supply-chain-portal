@@ -1,9 +1,9 @@
-import { calculatePayroll, changePayrollStatus, type PayrollRecord } from '@/api/core/payroll'
+import { calculatePayroll, changePayrollStatus, type PayrollListRecord } from '@/api/core/payroll'
 import type { PayrollBatchItem } from '@/api/core/payroll/models/PayrollBatchItem'
 import { errorMessage } from '@/api/core/error'
 
 export function payrollBatchSkipReason(
-  row: PayrollRecord,
+  row: PayrollListRecord,
   action: 'confirm' | 'recalculate',
   currentMonth: string,
 ) {

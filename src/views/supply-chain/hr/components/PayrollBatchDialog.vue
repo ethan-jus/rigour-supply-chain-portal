@@ -83,7 +83,7 @@ import { displayCell, displayAmount as payrollMoney } from '@/utils/business-dis
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import type { PayrollRecord } from '@/api/core/payroll'
+import type { PayrollListRecord } from '@/api/core/payroll'
 import type { PayrollBatchItem } from '@/api/core/payroll/models/PayrollBatchItem'
 import { payrollBatchSkipReason, runPayrollBatch } from '@/utils/payroll-batch'
 
@@ -118,7 +118,7 @@ const progress = computed(() =>
       )
     : 0,
 )
-function open(rows: PayrollRecord[], kind: 'confirm' | 'recalculate') {
+function open(rows: PayrollListRecord[], kind: 'confirm' | 'recalculate') {
   if (running.value) return
   action.value = kind
   reason.value = ''

@@ -1,12 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/core/error'
-import { exportPayroll } from '@/api/core/payroll'
+import { exportPayroll, getPayrollExportSelection, getPayrollWorkspace } from '@/api/core/payroll'
 
 const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/api/core/client', () => ({ apiClient: client }))
 const query = { month: '2026-09', begin: 0, step: 200, departmentId: 26 }
 const changed = () => new ApiError({ code: 'IAM_AUTHORIZATION_CHANGED', message: '权限配置已更新，请重试当前操作' }, 409)
 beforeEach(() => vi.resetAllMocks())
+
+describe('薪酬工作台批量读取契约', () => {
+  it('组合列表传递查询条件、汇总开关和取消信号', async () => {
+    const signal = new AbortController().signal
+    const filters = { ...query, begin: 20, step: 20, includeSummary: false, employeeName: '查询员工' }
+    const result = { total: 98, begin: 20, step: 20, items: [{ id: 'P1' }] }
+    client.get.mockResolvedValue(result)
+    expect(await getPayrollWorkspace(filters, signal)).toBe(result)
+    expect(client.get).toHaveBeenCalledExactlyOnceWith(
+      '/hr/payroll/workspace', expect.objectContaining({ params: filters, signal, errorFeedback: 'inline' }),
+    )
+  })
+  it('全集导出只枚举授权范围内的工资单版本，保留已应用筛选条件', async () => {
+    const signal = new AbortController().signal
+    const filters = {
+      ...query, statusCode: 'READY', payrollCategory: 'SALES', employeeCode: 'E1', payrollIds: ['P1', 'P2'],
+    }
+    const selection = [{ id: 'P1', revision: 3, month: query.month, employeeCode: 'E1' }]
+    client.get.mockResolvedValue(selection)
+    expect(await getPayrollExportSelection(filters, signal)).toBe(selection)
+    expect(client.get).toHaveBeenCalledExactlyOnceWith(
+      '/hr/payroll/export-selection',
+      expect.objectContaining({ params: filters, paramsSerializer: { indexes: null }, signal, errorFeedback: 'inline' }),
+    )
+    expect(client.post).not.toHaveBeenCalled()
+  })
+})
 
 describe('月度薪酬导出的授权快照', () => {
   it('200张勾选工资单通过请求体传递，不受URL长度限制', async () => {

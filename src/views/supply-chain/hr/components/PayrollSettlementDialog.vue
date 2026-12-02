@@ -151,7 +151,7 @@ function blockReason(value: PayrollRecord, kind: Action): string {
     ? '该薪酬月份尚未结束，仅可预核算；请在月份结束并重新核算后确认工资。'
     : ''
 }
-async function open(value: PayrollRecord, kind: Action) {
+async function open(value: Pick<PayrollRecord, 'id'>, kind: Action) {
   if (saving.value) return
   action.value = kind
   row.value = undefined

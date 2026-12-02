@@ -1,7 +1,7 @@
-import type { PayrollRecord } from '../../payroll'
+import type { PayrollListRecord } from '../../payroll'
 
 export interface PayrollBatchItem {
-  record: PayrollRecord
+  record: PayrollListRecord
   status: 'WAITING' | 'SKIPPED' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'STOPPED'
   message: string
 }

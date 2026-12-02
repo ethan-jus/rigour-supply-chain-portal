@@ -1,4 +1,5 @@
 import type { PayrollPreview } from './payroll/models/PayrollPreview'
+import type { PayrollSummary } from './payroll/models/PayrollSummary'
 import type { PayrollSchemeSnapshotView } from './payroll-scheme/models/PayrollSchemeSnapshotView'
 import type { PayrollDeterminationCommand } from './payroll/models/PayrollDeterminationCommand'
 import type { PayrollDeterminationView } from './payroll/models/PayrollDeterminationView'
@@ -183,6 +184,24 @@ export interface PayrollRecord {
   correctionsIssued?: PayrollCorrection[]
   updatedTime: string
 }
+export interface PayrollListRecord extends Omit<PayrollRecord, 'calculation'> {
+  payrollRole?: string | null
+  actualPaid?: number
+  hasPayments?: boolean
+  calculation: Pick<
+    PayrollCalculation,
+    | 'scheme'
+    | 'baseSalary'
+    | 'performance'
+    | 'commission'
+    | 'allowance'
+    | 'deduction'
+    | 'grossPay'
+    | 'netPay'
+    | 'correctionAmount'
+    | 'issues'
+  >
+}
 export interface PayrollCategory {
   id: number
   parentId: number | null
@@ -212,6 +231,8 @@ export interface PayrollQuery {
   payrollCategory?: string
   payrollIds?: string[]
 }
+
+export type PayrollExportReference = Pick<PayrollRecord, 'id' | 'revision' | 'month' | 'employeeCode'>
 
 export interface PayrollPerformanceCityBreakdown {
   cityCode: string | null
@@ -314,6 +335,9 @@ export interface PayrollPage<T> {
   step: number
   items: T[]
 }
+export interface PayrollWorkspace extends PayrollPage<PayrollListRecord> {
+  summary?: PayrollSummary | null
+}
 const base = '/hr/payroll',
   options = { stayOnUnauthorized: true }
 export const getPayrollRules = (params: {
@@ -350,11 +374,14 @@ export const getPayrollProducts = (
   })
 export const getPayrollProductCategories = () =>
   apiClient.get<PayrollCategory[]>(`${base}/product-categories`, options)
-export const getPayroll = (params: PayrollQuery) =>
-  apiClient.get<PayrollPage<PayrollRecord>>(base, { params, ...options })
-export const getPayrollSummary = (params: PayrollQuery) =>
-  apiClient.get<import('./payroll/models/PayrollSummary').PayrollSummary>(`${base}/summary`, {
+export const getPayroll = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.get<PayrollPage<PayrollRecord>>(base, { params, signal, ...options })
+export const getPayrollWorkspace = (params: PayrollQuery & { includeSummary: boolean }, signal?: AbortSignal) =>
+  apiClient.get<PayrollWorkspace>(`${base}/workspace`, { params, signal, ...options, errorFeedback: 'inline' })
+export const getPayrollSummary = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.get<PayrollSummary>(`${base}/summary`, {
     params,
+    signal,
     ...options,
   })
 export const calculatePayroll = (month: string, employeeCodes: string[]) =>
@@ -385,7 +412,7 @@ export const savePayrollDetermination = (
     options,
   )
 export const changePayrollStatus = (
-  row: PayrollRecord,
+  row: Pick<PayrollRecord, 'id' | 'revision'>,
   action: 'confirm' | 'reopen',
   reason: string,
 ) =>
@@ -488,8 +515,17 @@ export const previewPayroll = (month: string, employeeCodes: string[]) =>
   )
 export const updatePayrollProfiles = (employees: PayrollProfilePatch[], reason: string) =>
   apiClient.put<void>(`${base}/employee-profiles`, { employees, reason }, options)
-export async function exportPayroll(params: PayrollQuery): Promise<PayrollRecord[]> {
-  const requestOptions = { ...options, timeout: 120000, errorFeedback: 'inline' as const }
+export const getPayrollExportSelection = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.get<PayrollExportReference[]>(`${base}/export-selection`, {
+    ...options,
+    params,
+    paramsSerializer: { indexes: null },
+    signal,
+    errorFeedback: 'inline',
+  })
+
+export async function exportPayroll(params: PayrollQuery, signal?: AbortSignal): Promise<PayrollRecord[]> {
+  const requestOptions = { ...options, signal, timeout: 120000, errorFeedback: 'inline' as const }
   const read = async () => {
     if (!params.payrollIds)
       return apiClient.get<PayrollRecord[]>(`${base}/export`, { params, ...requestOptions })
@@ -515,15 +551,17 @@ export async function exportPayroll(params: PayrollQuery): Promise<PayrollRecord
     return read()
   }
 }
-export const exportPayrollPerformance = (params: PayrollQuery) =>
+export const exportPayrollPerformance = (params: PayrollQuery, signal?: AbortSignal) =>
   apiClient.post<PayrollPerformanceExport[]>(`${base}/performance-export`, params, {
     ...options,
+    signal,
     timeout: 180000,
     errorFeedback: 'inline',
   })
-export const previewPayrollCommission = (params: PayrollQuery) =>
+export const previewPayrollCommission = (params: PayrollQuery, signal?: AbortSignal) =>
   apiClient.post<PayrollCommissionReview[]>(`${base}/commission-review`, params, {
     ...options,
+    signal,
     timeout: 180000,
     errorFeedback: 'inline',
   })
