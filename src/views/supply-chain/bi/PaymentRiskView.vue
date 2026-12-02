@@ -1,4 +1,5 @@
 <template>
+  <h1 v-if="view === 'collections'" class="collections-title">催收成效</h1>
   <el-radio-group v-model="view" aria-label="风险分析维度" class="risk-dimension">
     <el-radio-button value="current">当前风险</el-radio-button>
     <el-radio-button value="collections">催收成效</el-radio-button>
@@ -88,4 +89,7 @@ onBeforeUnmount(() => {
   activeRequest?.abort()
 })
 </script>
-<style scoped>.risk-dimension { margin-bottom: 12px }</style>
+<style scoped>
+.risk-dimension { margin-bottom: 12px }
+.collections-title { margin: 0 0 10px; font-size: clamp(24px, 2.1vw, 32px); line-height: 1.3; color: var(--el-text-color-primary); }
+</style>

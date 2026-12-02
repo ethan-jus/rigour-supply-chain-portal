@@ -68,6 +68,8 @@ export interface CollectionOrder {
   riskLevel: 'HIGH' | 'SEVERE'
   openingAmount: number
   netAmount: number
+  lastReceiptEnteredAt: string | null
+  activityCount: number
 }
 
 export const getCollectionResults = (params: {

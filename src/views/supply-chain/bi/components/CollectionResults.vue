@@ -1,109 +1,416 @@
 <template>
-  <section class="collections">
-    <form @submit.prevent="apply">
-      <label>下单起日<input v-model="form.orderFrom" type="date" required :max="form.orderTo"></label>
-      <label>下单止日<input v-model="form.orderTo" type="date" required :min="form.orderFrom"></label>
-      <label>风险认定日<input v-model="form.recognizedOn" type="date" required :max="yesterday"></label>
-      <label>回款统计至<input v-model="form.through" type="date" required :min="form.recognizedOn" :max="today"></label>
-      <BiDepartmentFilters light />
-      <el-button native-type="submit" type="primary" :loading="loading">查询</el-button>
-    </form>
-    <p>按认定日锁定高风险和严重风险订单。次日起按系统录入时间累计有效回款，扣除期间回款冲销。</p>
-    <el-alert v-if="error" type="error" :closable="false" :title="error" />
+  <main class="collections">
+    <CollectionFilters
+      :applied="applied"
+      :defaults="defaults"
+      :loading="loading"
+      @query="runQuery"
+      @owners-loaded="owners = $event"
+    />
+    <el-alert v-if="error" type="error" :closable="false">
+      {{ error }} <el-button link type="primary" @click="load">重试</el-button>
+    </el-alert>
+    <p v-else-if="loading" class="loading" role="status">正在读取认定名单和期间回款…</p>
     <template v-else>
-      <div class="heading">
-        <h3>{{ applied.recognizedOn }} 催收名单</h3>
-        <el-radio-group v-model="level" size="small" aria-label="认定风险">
-          <el-radio-button value="">全部</el-radio-button>
-          <el-radio-button value="HIGH">高风险</el-radio-button>
-          <el-radio-button value="SEVERE">严重风险</el-radio-button>
-        </el-radio-group>
-      </div>
-      <p v-if="loading" role="status">正在读取认定名单和回款…</p>
-      <template v-else>
-        <div class="summary">
-          <span>认定订单 <strong>{{ rows.length }} 笔</strong></span>
-          <span>认定未收 <strong>{{ money(total.opening / 100) }} 元</strong></span>
-          <span>截至 {{ applied.through }} 净回款 <strong>{{ money(total.net / 100) }} 元</strong></span>
+      <section class="summary-panel" aria-label="催收成效概览">
+        <header class="panel-heading">
+          <h2>{{ applied.recognizedOn }} 认定名单</h2>
+          <span class="date-note">{{ period }}</span>
+          <el-button link type="primary" class="roster-link" @click="openList('roster')"
+            >查看催收名单（{{ rows.length }}）</el-button
+          >
+        </header>
+        <div v-if="conditions.length" class="conditions" aria-label="已生效筛选">
+          <el-tag v-for="condition in conditions" :key="condition" size="small" effect="plain">{{
+            condition
+          }}</el-tag>
         </div>
-        <el-table :data="rows" row-key="orderId" empty-text="该条件下没有认定订单" stripe>
-          <el-table-column prop="orderNo" label="订单编号" min-width="165" />
-          <el-table-column prop="orderDay" label="下单日期" width="115" />
-          <el-table-column prop="customerName" label="客户" min-width="165" />
-          <el-table-column prop="regionName" label="认定部门" min-width="110" />
-          <el-table-column prop="ownerName" label="认定业务员" min-width="100" />
-          <el-table-column label="认定风险" width="100">
-            <template #default="{ row }">{{ row.riskLevel === 'HIGH' ? '高风险' : '严重风险' }}</template>
-          </el-table-column>
-          <el-table-column label="认定未收（元）" align="right" min-width="140">
-            <template #default="{ row }">{{ money(row.openingAmount) }}</template>
-          </el-table-column>
-          <el-table-column label="期间净回款（元）" align="right" min-width="155">
-            <template #default="{ row }">{{ money(row.netAmount) }}</template>
-          </el-table-column>
-        </el-table>
-      </template>
+        <dl class="metrics">
+          <div>
+            <dt>认定未收</dt>
+            <dd>{{ amount(total.opening / 100) }} <small>元</small></dd>
+          </div>
+          <div>
+            <dt>认定订单</dt>
+            <dd>{{ total.count }} <small>笔</small></dd>
+          </div>
+          <div class="featured">
+            <dt>期间净回款</dt>
+            <dd>{{ amount(total.net / 100) }} <small>元</small></dd>
+          </div>
+          <div>
+            <dt>回收率</dt>
+            <dd>{{ percent(total.net, total.opening) }}</dd>
+          </div>
+        </dl>
+        <div class="breakdown">
+          <div v-for="part in parts" :key="part.key" class="risk-line">
+            <strong
+              ><i :style="{ background: part.color }" />{{ part.label }} ·
+              {{ part.count }} 笔</strong
+            >
+            <span
+              >认定未收 <b>{{ amount(part.opening / 100) }}</b> 元</span
+            >
+            <span
+              >净回款 <b>{{ amount(part.net / 100) }}</b> 元</span
+            >
+          </div>
+        </div>
+      </section>
+
+      <div class="report-panels">
+        <section class="panel composition">
+          <h2>认定未收金额构成</h2>
+          <div v-if="total.opening" class="composition-body">
+            <div class="donut" aria-hidden="true">
+              <EchartsChart :option="chart" height="100%" />
+              <strong>认定未收</strong>
+            </div>
+            <dl class="legend">
+              <div v-for="part in parts" :key="part.key">
+                <dt>
+                  <i :style="{ background: part.color }" />{{ part.label }}
+                  <b>{{ percent(part.opening, total.opening) }}</b>
+                </dt>
+                <dd>{{ amount(part.opening / 100) }} 元</dd>
+              </div>
+            </dl>
+          </div>
+          <div v-else class="empty">该条件下没有认定未收金额</div>
+        </section>
+        <section class="panel sources">
+          <header class="panel-heading">
+            <h2>回款来源</h2>
+            <el-button
+              v-if="sources.length > previewLimit"
+              link
+              type="primary"
+              @click="openList('sources')"
+              >查看全部 {{ sources.length }} 笔</el-button
+            >
+          </header>
+          <div class="table-scroll">
+            <table class="source-table">
+              <thead>
+                <tr>
+                  <th>订单编号</th>
+                  <th>最近回款录入</th>
+                  <th class="numeric">认定未收（元）</th>
+                  <th class="numeric">净回款（元）</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in sources.slice(0, previewLimit)" :key="row.orderId">
+                  <td>{{ row.orderNo }}</td>
+                  <td :title="displayDateTime(row.lastReceiptEnteredAt)">{{ receiptDay(row) }}</td>
+                  <td class="numeric">{{ amount(row.openingAmount) }}</td>
+                  <td class="numeric">{{ amount(row.netAmount) }}</td>
+                  <td>
+                    <el-button link type="primary" @click="showOrder(row)">查看订单</el-button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="!sources.length" class="empty">所选期间没有回款录入或冲销记录</div>
+          <p class="source-note">按订单汇总有效回款，扣除期间冲销。多笔回款显示最近录入日。</p>
+        </section>
+      </div>
     </template>
-  </section>
+
+    <el-drawer
+      v-model="listVisible"
+      :title="listKind === 'roster' ? '催收名单' : '全部回款来源'"
+      size="min(1100px, 95vw)"
+      append-to-body
+      destroy-on-close
+    >
+      <p class="drawer-note">{{ applied.recognizedOn }} 认定 · {{ period }}</p>
+      <el-table :data="pageRows" row-key="orderId" empty-text="该条件下没有订单" stripe>
+        <el-table-column label="订单编号" min-width="155"
+          ><template #default="{ row }"
+            ><el-button link type="primary" @click="showOrder(row as CollectionOrder)">{{
+              row.orderNo
+            }}</el-button></template
+          ></el-table-column
+        >
+        <el-table-column prop="orderDay" label="下单日期" width="112" />
+        <el-table-column prop="customerName" label="客户" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="regionName" label="认定部门" min-width="100" />
+        <el-table-column prop="ownerName" label="认定业务员" width="105" />
+        <el-table-column label="认定风险" width="88"
+          ><template #default="{ row }">{{ riskName(row as CollectionOrder) }}</template></el-table-column
+        >
+        <el-table-column label="认定未收（元）" align="right" min-width="130"
+          ><template #default="{ row }">{{ amount(row.openingAmount) }}</template></el-table-column
+        >
+        <el-table-column label="净回款（元）" align="right" min-width="120"
+          ><template #default="{ row }">{{ amount(row.netAmount) }}</template></el-table-column
+        >
+        <el-table-column v-if="listKind === 'sources'" label="最近回款录入" min-width="125"
+          ><template #default="{ row }">{{ receiptDay(row as CollectionOrder) }}</template></el-table-column
+        >
+      </el-table>
+      <ListTableFooter v-if="listRows.length > 0"
+        ><CompactPagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="listRows.length"
+          @size-change="page = 1"
+      /></ListTableFooter>
+    </el-drawer>
+    <el-dialog v-model="orderVisible" title="订单催收明细" width="min(530px, 94vw)" append-to-body>
+      <template v-if="selected">
+        <h3 class="order-number">{{ selected.orderNo }}</h3>
+        <dl class="order-fields">
+          <dt>客户</dt>
+          <dd>{{ selected.customerName || '—' }}</dd>
+          <dt>下单日期</dt>
+          <dd>{{ selected.orderDay }}</dd>
+          <dt>认定部门 / 业务员</dt>
+          <dd>{{ selected.regionName || '—' }} / {{ selected.ownerName || '—' }}</dd>
+          <dt>风险认定日 / 等级</dt>
+          <dd>{{ applied.recognizedOn }} / {{ riskName(selected) }}</dd>
+          <dt>认定未收</dt>
+          <dd>{{ amount(selected.openingAmount) }} 元</dd>
+          <dt>期间净回款</dt>
+          <dd>{{ amount(selected.netAmount) }} 元</dd>
+          <dt>回款录入统计至</dt>
+          <dd>{{ applied.through }}</dd>
+          <dt>最近回款录入时间</dt>
+          <dd>{{ displayDateTime(selected.lastReceiptEnteredAt) }}</dd>
+        </dl>
+      </template>
+      <template #footer
+        ><el-button @click="orderVisible = false">关闭</el-button>
+        <el-button v-if="canReadOrders" type="primary" @click="openRegister"
+          >查看订单详情</el-button
+        >
+      </template>
+    </el-dialog>
+    <OrderRegisterDetailDrawer
+      v-if="registerVisible && selected && canReadOrders"
+      v-model="registerVisible"
+      :order-id="selected.orderId"
+    />
+  </main>
 </template>
+
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getCollectionResults, type CollectionOrder } from '@/api/core/payment-risk'
+import type { SupplyDashboardFilterOption } from '@/api/core/bi'
+import CompactPagination from '@/components/supply/CompactPagination.vue'
+import ListTableFooter from '@/components/supply/ListTableFooter.vue'
+import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
+import { businessDate, displayDateTime } from '@/utils/business-date'
+import OrderRegisterDetailDrawer from '../../order/components/OrderRegisterDetailDrawer.vue'
+import {
+  amount,
+  collectionLevels,
+  collectionTotals,
+  defaultCollectionFilter,
+  percent,
+  type CollectionFilter,
+} from '../collection-report'
 import { useDashboardFilters } from '../department-filters'
-import BiDepartmentFilters from './BiDepartmentFilters.vue'
+import CollectionFilters from './CollectionFilters.vue'
+import EchartsChart from './EchartsChart.vue'
 
 const scope = useDashboardFilters()
 const route = useRoute()
-const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
-function previousDay(date: string) {
-  return new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
-}
-const yesterday = previousDay(today)
-const recognizedOn = previousDay(today.slice(0, 8) + '01')
-const form = reactive({ recognizedOn, through: today, orderFrom: recognizedOn.slice(0, 4) + '-01-01', orderTo: recognizedOn })
-const applied = ref({ ...form })
+const router = useRouter()
+const defaults = computed(() =>
+  defaultCollectionFilter(new Date(), scope?.options.value?.defaultDepartmentCode || ''),
+)
+const routeOwner = computed(() =>
+  typeof route.query.ownerStaffCode === 'string' ? route.query.ownerStaffCode : '',
+)
+const applied = ref({
+  ...defaults.value,
+  regionCode: scope?.department.value || '',
+  customerRegionCode: scope?.customerRegion.value || '',
+  ownerStaffCode: routeOwner.value,
+})
+const owners = ref<SupplyDashboardFilterOption[]>([])
+const conditions = computed(() => {
+  const { regionCode, customerRegionCode, ownerStaffCode, level } = applied.value
+  const directory = scope?.options.value
+  return [
+    regionCode &&
+      '销售部门 · ' +
+        (directory?.departments.find((d) => d.code === regionCode)?.name || regionCode),
+    customerRegionCode &&
+      '客户地区 · ' +
+        (directory?.customerRegions.find((d) => d.code === customerRegionCode)?.name ||
+          customerRegionCode),
+    ownerStaffCode &&
+      '业务员 · ' +
+        (owners.value.find((o) => o.optionValue === ownerStaffCode)?.optionLabel || ownerStaffCode),
+    level && '认定风险 · ' + collectionLevels[level].label,
+  ].filter(Boolean)
+})
+
 const orders = ref<CollectionOrder[]>([])
-const level = ref('')
-const loading = ref(false)
+const loading = ref(true)
 const error = ref('')
-const rows = computed(() => orders.value.filter(o => !level.value || o.riskLevel === level.value))
-const total = computed(() => rows.value.reduce((sum, o) => ({
-  opening: sum.opening + Math.round(Number(o.openingAmount) * 100),
-  net: sum.net + Math.round(Number(o.netAmount) * 100),
-}), { opening: 0, net: 0 }))
-const fmt = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const money = (value: number) => fmt.format(value)
 let active: AbortController | undefined
-function apply() {
-  applied.value = { ...form }
-}
-watch(() => [applied.value, scope?.department.value, scope?.customerRegion.value, route.query.ownerStaffCode], async () => {
+async function load() {
   active?.abort()
   const controller = new AbortController()
   active = controller
   loading.value = true
   error.value = ''
   try {
-    const result = await getCollectionResults({ ...applied.value, regionCode: scope?.department.value || undefined,
-      customerRegionCode: scope?.customerRegion.value || undefined,
-      ownerStaffCode: typeof route.query.ownerStaffCode === 'string' ? route.query.ownerStaffCode : undefined,
-    }, controller.signal)
+    const {
+      recognizedOn,
+      through,
+      orderFrom,
+      orderTo,
+      regionCode,
+      customerRegionCode,
+      ownerStaffCode,
+    } = applied.value
+    const result = await getCollectionResults(
+      {
+        recognizedOn,
+        through,
+        orderFrom,
+        orderTo,
+        regionCode: regionCode || undefined,
+        customerRegionCode: customerRegionCode || undefined,
+        ownerStaffCode: ownerStaffCode || undefined,
+      },
+      controller.signal,
+    )
     if (!controller.signal.aborted) orders.value = result
-  } catch (e) {
-    if (!controller.signal.aborted) error.value = e instanceof Error ? e.message : '催收名单读取失败'
+  } catch (cause) {
+    if (!controller.signal.aborted)
+      error.value = cause instanceof Error ? cause.message : '催收名单读取失败'
   } finally {
     if (!controller.signal.aborted) loading.value = false
   }
-}, { immediate: true })
+}
+function runQuery(next: CollectionFilter) {
+  applied.value = { ...next }
+  if (
+    next.regionCode !== scope?.department.value ||
+    next.customerRegionCode !== scope?.customerRegion.value ||
+    next.ownerStaffCode !== routeOwner.value
+  ) {
+    void router.replace({
+      query: {
+        ...route.query,
+        regionCode: next.regionCode,
+        customerRegionCode: next.customerRegionCode || undefined,
+        ownerStaffCode: next.ownerStaffCode || undefined,
+      },
+    })
+  }
+  void load()
+}
+watch(
+  () =>
+    [scope?.department.value || '', scope?.customerRegion.value || '', routeOwner.value] as const,
+  ([regionCode, customerRegionCode, ownerStaffCode]) => {
+    const a = applied.value
+    if (
+      regionCode === a.regionCode &&
+      customerRegionCode === a.customerRegionCode &&
+      ownerStaffCode === a.ownerStaffCode
+    )
+      return
+    applied.value = { ...a, regionCode, customerRegionCode, ownerStaffCode }
+    void load()
+  },
+)
+void load()
 onBeforeUnmount(() => active?.abort())
+
+const rows = computed(() =>
+  orders.value.filter((row) => !applied.value.level || row.riskLevel === applied.value.level),
+)
+const total = computed(() => collectionTotals(rows.value))
+const parts = computed(() =>
+  (['HIGH', 'SEVERE'] as const)
+    .filter((key) => !applied.value.level || applied.value.level === key)
+    .map((key) => ({
+      key,
+      ...collectionLevels[key],
+      ...collectionTotals(rows.value.filter((row) => row.riskLevel === key)),
+    })),
+)
+const chart = computed(() => ({
+  animation: false,
+  series: [
+    {
+      type: 'pie',
+      radius: ['51%', '88%'],
+      silent: true,
+      labelLine: { show: false },
+      label: { position: 'inside', color: '#233751', fontWeight: 600 },
+      data: parts.value
+        .filter((p) => p.opening > 0)
+        .map((p) => ({
+          name: p.label,
+          value: p.opening,
+          itemStyle: { color: p.color, borderColor: '#fff', borderWidth: 1 },
+          label: {
+            show: p.opening / total.value.opening >= 0.15,
+            formatter: percent(p.opening, total.value.opening),
+          },
+        })),
+    },
+  ],
+}))
+const period = computed(() => {
+  const { recognizedOn, through } = applied.value
+  if (recognizedOn === through) return '截至认定日，尚未进入后续回款期间'
+  const first = new Date(Date.parse(recognizedOn) + 86400000).toISOString().slice(0, 10)
+  return '回款录入 ' + first + ' 至 ' + through
+})
+const sources = computed(() =>
+  rows.value
+    .filter((row) => row.activityCount > 0)
+    .sort(
+      (a, b) =>
+        (b.lastReceiptEnteredAt || '').localeCompare(a.lastReceiptEnteredAt || '') ||
+        a.orderNo.localeCompare(b.orderNo),
+    ),
+)
+const receiptDay = (row: CollectionOrder) =>
+  row.lastReceiptEnteredAt ? businessDate(row.lastReceiptEnteredAt) : '仅冲销'
+const riskName = (row: CollectionOrder) => collectionLevels[row.riskLevel].label
+const previewLimit = 6
+const listKind = ref<'roster' | 'sources'>('roster')
+const listVisible = ref(false)
+const page = ref(1)
+const pageSize = ref(20)
+const listRows = computed(() => (listKind.value === 'roster' ? rows.value : sources.value))
+const pageRows = computed(() =>
+  listRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+)
+function openList(kind: typeof listKind.value) {
+  listKind.value = kind
+  page.value = 1
+  listVisible.value = true
+}
+const { can } = useSupplyPermissions()
+const canReadOrders = computed(() => can('order:register-orders:read'))
+const selected = ref<CollectionOrder>()
+const orderVisible = ref(false)
+const registerVisible = ref(false)
+function showOrder(row: CollectionOrder) {
+  selected.value = row
+  orderVisible.value = true
+}
+function openRegister() {
+  orderVisible.value = false
+  registerVisible.value = true
+}
 </script>
-<style scoped>
-.collections { padding: 20px; background: var(--el-bg-color); color: var(--el-text-color-primary); }
-form, .heading, .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-input { padding: 5px 8px; border: 1px solid var(--el-border-color); border-radius: 4px; color: inherit; }
-p, .summary span { font-size: 13px; color: var(--el-text-color-secondary); }
-.summary { margin: 12px 0 20px; }
-.summary strong { font-size: 18px; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
-</style>
+
+<style scoped lang="scss" src="./collection-results.scss"></style>
