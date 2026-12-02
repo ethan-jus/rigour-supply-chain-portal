@@ -551,8 +551,25 @@ export async function exportPayroll(params: PayrollQuery, signal?: AbortSignal):
     return read()
   }
 }
-export const exportPayrollPerformance = (params: PayrollQuery, signal?: AbortSignal) =>
-  apiClient.post<PayrollPerformanceExport[]>(`${base}/performance-export`, params, {
+export interface PayrollReportExport {
+  records: PayrollRecord[]
+  facts: PayrollPerformanceExport[]
+}
+
+export interface PayrollCommissionReportExport {
+  records: PayrollRecord[]
+  facts: PayrollCommissionReview[]
+}
+
+export const exportPayrollReport = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.post<PayrollReportExport>(`${base}/report-export`, params, {
+    ...options,
+    signal,
+    timeout: 180000,
+    errorFeedback: 'inline',
+  })
+export const exportPayrollCommissionReport = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.post<PayrollCommissionReportExport>(`${base}/commission-review-report`, params, {
     ...options,
     signal,
     timeout: 180000,

@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { PayrollPerformanceExport, PayrollRecord } from '@/api/core/payroll'
 import { buildPayrollWorkbook } from '@/utils/payroll-detail-export'
-import { readPayrollReportBatches } from '@/utils/payroll-report-batch'
+import { matchPayrollReport } from '@/utils/payroll-report-batch'
 import { newPayrollScheme } from '@/utils/payroll-scheme'
 import {
   clearBusinessDictionariesForTest,
@@ -373,6 +373,22 @@ describe('薪酬 Excel', () => {
     expect(groups.getCell('D2').value).toBe('ORDER-CITY')
     expect(groups.getCell('D3').value).toBe('城市待核对')
   })
+  it('旧工资缺提成明细时保留工资合计，导出后可直接读回', async () => {
+    const row = record('LEGACY')
+    row.statusCode = 'PAID'
+    Reflect.set(row.calculation, 'details', null)
+    Reflect.set(row.calculation, 'issues', null)
+    const performance = performanceFor(row)
+    performance.issues = ['工资快照缺少提成明细，提成合计沿用工资快照，未分摊到品类']
+    const workbook = await buildPayrollWorkbook([row], [performance])
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await workbook.xlsx.writeBuffer())
+    expect(restored.getWorksheet('薪酬概览')!.getCell('J2').value).toBe(0.3)
+    expect(restored.getWorksheet('商品提成明细')!.rowCount).toBe(1)
+    expect(restored.getWorksheet('项目业绩汇总')!.getCell('AE4').value).toContain('工资快照缺少提成明细')
+    expect(row.calculation.details).toBeNull()
+  })
   it('导出全部员工与逐笔明细，商品组合计使用分且文本不变成公式', async () => {
     const workbook = await buildPayrollWorkbook([record('A'), record('B')])
     expect(workbook.getWorksheet('薪酬概览')!.rowCount).toBe(3)
@@ -411,7 +427,7 @@ describe('薪酬 Excel', () => {
     expect(workbook.getWorksheet('商品组汇总')!.getCell('F2').value).toBe('待核定')
     expect(workbook.getWorksheet('商品组汇总')!.getCell('G2').value).toBe(0.3)
   })
-  it.each([98, 200])('%i人分批导出的 Excel 保留完整工资、城市和品类，金额与单人导出一致', async (count) => {
+  it.each([98, 200])('%i人报表导出的 Excel 保留完整工资、城市和品类，金额与单人导出一致', async (count) => {
     const rows = Array.from({ length: count }, (_, index) => {
       const row = record(`E${String(index).padStart(3, '0')}`)
       const amount = index === 0 ? 559.1 : index === 1 ? 0 : index === 2 ? null : index + 0.3
@@ -423,8 +439,7 @@ describe('薪酬 Excel', () => {
       row.calculation.issues = amount == null ? ['SO1：提成标准未配置'] : []
       return row
     })
-    const byId = new Map(rows.map((row) => [row.id, row]))
-    const byEmployee = new Map(rows.map((row, index) => {
+    const reports = rows.map((row, index) => {
       const report = performanceFor(row)
       const cityCode = index % 2 === 0 ? 'NB' : 'JH'
       const cityName = cityCode === 'NB' ? '宁波市' : '金华市'
@@ -432,24 +447,17 @@ describe('薪酬 Excel', () => {
         code: 'NOODLES', name: '方便面', salesAmount: 100, collectionAmount: 80,
         commission: row.calculation.commission,
       }
-      return [row.id, {
+      return {
         ...report,
         ...category,
         categories: [category],
         cityBreakdown: [{ cityCode, cityName, ...category, categories: [category] }],
-      }]
-    }))
-    const progress = vi.fn()
-    const { records, facts } = await readPayrollReportBatches(
-      rows.map(({ id, revision, month, employeeCode }) => ({ id, revision, month, employeeCode })),
-      { month: '2026-09' },
-      async (query) => query.payrollIds!.map((id) => byId.get(id)!).reverse(),
-      async (query) => query.payrollIds!.map((id) => byEmployee.get(id)!).reverse(),
-      progress,
-      new AbortController().signal,
-    )
-    expect(progress.mock.calls.map(([done]) => done)).toEqual(
-      Array.from({ length: Math.ceil(count / 20) }, (_, index) => Math.min((index + 1) * 20, count)),
+      }
+    })
+    const { records, facts } = matchPayrollReport(
+      { records: [...rows].reverse(), facts: [...reports].reverse() },
+      '2026-09',
+      rows,
     )
     const workbook = await buildPayrollWorkbook(records, facts)
     const { Workbook } = await import('exceljs')

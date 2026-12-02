@@ -35,7 +35,15 @@ function exportReviewIssues(row: PayrollRecord): string[] {
 }
 
 /** Export persisted server evidence for the complete authorized result, never browser calculations. */
-export async function buildPayrollWorkbook(records: PayrollRecord[], performance?: PayrollPerformanceExport[]) {
+export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], performance?: PayrollPerformanceExport[]) {
+  const records = savedRecords.map((row) => {
+    const { calculation } = row
+    if (calculation.details != null && calculation.issues != null) return row
+    return {
+      ...row,
+      calculation: { ...calculation, details: calculation.details ?? [], issues: calculation.issues ?? [] },
+    }
+  })
   await loadPayrollProductUnits()
   const excel = await import('exceljs')
   const { Workbook } = excel.default || excel

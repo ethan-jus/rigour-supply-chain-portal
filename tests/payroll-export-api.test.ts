@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/core/error'
-import { exportPayroll, getPayrollExportSelection, getPayrollWorkspace } from '@/api/core/payroll'
+import { exportPayroll, exportPayrollCommissionReport, exportPayrollReport, getPayrollExportSelection, getPayrollWorkspace } from '@/api/core/payroll'
 
 const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/api/core/client', () => ({ apiClient: client }))
@@ -36,6 +36,27 @@ describe('薪酬工作台批量读取契约', () => {
 })
 
 describe('月度薪酬导出的授权快照', () => {
+  it('一份报表通过一次 POST 传递筛选和勾选范围，返回工资及同版本业绩', async () => {
+    const signal = new AbortController().signal
+    const params = { ...query, employeeName: '销售', payrollIds: Array.from({ length: 98 }, (_, i) => `P${i}`) }
+    const response = { records: [{ id: 'P1', revision: 3 }], facts: [{ payrollId: 'P1', payrollRevision: 3 }] }
+    client.post.mockResolvedValue(response)
+    expect(await exportPayrollReport(params, signal)).toBe(response)
+    expect(client.post).toHaveBeenCalledExactlyOnceWith('/hr/payroll/report-export', params,
+      expect.objectContaining({ signal, errorFeedback: 'inline' }))
+    expect(client.get).not.toHaveBeenCalled()
+  })
+
+  it('提成试算在同一请求内读取所有选中人员及同一工资快照', async () => {
+    const signal = new AbortController().signal
+    const params = { ...query, payrollIds: Array.from({ length: 21 }, (_, i) => `P${i}`) }
+    const response = { records: [{ id: 'P0', revision: 6 }], facts: [{ payrollId: 'P0', payrollRevision: 6 }] }
+    client.post.mockResolvedValue(response)
+    expect(await exportPayrollCommissionReport(params, signal)).toBe(response)
+    expect(client.post).toHaveBeenCalledExactlyOnceWith('/hr/payroll/commission-review-report', params,
+      expect.objectContaining({ signal, errorFeedback: 'inline' }))
+  })
+
   it('200张勾选工资单通过请求体传递，不受URL长度限制', async () => {
     const params = { ...query, payrollIds: Array.from({ length: 200 }, (_, i) => `P${i}`) }
     client.post.mockResolvedValue([])
