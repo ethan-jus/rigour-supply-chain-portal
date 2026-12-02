@@ -94,7 +94,7 @@
           <Fold />
         </button>
       </header>
-      <div class="secondary-nav__body">
+      <div class="secondary-nav__body" @click.left.exact="selectPage">
         <template v-if="isHome">
           <router-link v-if="home" :to="home.routePath!" :class="['secondary-link', { 'is-active': route.path === home.routePath }]"
             ><ConsoleNavIcon v-if="home.iconKey" :icon-key="home.iconKey" /><span>{{ home.displayName }}</span></router-link
@@ -172,6 +172,7 @@ const workspace = useConsoleWorkspace()
 const selectedId = ref('')
 const navigationElement = ref<HTMLElement>()
 const autoNavigation = computed(() => workspace.navigationMode === 'auto')
+const compactViewport = window.matchMedia?.('(max-width: 1100px)')
 let closeTimer: ReturnType<typeof setTimeout> | undefined
 function cancelClose() {
   clearTimeout(closeTimer)
@@ -246,6 +247,15 @@ function selectModule(node: NavigationNode) {
   selectedId.value = node.id
   workspace.collapsed = false
 }
+function collapseAfterNavigation() {
+  if (autoNavigation.value || compactViewport?.matches) {
+    cancelClose()
+    workspace.collapsed = true
+  }
+}
+function selectPage(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest('a[href]')) collapseAfterNavigation()
+}
 watch(
   [() => route.path, roots],
   ([path], previous) => {
@@ -256,23 +266,13 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  () => route.path,
-  () => {
-    if (autoNavigation.value || window.matchMedia?.('(max-width: 1100px)').matches) {
-      cancelClose()
-      workspace.collapsed = true
-    }
-  },
-  { immediate: true },
-)
+watch(() => route.path, collapseAfterNavigation, { immediate: true })
 watch(
   () => workspace.collapsed,
   (collapsed) => {
     if (collapsed) selectedId.value = activeModule.value?.id || roots.value[0]?.id || ''
   },
 )
-const compactViewport = window.matchMedia?.('(max-width: 1100px)')
 function collapseForViewport() {
   if (compactViewport?.matches) workspace.collapsed = true
 }

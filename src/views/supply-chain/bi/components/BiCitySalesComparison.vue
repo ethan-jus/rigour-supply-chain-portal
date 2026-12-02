@@ -32,9 +32,9 @@
             <th v-if="!receipt">本期回款率</th>
             <th>{{ annual ? '上年同期' : '上月同期' }}<small>（元）</small></th>
             <th>增减额<small>（元）</small></th>
-            <th>结清业绩<small>（元）</small></th>
+            <th>绩效回款<small>（元）</small></th>
             <th>回款指标<small>（元）</small></th>
-            <th>业绩达成率</th>
+            <th>绩效达成率</th>
           </tr>
         </thead>
         <tbody>
@@ -74,7 +74,7 @@
                 <div
                   class="completion-track"
                   role="progressbar"
-                  :aria-label="`${row.name}目标完成进度`"
+                  :aria-label="`${row.name}绩效达成率`"
                   :aria-valuenow="
                     row.settledPerformance == null
                       ? undefined
@@ -105,7 +105,7 @@
     <div class="ranking-footer">
       <span>{{
         receipt
-          ? '按到账日期统计；业绩归属优先回款经办人，缺失时按客户当前归属业务员。'
+          ? '本期到账按到账日期统计，优先归属回款经办人，缺失时按客户当前归属业务员。'
           : '本期回款按本期订单累计统计，包含后续月份回款；回款和到账均包含待财务确认及已确认金额。'
       }}</span>
       <span>共 {{ rows.length }} 位销售</span>
@@ -113,7 +113,7 @@
     <p v-if="unlistedReceipts != null && unlistedReceipts > 0.01" class="sales-target-note">
       归属异常待核对：{{ money(unlistedReceipts) }} 元（回款经办人和客户当前归属业务员均缺失）。
     </p>
-    <p class="sales-target-note">业绩在订单结清当期按回款人贡献计入。达成率 = 结清业绩 ÷ 人事回款指标。</p>
+    <p class="sales-target-note">绩效回款在订单结清当期按回款人贡献计入。绩效达成率 = 绩效回款 ÷ 回款指标。</p>
   </div>
 </template>
 <script setup lang="ts">

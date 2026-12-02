@@ -11,7 +11,7 @@
           <el-radio-button value="pinned">常驻展示</el-radio-button>
         </el-radio-group>
         <span class="display-note"
-          >自动收起：悬停或点击一级菜单展开，离开导航区域后收起；常驻展示：保留左侧二级菜单。</span
+          >选择自动收起时，悬停或点击一级菜单可展开，选中页面或移出菜单后收起。选择常驻展示可保留左侧二级菜单。</span
         >
       </el-form-item>
       <el-form-item label="界面字体">

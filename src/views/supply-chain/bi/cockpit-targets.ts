@@ -1,18 +1,21 @@
 import type { SupplyDashboardTargetCompletionItem } from '@/api/core/bi'
 import type { Figure } from './cockpit-model'
 import { exactAmount, heatmap, percent, ratio } from './cockpit-charts'
+import { dashboardIndicators } from './overview-model'
 
 const metricNames: Record<string, string> = {
-  CONTACTED_STORE_COUNT: '建联门店数',
-  ORDERED_STORE_COUNT: '有效门店数',
-  YANGZHANGGUI_SALES_AMOUNT: '杨掌柜品牌销售额',
-  SALES_AMOUNT: '销售总额',
+  ...Object.fromEntries(dashboardIndicators.map(({ metric, label }) => [metric, label])),
   PAID_AMOUNT: '本期回款额（按订单日期）',
-  RECEIPT_AMOUNT: '本期结清业绩（按结清回款日期）',
   CONTACTED_CUSTOMER: '留资客户',
   NEW_CUSTOMER: '新增合作客户',
   REPEAT_CUSTOMER: '复购客户',
   COOPERATED_CUSTOMER: '合作客户',
+}
+const metricNotes: Record<string, string> = {
+  ...Object.fromEntries(dashboardIndicators.map(({ metric, note }) => [metric, note])),
+  CONTACTED_CUSTOMER: '当前有效留资客户存量，仅单月比较',
+  COOPERATED_CUSTOMER: '已配置月份内去重下单客户',
+  PAID_AMOUNT: '已配置月份内订单的累计回款',
 }
 
 export function targetCompletionFigure(
@@ -20,7 +23,10 @@ export function targetCompletionFigure(
   city: boolean,
   span: Figure['span'],
 ): Figure {
-  const metrics = [...new Set(source.map((row) => row.metricCode.toUpperCase()))]
+  const visibleRows = source.filter((row) => row.metricCode.toUpperCase() !== 'CONTACTED_STORE_COUNT')
+  const available = new Set(visibleRows.map((row) => row.metricCode.toUpperCase()))
+  const metrics = [...new Set([...dashboardIndicators.map(({ metric }) => metric), ...available])]
+    .filter((metric) => available.has(metric))
   const people = new Map<
     string,
     {
@@ -36,7 +42,7 @@ export function targetCompletionFigure(
       >
     }
   >()
-  for (const row of source) {
+  for (const row of visibleRows) {
     const person = people.get(row.dimensionCode) || { name: row.dimensionName, metrics: new Map() }
     const code = row.metricCode.toUpperCase()
     const values = person.metrics.get(code) || { actual: null, target: 0, partial: false }
@@ -97,7 +103,7 @@ export function targetCompletionFigure(
   }
   return {
     id: 'targets',
-    title: city ? '城市目标达成与缺口' : '销售目标达成与缺口',
+    title: city ? '部门指标达成与缺口' : '销售指标达成与缺口',
     span: configured ? 12 : span,
     compact: !configured,
     height: Math.max(210, Math.min(plot.length, 8) * 30 + 85),
@@ -127,22 +133,7 @@ export function targetCompletionFigure(
               目标覆盖: value.coverage
                 ? `${value.coverage}${value.partial ? ' · 部分月份未配置' : ''}`
                 : '未提供月份覆盖',
-              统计口径:
-                metric === 'CONTACTED_STORE_COUNT'
-                  ? '当月新增企业微信建联去重门店，实际数据待接入'
-                  : metric === 'ORDERED_STORE_COUNT'
-                    ? '期间有有效下单的去重门店，包含新老客户'
-                    : metric === 'YANGZHANGGUI_SALES_AMOUNT'
-                      ? '期间杨掌柜品牌商品销售额，包含在销售总额内'
-                      : metric === 'CONTACTED_CUSTOMER'
-                        ? '当前有效留资客户存量，仅单月比较'
-                        : metric === 'COOPERATED_CUSTOMER'
-                          ? '已配置月份内去重下单客户'
-                          : metric === 'PAID_AMOUNT'
-                            ? '已配置月份内订单的累计回款'
-                            : metric === 'RECEIPT_AMOUNT'
-                              ? '按到账日期统计，包含历史订单在已配置月份内到账'
-                              : '已配置月份内订单销售额',
+              统计口径: metricNotes[metric] ?? '已配置月份内订单销售额',
               缺口:
                 value.target > 0
                   ? value.actual == null
@@ -157,7 +148,7 @@ export function targetCompletionFigure(
     empty: '当前期间尚无目标配置',
     emptyAction: 'target',
     note: configured
-      ? `达成率按已配置月份计算${partial ? '；* 部分月份未配置' : ''}；建联为当月新增企微门店，有效为期间去重下单门店`
+      ? `达成率按已配置月份计算${partial ? '（* 表示部分月份未配置）' : ''}。合作门店按期间有效订单去重。`
       : undefined,
   }
 }

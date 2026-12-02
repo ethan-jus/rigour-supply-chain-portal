@@ -202,7 +202,7 @@ describe('城市看板口径与主流程', () => {
     source.analysis = null
     expect(citySalesRows(source, true, false)[0].amount).toBeNull()
   })
-  it('个人目标来自接口，年度缺失月份不再由前端补齐', () => {
+  it('城市看板按同一组指标展示，两种销售排名均用个人绩效回款考核', async () => {
     const source = cityMeetingFixture('CITY-0')
     source.current.salesRanking = [
       { ...source.current.citySalesRanking[0], dimensionCode: 'A', dimensionName: '销售A' },
@@ -225,6 +225,23 @@ describe('城市看板口径与主流程', () => {
       target: 60000, settledPerformance: 24000,
     })
     expect(citySalesRows(source, true, false)[0]).toMatchObject({ target: 60000, settledPerformance: 24000 })
+    const wrapper = mount(BiCityMeetingBoard, {
+      props: { snapshot: source, allSnapshot: source, regionCode: 'CITY-0', month: '2026-09', maxMonth: '2026-09', scopeLabel: '当前部门' },
+      global: { stubs: { EchartsChart: true, ElDialog: true } },
+    })
+    expect(wrapper.findAll('.goal-grid h3').map((heading) => heading.text())).toEqual([
+      '销售额', '绩效回款', '杨掌柜销售额', '合作门店数',
+    ])
+    const comparison = wrapper.get('.city-sales-comparison')
+    for (const tab of comparison.findAll('.segmented button')) {
+      await tab.trigger('click')
+      expect(comparison.findAll('thead th').slice(-3).map((th) => th.text())).toEqual([
+        '绩效回款（元）', '回款指标（元）', '绩效达成率',
+      ])
+      const row = comparison.findAll('tbody tr').find((item) => item.text().includes('销售A'))!
+      expect(row.get('.city-completion b').text()).toBe('40.0%')
+    }
+    wrapper.unmount()
     expect(citySalesRows(source, false, true)[0]).toMatchObject({
       target: null,
     })

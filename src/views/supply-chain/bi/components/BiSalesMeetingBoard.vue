@@ -89,7 +89,7 @@
             <p>{{ comparison }} {{ change('receipt_amount') }}</p>
           </article>
           <article>
-            <h3>本期结清业绩</h3>
+            <h3>本期绩效回款</h3>
             <strong>{{ moneyYuan(teamPerformance) }}<small>元</small></strong>
             <p>按订单结清时的回款日期计入</p>
           </article>
@@ -145,9 +145,9 @@
                   >
                   <th>{{ comparison }}(元)</th>
                   <th>增减额(元)</th>
-                  <th>结清业绩(元)</th>
+                  <th>绩效回款(元)</th>
                   <th v-if="!dayMode">回款指标(元)</th>
-                  <th v-if="!dayMode">业绩达成率</th>
+                  <th v-if="!dayMode">绩效达成率</th>
                 </tr>
               </thead>
               <tbody>
@@ -176,7 +176,7 @@
                       <b>{{ percentage(rate(row.settledPerformance, row.target)) }}</b>
                       <div
                         class="sales-progress"
-                        :aria-label="`目标完成率 ${percentage(rate(row.settledPerformance, row.target))}`"
+                        :aria-label="`绩效达成率 ${percentage(rate(row.settledPerformance, row.target))}`"
                       >
                         <i :style="progressStyle(rate(row.settledPerformance, row.target))" />
                       </div>
@@ -247,7 +247,7 @@
             </p>
           </article>
           <article>
-            <h3>本期结清业绩</h3>
+            <h3>本期绩效回款</h3>
             <strong>{{ moneyYuan(person?.settledPerformance) }}<small>元</small></strong>
             <p>按结清月份计入回款指标</p>
           </article>
@@ -287,10 +287,10 @@
             </button>
           </article>
           <article class="sales-goals">
-            <h2>{{ annual ? '年度' : '本月' }}目标达成</h2>
+            <h2>{{ annual ? '年度' : '本月' }}指标达成</h2>
             <div class="sales-goal-grid">
               <article v-for="goal in goals" :key="goal.metric">
-                <h3>{{ goal.label }}</h3>
+                <h3 :title="goal.note">{{ goal.label }}</h3>
                 <EchartsChart
                   :option="targetGauge(goal.actual, goal.value, 16)"
                   height="145px"
@@ -298,9 +298,9 @@
                   >{{ goal.unit === '元' ? moneyYuan(goal.actual) : integer(goal.actual)
                   }}<small>{{ goal.unit }}</small></strong
                 >
-                <p v-if="goal.value === 0">当月该项不考核</p>
+                <p v-if="goal.value === 0">该项不考核</p>
                 <p v-else-if="goal.value != null">
-                  目标 {{ goal.unit === '元' ? moneyYuan(goal.value) : integer(goal.value)
+                  指标 {{ goal.unit === '元' ? moneyYuan(goal.value) : integer(goal.value)
                   }}{{ goal.unit }}
                   <span
                     >· {{ goal.actual != null && goal.actual > goal.value ? '超额' : '差额' }}
@@ -321,7 +321,7 @@
               </article>
             </div>
             <p class="sales-note">
-              指标来自人事设置，全年目标按月累计。建联完成数待接入首次添加企业微信的记录。
+              指标来自人事设置，年度指标按月累计。绩效达成率 = 绩效回款 ÷ 回款指标。
             </p>
           </article>
         </section>
@@ -336,8 +336,8 @@
                   <th>本期到账(元)</th>
                   <th>本期回款额(元)</th>
                   <th>交易目标完成率</th>
-                  <th>结清业绩(元)</th>
-                  <th>回款指标达成率</th>
+                  <th>绩效回款(元)</th>
+                  <th>绩效达成率</th>
                 </tr>
               </thead>
               <tbody>
@@ -652,7 +652,7 @@
         {{ showDefinitions ? '收起' : '查看' }}统计口径
       </button>
       <p v-if="showDefinitions">
-        结清业绩按订单结清的回款日期统计，多人回款按各自贡献分摊。回款指标达成率 = 结清业绩 ÷ 回款指标。本期交易额按订单日期；本期到账按到账日期，包含历史订单；本期回款为本期订单累计回款，包含后续月份回款；回款和到账均包含待财务确认及已确认金额。复购客户按期间去重；没有有效分母时完成率显示“—”。
+        绩效回款按订单结清的回款日期统计，多人回款按各自贡献分摊。绩效达成率 = 绩效回款 ÷ 回款指标。本期交易额按订单日期；本期到账按到账日期，包含历史订单；本期回款为本期订单累计回款，包含后续月份回款；回款和到账均包含待财务确认及已确认金额。复购客户按期间去重；没有有效分母时完成率显示“—”。
       </p>
     </footer>
   </div>
@@ -668,7 +668,7 @@ import { ArrowLeft, ArrowRight, Close, FullScreen, Refresh, Search } from '@elem
 import EchartsChart from './EchartsChart.vue'
 import { businessMonthRange } from '@/utils/business-date'
 import { meetingMetric, moneyYuan, percentage, rate } from '../meeting-model'
-import { overviewLine, targetGauge, collectionDonut, completionGradient } from '../overview-model'
+import { dashboardIndicators, overviewLine, targetGauge, collectionDonut, completionGradient } from '../overview-model'
 import {
   personalGoal,
   salesCustomerStats,
@@ -728,7 +728,7 @@ const category = ref(''),
   activeSection = ref('sales-performance')
 const medals = ['🥇', '🥈', '🥉']
 const sections = computed(() => [
-  { id: 'sales-performance', label: props.dayMode ? '业绩概况' : '业绩与目标' },
+  { id: 'sales-performance', label: props.dayMode ? '业绩概况' : '业绩与指标' },
   { id: 'sales-customers', label: '客户经营' },
   { id: 'sales-products', label: '商品分析' },
   { id: 'sales-collections', label: '回款分析' },
@@ -852,28 +852,21 @@ const trendChart = computed(() =>
     true,
   ),
 )
-const goals = computed(() =>
-  [
-    { metric: 'CONTACTED_STORE_COUNT', label: '建联门店数', unit: '家' },
-    { metric: 'ORDERED_STORE_COUNT', label: '有效门店数', unit: '家' },
-    { metric: 'YANGZHANGGUI_SALES_AMOUNT', label: '杨掌柜品牌销售额', unit: '元' },
-    { metric: 'SALES_AMOUNT', label: '销售总额', unit: '元' },
-    { metric: 'RECEIPT_AMOUNT', label: '结清业绩 / 回款指标', unit: '元' },
-  ].map((g) => ({
-    ...g,
-    actual:
-      g.metric === 'SALES_AMOUNT'
-        ? metric('sales_amount')
-        : g.metric === 'RECEIPT_AMOUNT'
-          ? person.value?.settledPerformance ?? null
-          : g.metric === 'ORDERED_STORE_COUNT'
-            ? customers.value.customers
-            : (props.detail?.current.salesTargetCompletions?.find(
-                (item) => item.dimensionCode === props.selectedCode && item.metricCode === g.metric,
-              )?.actualValue ?? null),
-    ...personalGoal(props.detail?.sales, props.selectedCode, g.metric, month.value),
-  })),
-)
+const goals = computed(() => {
+  const actuals = {
+    sales: metric('sales_amount'),
+    receipt: person.value?.settledPerformance ?? null,
+    yangzhangguiSales: props.detail?.current.salesTargetCompletions?.find(
+      (item) => item.dimensionCode === props.selectedCode && item.metricCode === 'YANGZHANGGUI_SALES_AMOUNT',
+    )?.actualValue ?? null,
+    orderedStore: customers.value.customers,
+  }
+  return dashboardIndicators.map((indicator) => ({
+    ...indicator,
+    actual: actuals[indicator.key],
+    ...personalGoal(props.detail?.sales, props.selectedCode, indicator.metric, month.value),
+  }))
+})
 const customerCards = computed(() => [
   { label: '成交客户', value: integer(customers.value.customers) },
   { label: '新增合作客户', value: integer(customers.value.newCustomers) },

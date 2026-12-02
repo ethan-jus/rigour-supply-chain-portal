@@ -28,7 +28,7 @@ const render = (extra = {}) =>
     },
   })
 describe('销售经营看板', () => {
-  it('回款指标由结清业绩考核，两种排名和个人页共用同一结果', async () => {
+  it('绩效达成率按绩效回款除以回款指标计算，两种排名和个人页共用同一结果', async () => {
     const snapshot = salesDashboardFixture()
     const person = snapshot.sales!.people.find((p) => p.code === 'S1')!
     Object.assign(person, { sales: 2000, receipts: 700, settledPerformance: 1000, pendingAmount: 300 })
@@ -36,6 +36,8 @@ describe('销售经营看板', () => {
     const w = render({ snapshot })
     for (const tab of w.findAll('.sales-tabs button')) {
       await tab.trigger('click')
+      const headers = w.findAll('.sales-rank-table th').map((header) => header.text())
+      expect(headers.slice(-3)).toEqual(['绩效回款(元)', '回款指标(元)', '绩效达成率'])
       const row = w.findAll('.sales-rank-table tbody tr').find((tr) => tr.text().includes(person.name))!
       expect(row.text()).toContain('1,000.00')
       expect(row.text()).toContain('25.0%')
@@ -141,11 +143,12 @@ describe('销售经营看板', () => {
     expect(w.emitted('select')?.[0]).toEqual(['S1'])
     w.unmount()
   })
-  it('个人页具备五项目标，商品筛选不改变目标', async () => {
+  it('个人页按指定顺序显示四项指标，商品筛选保持个人考核范围', async () => {
     const w = render({ selectedCode: 'S1' })
-    expect(w.findAll('.sales-goal-grid article')).toHaveLength(5)
-    expect(w.find('.sales-goal-grid').text()).toContain('建联门店数')
-    expect(w.find('.sales-goal-grid').text()).toContain('有效门店数')
+    expect(w.get('.sales-goals h2').text()).toBe('本月指标达成')
+    expect(w.findAll('.sales-goal-grid h3').map((heading) => heading.text())).toEqual([
+      '销售额', '绩效回款', '杨掌柜销售额', '合作门店数',
+    ])
     const before = w.find('.sales-goal-grid').text()
     await w.get('[aria-label="商品品类"]').setValue('cloth')
     expect(w.find('.sales-products').text()).not.toContain('专业球杆')
@@ -242,7 +245,7 @@ describe('销售经营看板', () => {
   })
   it('日视图隐藏趋势、目标和完成率，保留订单回款率', async () => {
     const w = render({ dayMode: true, period: { from: '2026-08-12', to: '2026-08-12' } })
-    expect(w.find('.sales-ranking').text()).not.toContain('目标完成率')
+    expect(w.find('.sales-ranking').text()).not.toContain('绩效达成率')
     expect(w.find('.sales-ranking').text()).toContain('前一天')
     expect(w.find('.sales-ranking').text()).toContain('本期回款率')
     await w.setProps({ selectedCode: 'S1' })
@@ -255,8 +258,7 @@ describe('销售经营看板', () => {
     detail.sales!.goals = []
     const w = render({ selectedCode: 'S1', detail })
     expect(w.find('.sales-goal-grid').text()).toContain('暂无人事指标')
-    expect(w.find('.sales-goal-grid').text()).not.toContain('目标 200家')
-    expect(w.find('.sales-goal-grid').text()).not.toContain('目标 100家')
+    expect(w.find('.sales-goal-grid').text()).not.toContain('指标 100家')
     expect(w.find('.sales-goal-grid').text()).toContain('36,000.00')
     w.unmount()
   })

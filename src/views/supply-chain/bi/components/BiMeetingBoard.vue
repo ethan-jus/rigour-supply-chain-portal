@@ -137,11 +137,11 @@
         </div>
       </section>
 
-      <section class="meeting-page target-page" aria-label="目标达成">
+      <section class="meeting-page target-page" aria-label="指标达成">
         <div class="page-intro">
           <div>
             <span class="eyebrow">MONTHLY TARGETS</span>
-            <h2>目标完成多少，还差多少？</h2>
+            <h2>指标达成</h2>
           </div>
           <p>月目标不按天折算；仅汇总已正式设置目标的{{ targets[0].level }}。</p>
         </div>
@@ -152,12 +152,12 @@
             class="target-panel"
             :class="{ cyan: i === 1 }"
           >
-            <h3>{{ i === 0 ? '订单目标完成率' : '回款指标达成率' }}</h3>
+            <h3>{{ i === 0 ? '订单目标完成率' : '绩效达成率' }}</h3>
             <p class="target-definition">
               {{
                 i === 0
                   ? '目标月份订单金额 / 对应订单目标'
-                  : '本月结清业绩 ÷ 本月回款指标'
+                  : '本月绩效回款 ÷ 本月回款指标'
               }}
             </p>
             <div class="target-number">
@@ -204,7 +204,7 @@
         </div>
         <div class="meeting-callout">
           <InfoFilled /><span
-            >回款指标按本期结清订单的实际业绩考核。</span
+            >绩效回款按订单结清时的回款日期计入。</span
           >
         </div>
       </section>
@@ -720,7 +720,7 @@ function showTargets(index: number) {
   const target = targets.value[index]
   detail.value = {
     title: index === 0 ? '订单目标明细' : '回款指标明细',
-    note: `${rangeLabel.value} · 仅已配置目标范围；本期到账按实际到账日期统计。`,
+    note: `${rangeLabel.value} · 仅含已配置指标的范围。`,
     columns: [target.level, '实际（万元）', '目标（万元）', '完成率', '月份覆盖'],
     rows: target.rows.map((row) => [
       row.dimensionName,

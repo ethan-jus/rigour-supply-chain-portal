@@ -117,7 +117,7 @@
           <p v-if="index === 1" class="metric-note">按到账日期，包含历史订单本期到账</p>
         </article>
       </section>
-      <section id="overview-trend" class="overview-trend-goals" aria-label="趋势与目标">
+      <section id="overview-trend" class="overview-trend-goals" aria-label="趋势与指标">
         <article class="overview-trend">
           <div class="section-title">
             <h2>{{ receiptMode ? '本期到账趋势' : '交易额趋势' }}</h2>
@@ -138,15 +138,15 @@
           <div class="trend-chart-scroll"><EchartsChart :option="chart" :height="360" /></div>
           <p v-if="partial" class="trend-notes">进行中 · 截至 {{ cutoff }}，按相同截止日期对比</p>
         </article>
-        <aside class="overview-goals" aria-label="目标达成">
-          <h2>{{ annual ? '年度' : '本月' }}目标达成</h2>
+        <aside class="overview-goals" aria-label="指标达成">
+          <h2>{{ annual ? '年度' : '本月' }}指标达成</h2>
           <p class="section-description">
             {{
               goals
                 ? cityContext
-                  ? `${cityContext.name} · ${annual ? '12个月累计' : '部门目标'}`
+                  ? `${cityContext.name} · ${annual ? '12个月累计' : '部门指标'}`
                   : `覆盖 ${goals.cityCount} 个部门 · ${annual ? '12个月累计' : '按部门汇总'}`
-                : '目标覆盖范围暂未就绪'
+                : '指标覆盖范围暂未就绪'
             }}
           </p>
           <div class="goal-grid">
@@ -154,36 +154,36 @@
               <h3 :title="goal.note">{{ goal.label }}</h3>
               <div
                 role="img"
-                :aria-label="`${goal.label}目标完成率 ${percentage(rate(goal.actual, goal.target))}`"
+                :aria-label="`${goal.label}指标达成率 ${percentage(rate(goal.actual, goal.target))}`"
               >
                 <EchartsChart :option="targetGauge(goal.actual, goal.target)" :height="114" />
               </div>
               <p class="goal-values">
                 <strong :class="goal.key === 'receipt' ? 'cyan' : 'blue'">{{
-                  goal.money ? money(goal.actual) : count(goal.actual)
+                  goal.unit === '元' ? money(goal.actual) : count(goal.actual)
                 }}</strong>
-                <span>{{ goal.money ? amountUnit : '家' }}</span>
+                <span>{{ goal.unit === '元' ? amountUnit : '家' }}</span>
               </p>
               <p class="goal-meta">
                 <span
-                  >目标 {{ goal.money ? money(goal.target) : count(goal.target)
-                  }}{{ goal.money ? shortAmountUnit : '家' }}</span
+                  >指标 {{ goal.unit === '元' ? money(goal.target) : count(goal.target)
+                  }}{{ goal.unit === '元' ? shortAmountUnit : '家' }}</span
                 >
                 <span v-if="goal.target === 0">不考核</span>
                 <span v-else-if="goal.actual != null && goal.target != null">
                   {{ goal.actual >= goal.target ? '超额' : '差额' }}
                   {{
-                    goal.money
+                    goal.unit === '元'
                       ? money(Math.abs(goal.actual - goal.target))
                       : count(Math.abs(goal.actual - goal.target))
-                  }}{{ goal.money ? shortAmountUnit : '家' }}
+                  }}{{ goal.unit === '元' ? shortAmountUnit : '家' }}
                 </span>
                 <span v-else>数据暂未就绪</span>
               </p>
             </article>
           </div>
           <p class="goal-explanation">
-            <span v-if="snapshot?.query.customerRegionCode">实际值按所选客户地区统计，目标仍为部门完整目标。</span>目标取自人事指标设置，完成率按实际值 ÷ 对应目标计算；年度目标逐月累计，0 表示不考核。
+            <span v-if="snapshot?.query.customerRegionCode">实际值按所选客户地区统计，指标取部门完整指标。</span>各项达成率按实际值除以对应人事指标计算。绩效回款对应回款指标。年度指标逐月累计，0 表示不考核。
           </p>
         </aside>
       </section>
@@ -229,9 +229,9 @@
                   <th v-if="!cityReceipt">本期回款率</th>
                   <th>{{ annual ? '上年同期' : '上月同期' }}<small>（万元）</small></th>
                   <th>增减额<small>（万元）</small></th>
-                  <th>结清业绩<small>（万元）</small></th>
+                  <th>绩效回款<small>（万元）</small></th>
                   <th>回款指标<small>（万元）</small></th>
-                  <th>业绩达成率</th>
+                  <th>绩效达成率</th>
                 </tr>
               </thead>
               <tbody>
@@ -280,7 +280,7 @@
                       <div
                         class="completion-track"
                         role="progressbar"
-                        :aria-label="`${city.name}${cityReceipt ? '本期到账' : '交易额'}目标完成进度`"
+                        :aria-label="`${city.name}绩效达成率`"
                         :aria-valuenow="
                           rate(city.performance, city.target) == null
                             ? undefined
@@ -473,7 +473,7 @@
         <p>
           本期回款指所选期间订单的累计回款，包含后续月份收到的款；回款和到账均包含待财务确认及已确认金额；本期回款率
           = 本期回款 ÷
-          本期交易额。交易额按有效订单日期统计折后订单金额；本期到账按实际到账日期统计，包含任意历史月份订单在所选期间到账的金额。
+          本期交易额。绩效回款按订单结清时的回款日期计入，多人回款按各自贡献分摊。绩效达成率 = 绩效回款 ÷ 回款指标。交易额按有效订单日期统计折后订单金额；本期到账按实际到账日期统计，包含任意历史月份订单在所选期间到账的金额。
         </p>
         <p>
           只选年份：按全年范围查询，趋势按月；选月份：1–7日、8–14日、15–21日、22日至月底。正在发生的期间按当前截止日对齐比较，未来时间留空。
@@ -485,7 +485,7 @@
           部门名单来自部门管理中销售部下的启用部门，包含零成交部门。交易额及本期到账均沿用订单历史部门；已冻结订单优先使用冻结部门，冻结部门缺失时使用冻结地区，未冻结订单按原始订单地区映射部门。人员调动不改变历史部门。无法确定部门的记录单独列示，不计入部门榜，但保留在全国总额中。目标按授权部门汇总，年度累计12个月；历史年度使用当前开通部门名单。
         </p>
         <p v-if="cityContext">
-          销售交易额及本期回款按订单销售汇总；本期到账优先按回款经办人，缺失时按客户当前归属业务员汇总，均限定所选部门。个人月目标优先采用已配置值；未配置时交易额默认40,000元、到账默认20,000元，年度按12个月累计。
+          销售交易额及本期回款按订单销售汇总；本期到账优先按回款经办人，缺失时按客户当前归属业务员汇总，均限定所选部门。个人回款指标取自人事设置。年度指标累计全年 12 个月，缺少月份时显示“—”。
         </p>
         <p>
           部门成交客户不能直接相加替代全国去重客户。查询成功不代表来源已完整同步，缺失数据保持未知。
@@ -523,6 +523,7 @@ import {
 } from '../meeting-model'
 import {
   aggregateGoals,
+  dashboardIndicators,
   collectionDonut,
   completionGradient,
   overviewLine,
@@ -569,7 +570,7 @@ const receiptMode = ref(false),
   activeSection = ref(0)
 const sections = computed(() => [
   { id: 'overview-summary', label: '概览' },
-  { id: 'overview-trend', label: '趋势与目标' },
+  { id: 'overview-trend', label: '趋势与指标' },
   { id: 'overview-cities', label: props.cityContext ? '销售业绩' : '部门对比' },
   { id: 'overview-customers', label: '客户与商品' },
   { id: 'overview-receipts', label: '回款分析' },
@@ -643,48 +644,19 @@ function departmentActual(metricCode: string) {
 const settledPerformance = computed(() => props.cityContext
   ? settledTotal(props.snapshot?.personalGoals?.people)
   : departmentActual('RECEIPT_AMOUNT'))
-const goalCards = computed(() => [
-  {
-    key: 'contactedStore',
-    label: '建联门店数',
-    money: false,
-    actual: null,
-    target: goals.value?.contactedStore ?? null,
-    note: '当月新增企微建联门店；完成数待接入首次建联记录',
-  },
-  {
-    key: 'orderedStore',
-    label: '有效门店数',
-    money: false,
-    actual: customers.value,
-    target: goals.value?.orderedStore ?? null,
-    note: '本期有下单的去重合作门店',
-  },
-  {
-    key: 'yangzhangguiSales',
-    label: '杨掌柜品牌销售额',
-    money: true,
-    actual: departmentActual('YANGZHANGGUI_SALES_AMOUNT'),
-    target: goals.value?.yangzhangguiSales ?? null,
-    note: '本期杨掌柜品牌商品销售额',
-  },
-  {
-    key: 'sales',
-    label: '销售总额',
-    money: true,
-    actual: metric('sales_amount'),
-    target: goals.value?.sales ?? null,
-    note: '人事设置的销售总额目标',
-  },
-  {
-    key: 'receipt',
-    label: '结清业绩 / 回款指标',
-    money: true,
-    actual: settledPerformance.value,
-    target: goals.value?.receipt ?? null,
-    note: '订单结清当期按各回款人的贡献计入，除以人事回款指标计算达成率',
-  },
-])
+const goalCards = computed(() => {
+  const actuals = {
+    sales: metric('sales_amount'),
+    receipt: settledPerformance.value,
+    yangzhangguiSales: departmentActual('YANGZHANGGUI_SALES_AMOUNT'),
+    orderedStore: customers.value,
+  }
+  return dashboardIndicators.map((indicator) => ({
+    ...indicator,
+    actual: actuals[indicator.key],
+    target: goals.value?.[indicator.key] ?? null,
+  }))
+})
 const chart = computed(() =>
   overviewLine(
     props.snapshot?.current || null,

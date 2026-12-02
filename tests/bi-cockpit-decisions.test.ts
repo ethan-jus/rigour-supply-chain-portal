@@ -66,17 +66,22 @@ describe('经营判断图表与维度', () => {
     expect(figure.rows[0].cells.达成率).toBe('66.7%')
     expect(figure.rows[0].regionCode).toBe('S1')
   })
-  it('建联实际缺失保留空值，零目标显示不考核', () => {
+  it('指标依次展示销售额、绩效回款、杨掌柜销售额和合作门店数，旧建联配置不展示', () => {
     const figure = targetCompletionFigure(
       [
         { ...target('CONTACTED_STORE_COUNT', 0, 100), actualValue: null, achievementRate: null },
         target('ORDERED_STORE_COUNT', 20, 0),
+        { ...target('YANGZHANGGUI_SALES_AMOUNT', 0, 100), actualValue: null },
+        target('RECEIPT_AMOUNT', 150, 100),
+        target('SALES_AMOUNT', 190, 200),
       ],
       true,
       6,
     )
-    expect(figure.rows[0].cells).toMatchObject({ 实际: '—', 达成率: '—', 缺口: '—' })
-    expect(figure.rows[1].cells).toMatchObject({ 目标: '0（不考核）', 达成率: '—', 缺口: '不考核' })
+    expect(figure.rows.map((row) => row.cells.指标)).toEqual(['销售额', '绩效回款', '杨掌柜销售额', '合作门店数'])
+    expect(figure.rows[1].cells.达成率).toBe('150.0%')
+    expect(figure.rows[2].cells).toMatchObject({ 实际: '—', 达成率: '—', 缺口: '—' })
+    expect(figure.rows[3].cells).toMatchObject({ 目标: '0（不考核）', 达成率: '—', 缺口: '不考核' })
   })
   it('无目标仅显示紧凑配置入口，不用0%填充', () => {
     const figure = targetCompletionFigure([], false, 4)

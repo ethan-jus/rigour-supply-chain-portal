@@ -302,6 +302,21 @@ describe('供应链工作台', () => {
     await flushPromises()
     expect(sidebar.classes()).toContain('is-collapsed')
   })
+  it.each(['auto', 'pinned'] as const)('%s 模式点选已打开的二级页面也遵循收起设置', async (mode) => {
+    const nodes = [home, node('supply.order.menu', '订单管理', null, [order, payments])]
+    const { global, workspace, router } = await render(nodes)
+    workspace.setNavigationMode(mode)
+    await router.push(order.routePath!)
+    const sidebar = mount(ConsoleSidebar, { props: { nodes }, global })
+    wrappers.push(sidebar)
+    const trigger = sidebar.get('button[aria-label="订单管理"]')
+    await trigger.trigger('click')
+    const link = sidebar.get(`a.secondary-link[href="${order.routePath}"] span`)
+    await link.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe(String(mode === 'pinned'))
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+  })
   it('悬停其他模块只预览菜单，移开收起后仍选中当前页面所属模块', async () => {
     localStorage.setItem('scdp.display-preferences.v1', JSON.stringify({secondaryMenuMode:'auto'}))
     const sales = node('supply.sales.menu', '销售管理', null, [
