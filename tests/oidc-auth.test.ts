@@ -66,6 +66,7 @@ describe('OIDC PKCE 与Token存储边界', () => {
     { name: '电脑慢90秒', clockOffset: -90, serverDate: 'valid', rejected: false },
     { name: '电脑快15分钟', clockOffset: 900, serverDate: 'valid', rejected: false },
     { name: '缺少服务器时间时使用电脑时间', clockOffset: 0, serverDate: 'missing', rejected: false },
+    { name: '浏览器缺少 AbortSignal.timeout', clockOffset: 0, serverDate: 'valid', legacyAbortSignal: true, rejected: false },
     { name: '服务器时间无效时使用电脑时间', clockOffset: 0, serverDate: 'invalid', rejected: false },
     { name: '缺少服务器时间时容忍电脑慢90秒', clockOffset: -90, serverDate: 'missing', rejected: false },
     { name: '服务器时间无效时容忍电脑慢90秒', clockOffset: -90, serverDate: 'invalid', rejected: false },
@@ -77,9 +78,10 @@ describe('OIDC PKCE 与Token存储边界', () => {
     { name: '仍拒绝nonce不匹配', clockOffset: -90, serverDate: 'valid', wrongNonce: true, rejected: true },
     { name: '仍拒绝签名无效', clockOffset: -90, serverDate: 'valid', invalidSignature: true, rejected: true },
   ])('按同源登录响应的服务器时间校验：$name', async ({
-    clockOffset, serverDate, expired, futureIssued, wrongNonce, invalidSignature, rejected,
+    clockOffset, serverDate, expired, futureIssued, wrongNonce, invalidSignature, legacyAbortSignal, rejected,
   }) => {
     vi.useFakeTimers()
+    if (legacyAbortSignal) vi.stubGlobal('AbortSignal', {})
     const serverNow = new Date('2026-08-17T08:00:00Z')
     const serverNowSeconds = serverNow.getTime() / 1000
     const localNow = serverNow.getTime() + clockOffset * 1000

@@ -718,7 +718,7 @@ onMounted(() => {
                 :default-expanded-keys="editorOptions.map((d) => d.id)"
                 placeholder="选择公司默认或部门，父部门包含下级"
                 aria-label="规则部门"
-                @check="(department, state) => selectDepartments(department.id, state.checkedKeys)"
+                @check="(department: { id: number }, state: { checkedKeys: number[] }) => selectDepartments(department.id, state.checkedKeys)"
                 @remove-tag="removeDepartmentTag"
               />
               <el-tree-select

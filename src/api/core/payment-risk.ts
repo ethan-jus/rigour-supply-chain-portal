@@ -57,3 +57,28 @@ export const getPaymentRisk = (params: {
     paramsSerializer: { indexes: null },
     stayOnUnauthorized: true,
   })
+
+export interface CollectionOrder {
+  orderId: string
+  orderNo: string
+  customerName: string | null
+  orderDay: string
+  ownerName: string | null
+  regionName: string | null
+  riskLevel: 'HIGH' | 'SEVERE'
+  openingAmount: number
+  netAmount: number
+}
+
+export const getCollectionResults = (params: {
+  recognizedOn: string
+  through: string
+  orderFrom: string
+  orderTo: string
+  regionCode?: string
+  customerRegionCode?: string
+  ownerStaffCode?: string
+}, signal: AbortSignal) =>
+  apiClient.get<CollectionOrder[]>('/analytics/supply/dashboard/payment-risk/collections', {
+    params, signal, stayOnUnauthorized: true, cacheBypass: true,
+  })

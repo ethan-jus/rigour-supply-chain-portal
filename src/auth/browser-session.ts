@@ -12,11 +12,18 @@ export interface LoginCredentials {
 
 const UNAVAILABLE = '登录服务暂时不可用，请确认后端服务已启动后重试。'
 
+export function browserAuthTimeoutSignal(): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(10_000)
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), 10_000)
+  return controller.signal
+}
+
 async function request(path: string, options: RequestInit = {}): Promise<Response> {
   try {
     return await fetch(`/auth/scdp/${path}`, {
       ...options, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal: browserAuthTimeoutSignal(),
     })
   } catch {
     throw new Error(UNAVAILABLE)

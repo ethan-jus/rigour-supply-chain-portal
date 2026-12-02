@@ -20,7 +20,6 @@ bash deploy/linux-http/build.sh
 | VITE_API_BASE_URL | `/api/v1` |
 | VITE_OIDC_ISSUER | `http://127.0.0.1:26881` |
 | VITE_OIDC_CLIENT_ID | `rigour-scdp-browser` |
-| VITE_OIDC_REDIRECT_URI | 空值，浏览器使用当前访问地址的 `/oidc/callback` |
 
 浏览器通过同源 `/auth/` 请求 IAM。issuer 用于校验令牌。每个入口的回调地址仍须在 IAM 精确登记。
 

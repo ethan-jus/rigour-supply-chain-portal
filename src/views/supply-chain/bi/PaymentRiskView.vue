@@ -1,11 +1,13 @@
 <template>
-  <el-radio-group v-model="productView" aria-label="风险分析维度" class="risk-dimension">
-    <el-radio-button :value="true">商品账龄</el-radio-button>
-    <el-radio-button :value="false">合同到期</el-radio-button>
+  <el-radio-group v-model="view" aria-label="风险分析维度" class="risk-dimension">
+    <el-radio-button value="current">当前风险</el-radio-button>
+    <el-radio-button value="collections">催收成效</el-radio-button>
+    <el-radio-button value="contract">合同到期</el-radio-button>
   </el-radio-group>
   <el-alert v-if="filterError" type="error">{{ filterError }} <el-button link @click="scope.load">重试</el-button></el-alert>
   <p v-else-if="!directory" role="status">正在读取部门范围…</p>
-  <ReceivablesView v-else-if="!productView" />
+  <ReceivablesView v-else-if="view === 'contract'" />
+  <CollectionResults v-else-if="view === 'collections'" />
   <PaymentRiskBoard v-else
     :data="data"
     :loading="loading"
@@ -24,11 +26,12 @@ import { useRoute } from 'vue-router'
 import { getPaymentRisk, type PaymentRiskData } from '@/api/core/payment-risk'
 import PaymentRiskBoard from './components/PaymentRiskBoard.vue'
 
+import CollectionResults from './components/CollectionResults.vue'
 import ReceivablesView from './ReceivablesView.vue'
 import { provideDashboardFilters } from './department-filters'
 const scope = provideDashboardFilters()
 const { options: directory, error: filterError } = scope
-const productView = ref(true)
+const view = ref<'current' | 'collections' | 'contract'>('current')
 const route = useRoute()
 const data = ref<PaymentRiskData | null>(null)
 const loading = ref(false)
@@ -70,9 +73,9 @@ async function load(months: [string, string], cacheBypass = false) {
   }
 }
 watch(
-  () => [productView.value, directory.value, scope.department.value, scope.customerRegion.value, route.query.ownerStaffCode],
+  () => [view.value, directory.value, scope.department.value, scope.customerRegion.value, route.query.ownerStaffCode],
   () => {
-    if (productView.value && directory.value) void load(range.value)
+    if (view.value === 'current' && directory.value) void load(range.value)
     else {
       request++
       activeRequest?.abort()

@@ -73,10 +73,10 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
       proxy: {
         '^/auth/(scdp/(session|login|logout)|oauth2/(authorize|token|jwks)|\\.well-known/openid-configuration)(?:\\?|$)': {
-          target: env.VITE_OIDC_ISSUER || 'http://localhost:26881',
+          target: env.VITE_AUTH_PROXY_TARGET || env.VITE_OIDC_ISSUER || 'http://localhost:26881',
           changeOrigin: true,
-          rewrite: path => path.replace(/^\/auth/, ''),
-          cookiePathRewrite: '/auth',
+          rewrite: path => env.VITE_AUTH_PROXY_TARGET ? path : path.replace(/^\/auth/, ''),
+          cookiePathRewrite: env.VITE_AUTH_PROXY_TARGET ? undefined : '/auth',
           configure: (proxy) => {
             proxy.on('proxyRes', (response) => {
               // 会话在授权前失效时回到 Vue 登录表单，不展示 IAM 服务地址。

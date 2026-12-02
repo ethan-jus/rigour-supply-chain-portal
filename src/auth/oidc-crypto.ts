@@ -22,7 +22,7 @@ export async function verifyRs256(jwk: JsonWebKey, signature: Uint8Array, messag
     const key = await crypto.subtle.importKey(
       'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
     )
-    return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, signature, new TextEncoder().encode(message))
+    return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, new Uint8Array(signature), new TextEncoder().encode(message))
   }
   if (!allowDevelopmentHttp()) throw new Error('当前环境需要 HTTPS 才能校验登录签名')
   if (!jwk.n || !jwk.e) return false

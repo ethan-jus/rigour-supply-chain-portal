@@ -8,7 +8,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () =>
 vi.mock('@/api/core/bi', () => ({ getDepartmentDashboardFilters: vi.fn().mockResolvedValue({
   departments: [], customerRegions: [], defaultDepartmentCode: null,
 }) }))
-vi.mock('@/api/core/payment-risk', () => ({ getPaymentRisk: vi.fn() }))
+vi.mock('@/api/core/payment-risk', () => ({ getPaymentRisk: vi.fn(), getCollectionResults: vi.fn().mockResolvedValue([]) }))
 
 it('默认打开商品账龄，可切换合同到期，手动刷新强制回源', async () => {
   vi.mocked(getPaymentRisk).mockResolvedValue({
@@ -21,7 +21,10 @@ it('默认打开商品账龄，可切换合同到期，手动刷新强制回源'
     expect(getPaymentRisk).toHaveBeenCalledTimes(1)
     expect(getPaymentRisk).toHaveBeenLastCalledWith(expect.any(Object), false, expect.any(AbortSignal))
 
-    await wrapper.findAll('input[type="radio"]')[1]!.setValue(true)
+    await wrapper.get('input[value="collections"]').setValue(true)
+    await flushPromises()
+    expect(wrapper.text()).toContain('催收名单')
+    await wrapper.get('input[value="contract"]').setValue(true)
     await flushPromises()
     expect(wrapper.findComponent({ name: 'ReceivablesView' }).exists()).toBe(true)
     expect(wrapper.find('.payment-risk-board').exists()).toBe(false)

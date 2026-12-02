@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginView from '@/views/login/LoginView.vue'
 
 const mocks = vi.hoisted(() => ({
-  login: vi.fn(), replace: vi.fn(), session: vi.fn(), submit: vi.fn(), origin: vi.fn(),
+  login: vi.fn(), replace: vi.fn(), session: vi.fn(), submit: vi.fn(), config: vi.fn(),
   query: {} as Record<string, string>, authenticated: false,
 }))
 vi.mock('@/stores', () => ({ useAuthStore: () => ({ isAuthenticated: mocks.authenticated, login: mocks.login }) }))
-vi.mock('@/auth/oidc', () => ({ assertOidcBrowserOrigin: mocks.origin }))
+vi.mock('@/auth/oidc', () => ({ browserOidcConfig: mocks.config }))
 vi.mock('@/auth/browser-session', () => ({ readBrowserSession: mocks.session, submitBrowserLogin: mocks.submit }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: mocks.query }), useRouter: () => ({ replace: mocks.replace }) }))
 
@@ -78,10 +78,10 @@ describe('SCDP 常规登录流程', () => {
     expect(mocks.login).not.toHaveBeenCalled()
     wrapper.unmount()
   })
-  it('访问端口与回调地址不一致时不提交密码', async () => {
-    mocks.origin.mockImplementation(() => { throw new Error('当前访问地址与登录配置不一致') })
+  it('OIDC 配置无效时不提交密码', async () => {
+    mocks.config.mockImplementation(() => { throw new Error('OIDC 配置不完整') })
     const wrapper = mount(LoginView); await flushPromises(); await fillAndSubmit(wrapper)
-    expect(wrapper.get('[role="alert"]').text()).toContain('地址与登录配置不一致')
+    expect(wrapper.get('[role="alert"]').text()).toContain('OIDC 配置不完整')
     expect(mocks.submit).not.toHaveBeenCalled()
     expect(mocks.login).not.toHaveBeenCalled()
     wrapper.unmount()

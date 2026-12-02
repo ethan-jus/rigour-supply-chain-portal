@@ -611,6 +611,9 @@
           >
             <template #default="{ row }">{{ displayDateTime(row.updatedTime) }}</template>
           </el-table-column>
+          <el-table-column v-if="orderColumns.isVisible('syncRemark')" label="同步备注" width="170">
+            <template #default="{ row }"><OrderSyncRemark :review="row.syncReview" /></template>
+          </el-table-column>
           <el-table-column
             v-if="orderColumns.isVisible('syncedBy')"
             label="同步人"
@@ -781,6 +784,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderSyncRemark from './components/OrderSyncRemark.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import {
   loadOrderDictionaries,
@@ -861,6 +865,7 @@ const orderColumns = useColumnSettings('order-list', [
   { key: 'createdTime', label: '创建时间', defaultVisible: false },
   { key: 'updatedBy', label: '修改人', defaultVisible: false },
   { key: 'updatedTime', label: '修改时间', defaultVisible: false },
+  { key: 'syncRemark', label: '同步备注', defaultVisible: true },
   { key: 'syncedBy', label: '同步人', defaultVisible: false },
   { key: 'syncedAt', label: '同步时间', defaultVisible: false },
 ])

@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-访问 `http://localhost:5100`。Vite 使用严格端口模式，5100 被占用会报错，不会自动改用 5101。后端 Gateway 默认 `26880`，IAM 默认 `26881`。更换工程目录后，需要在 VS Code 中重新打开本目录。
+访问 `http://localhost:5100`。Vite 使用严格端口模式，5100 被占用会报错，不会自动改用 5101。`pnpm dev` 通过办公室白名单入口 `http://152.136.112.170:5100` 代理开发请求。`pnpm dev:local` 连接本机 Gateway（26880）和 IAM（26881）。更换工程目录后，需要在 VS Code 中重新打开本目录。
 
 | 配置 | 用途 |
 |---|---|
@@ -19,7 +19,8 @@ pnpm dev
 | `VITE_API_TARGET` | Vite 代理的 Gateway 地址 |
 | `VITE_OIDC_ISSUER` | IAM 地址，必须与服务端 issuer 一致 |
 | `VITE_OIDC_CLIENT_ID` | SCDP 公开客户端 ID；本地默认 `rigour-scdp-browser` |
-| `VITE_OIDC_REDIRECT_URI` | 精确登记的 `/oidc/callback` 地址 |
+
+门户使用当前页面的协议、主机和端口生成 `/oidc/callback`。部署时在 IAM 为每个受信任的门户入口登记完整的回调地址。
 
 Web 通过同源 `/auth/` 白名单代理调用 IAM，会话和密码校验由 IAM 完成；浏览器无需访问 IAM 端口。部署时也必须配置该代理，参照后端 `scripts/desktop/nginx.conf`。
 

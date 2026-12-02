@@ -530,7 +530,7 @@
                 collapse-tags-tooltip
                 :max-collapse-tags="3"
                 :render-after-expand="false"
-                @check="(_, state) => updateDepartmentSelection(state.checkedKeys)"
+                @check="(_: unknown, state: { checkedKeys: number[] }) => updateDepartmentSelection(state.checkedKeys)"
                 @remove-tag="removeDepartmentTag"
               />
               <p v-if="!departmentScopeLocked" class="field-hint">

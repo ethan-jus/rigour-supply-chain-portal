@@ -74,7 +74,19 @@ export interface OrderRegisterPaymentQuery extends OrderRegisterCommonQuery {
   paymentTimeTo?: string
 }
 
+export interface OrderSyncReview {
+  remark: string | null
+  protections: Array<{
+    sourceNo: string
+    reason: string
+    operationId: string
+    recordedBy: string
+    recordedAt: string
+  }>
+}
+
 export interface OrderRegisterOrderItem {
+  syncReview?: OrderSyncReview | null
   /** 有效回款的独立归属快照；多人去重，未确认归属显示待补齐。 */
   paymentOwnerNames?: string[]
   /** 整单最近一次有效收款日期；未收款为空。 */
@@ -232,6 +244,7 @@ export interface PaymentProductAllocation {
 }
 
 export interface OrderRegisterPaymentItem {
+  syncReview?: OrderSyncReview | null
   paymentOwner?: { employeeCode: string | null; employeeName: string | null; evidence: string | null; departmentName: string | null; regionCode: string | null; status: 'PENDING' | 'CONFIRMED' } | null
   voucherTransactionNos?: string[]
   allocatedPaymentAmount?: number | null

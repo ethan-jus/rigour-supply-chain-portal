@@ -5,7 +5,7 @@ import { businessDateTime } from '@/utils/business-date'
 
 const attachmentBatchSize = 4
 
-function bytesOf(blob: Blob): Promise<Uint8Array> {
+function bytesOf(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))

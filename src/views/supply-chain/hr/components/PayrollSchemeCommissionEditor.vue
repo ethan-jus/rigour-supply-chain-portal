@@ -118,7 +118,7 @@
             :max-collapse-tags="3"
             filterable
             :render-after-expand="false"
-            @check="(_, state) => updateCategorySelection(state)"
+            @check="(_: unknown, state: Parameters<typeof updateCategorySelection>[0]) => updateCategorySelection(state)"
             @remove-tag="removeCategoryTag"
         /></el-form-item>
         <p class="field-hint">

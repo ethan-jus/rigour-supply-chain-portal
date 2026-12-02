@@ -438,6 +438,9 @@
           <el-table-column v-if="paymentColumns.isVisible('updatedTime')" label="修改时间" width="170">
             <template #default="{ row }">{{ displayDateTime(row.updatedTime) }}</template>
           </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('syncRemark')" label="同步备注" width="170">
+            <template #default="{ row }"><OrderSyncRemark :review="row.syncReview" /></template>
+          </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('syncedBy')" label="同步人" width="110" show-overflow-tooltip>
             <template #default="{ row }">{{ auditActorLabel(row.syncedBy) }}</template>
           </el-table-column>
@@ -520,6 +523,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderSyncRemark from './components/OrderSyncRemark.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import OrderPackageSyncButton from '@/components/supply/OrderPackageSyncButton.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
@@ -586,6 +590,7 @@ const paymentColumns = useColumnSettings('order-payments', [
   { key: 'createdTime', label: '创建时间', defaultVisible: false },
   { key: 'updatedBy', label: '修改人', defaultVisible: false },
   { key: 'updatedTime', label: '修改时间', defaultVisible: false },
+  { key: 'syncRemark', label: '同步备注', defaultVisible: true },
   { key: 'syncedBy', label: '同步人', defaultVisible: false },
   { key: 'syncedAt', label: '同步时间', defaultVisible: false },
   { key: 'sourcePaymentCode', label: '来源付款编码' },

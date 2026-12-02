@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readBrowserSession, submitBrowserLogin, logoutBrowserSession } from '@/auth/browser-session'
-import { assertOidcBrowserOrigin, beginOidcLogin, takeOidcLandingPath } from '@/auth/oidc'
+import { beginOidcLogin, takeOidcLandingPath } from '@/auth/oidc'
 
 const session = { authenticated: false, csrfParameter: '_csrf', csrfToken: 'masked-token' }
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('Web 同源认证边界', () => {
   it('携带 CSRF 和同源会话 cookie 登录，不使用密码换取 Token', async () => {
@@ -18,6 +18,21 @@ describe('Web 同源认证边界', () => {
     expect(options.body.get('_csrf')).toBe('masked-token')
     expect(options.body.get('grant_type')).toBeNull()
     expect(options.body.get('tenantCode')).toBeNull()
+  })
+  it('缺少 AbortSignal.timeout 时仍能登录并保留请求超时', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('AbortSignal', {})
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetcher)
+
+    await submitBrowserLogin({ username: 'user', password: 'password' })
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/auth/scdp/session', '/auth/scdp/login'])
+    const signal = fetcher.mock.calls[1]![1].signal
+    expect(signal.aborted).toBe(false)
+    vi.advanceTimersByTime(10_000)
+    expect(signal.aborted).toBe(true)
   })
   it('即使没有内存 Token，退出仍携带 CSRF 撤销服务器会话', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json(session)).mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -36,19 +51,11 @@ describe('Web 同源认证边界', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Web</html>')))
     await expect(readBrowserSession()).rejects.toThrow('暂时不可用')
   })
-  it('端口漂移时在写入 PKCE 状态和离开页面之前拒绝登录', async () => {
-    vi.stubEnv('VITE_OIDC_ISSUER', 'https://iam.example')
-    vi.stubEnv('VITE_OIDC_CLIENT_ID', 'scdp-browser')
-    vi.stubEnv('VITE_OIDC_REDIRECT_URI', 'http://localhost:5100/oidc/callback')
-    expect(() => assertOidcBrowserOrigin()).toThrow('http://localhost:5100/')
-    await expect(beginOidcLogin()).rejects.toThrow('地址与登录配置不一致')
-  })
   it('授权只走 Web 地址并保留 state、nonce 和 S256，不附加旧强制重登参数', async () => {
     const assign = vi.fn()
     vi.stubGlobal('window', { location: { origin: 'https://scdp.example', assign } })
     vi.stubEnv('VITE_OIDC_ISSUER', 'https://iam.example')
     vi.stubEnv('VITE_OIDC_CLIENT_ID', 'scdp-browser')
-    vi.stubEnv('VITE_OIDC_REDIRECT_URI', 'https://scdp.example/oidc/callback')
     await beginOidcLogin()
     const url = new URL(assign.mock.calls[0]![0])
     expect(url.origin).toBe('https://scdp.example')
@@ -59,13 +66,14 @@ describe('Web 同源认证边界', () => {
     expect(url.searchParams.has('prompt')).toBe(false)
     expect(takeOidcLandingPath()).toBe('/supply-chain')
   })
-  it.each(['http://scdp.example:2026', 'https://scdp.example'])('同一构建在 %s 使用当前入口回调', async origin => {
+  it.each(['http://localhost:5100', 'http://192.0.2.10:5100', 'https://scdp.example'])('同一构建在 %s 使用当前入口回调', async origin => {
     const assign = vi.fn()
     vi.stubGlobal('window', { location: { origin, assign } })
     vi.stubEnv('MODE', 'desktop')
     vi.stubEnv('VITE_OIDC_ISSUER', 'http://127.0.0.1:26881')
     vi.stubEnv('VITE_OIDC_CLIENT_ID', 'scdp-browser')
-    vi.stubEnv('VITE_OIDC_REDIRECT_URI', '')
+    // 部署环境即使残留旧配置，也不能改变当前站点的回调。
+    vi.stubEnv('VITE_OIDC_REDIRECT_URI', 'http://localhost:9999/oidc/callback')
     await beginOidcLogin()
     const url = new URL(assign.mock.calls[0]![0])
     expect(url.origin).toBe(origin)
@@ -75,7 +83,6 @@ describe('Web 同源认证边界', () => {
     vi.stubGlobal('window', { location: { origin: 'https://scdp.example', assign: vi.fn() } })
     vi.stubEnv('VITE_OIDC_ISSUER', 'https://iam.example')
     vi.stubEnv('VITE_OIDC_CLIENT_ID', 'scdp-browser')
-    vi.stubEnv('VITE_OIDC_REDIRECT_URI', 'https://scdp.example/oidc/callback')
     await beginOidcLogin(path)
     expect(takeOidcLandingPath()).toBe(path === '/supply-chain/hr/employees?keyword=test' ? path : '/supply-chain')
     expect(takeOidcLandingPath()).toBe('/supply-chain')

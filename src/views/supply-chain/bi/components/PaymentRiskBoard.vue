@@ -178,7 +178,7 @@
     <p v-if="exportError" role="alert" class="error">{{ exportError }}</p>
     <div class="selection-line">
       <span v-if="demo" class="demo-label">演示数据</span>
-      <span>订单月份 {{ initialRange[0] }} — {{ initialRange[1] }} · 账龄截至 {{ asOf }}</span>
+      <span>订单月份 {{ initialRange[0] }} — {{ initialRange[1] }} · 余额和账龄截至 {{ asOf }}</span>
       <button v-if="hasFilters" class="link" @click="reset">清除筛选与下钻</button>
       <span v-if="filters.month" class="chip"
         >订单月份 {{ filters.month }}
@@ -445,7 +445,7 @@
         <details class="calculation-notes">
           <summary>统计口径</summary>
           <p>
-            已结清订单退出商品账龄风险。其余订单按截止日计算剩余未收，包含有效核销和应收调整。整单取最高风险商品，同风险取商品金额最大者。分类缺失显示待确认。账龄按北京时间计算，历史月份截至所选月末，当月截至查询日。
+            已结清订单退出商品账龄风险。其余订单按截止日计算剩余未收，包含有效核销和应收调整。整单取最高风险商品，同风险取商品金额最大者。分类缺失显示待确认。下单月份用于选择订单。余额和账龄均截至本次查询，按北京时间计算。
           </p>
         </details>
       </section>
@@ -524,7 +524,6 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { EChartsCoreOption } from 'echarts/core'
 import type { PaymentRiskData } from '@/api/core/payment-risk'
-import { businessMonthRange } from '@/utils/business-date'
 import { downloadBlob } from '@/utils/file-download'
 import { buildPaymentRiskExcel } from '../payment-risk-export'
 import {
@@ -680,12 +679,7 @@ const dateText = (value?: string | null) =>
         day: '2-digit',
       }).format(new Date(value))
     : '—'
-const asOf = computed(() => {
-  const queryDate = dateText(props.data?.generatedAt)
-  if (queryDate === '—') return queryDate
-  const [, monthEnd] = businessMonthRange(props.initialRange[1])
-  return monthEnd < queryDate ? monthEnd : queryDate
-})
+const asOf = computed(() => dateText(props.data?.generatedAt))
 const updated = computed(() =>
   props.data?.dataUpdatedAt
     ? new Date(props.data.dataUpdatedAt).toLocaleString('zh-CN', {

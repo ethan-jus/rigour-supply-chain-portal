@@ -363,6 +363,7 @@
         <KeepAlive :key="workspaceCacheKey" :max="6">
           <CockpitWorkspace
             :key="`${section}-${activeAnalysis}`"
+            class="bi-loading-region"
             :main="workspace.main"
             :aside="workspace.aside"
             :actions="model.actions"
@@ -430,7 +431,7 @@
     </template>
     <div
       v-else-if="loading"
-      class="initial-loading"
+      class="initial-loading bi-loading-region"
       v-loading="loading"
       aria-label="正在加载经营数据"
     />
@@ -2113,6 +2114,9 @@ h1 {
   padding: 8px 22px;
   font-size: 12px;
   color: #9b6419;
+}
+.bi-loading-region {
+  isolation: isolate;
 }
 .initial-loading {
   min-height: 580px;

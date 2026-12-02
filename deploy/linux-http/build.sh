@@ -11,7 +11,6 @@ export VITE_APP_ENV=production
 export VITE_API_BASE_URL=/api/v1
 export VITE_OIDC_ISSUER=http://127.0.0.1:26881
 export VITE_OIDC_CLIENT_ID=rigour-scdp-browser
-export VITE_OIDC_REDIRECT_URI=''
 
 pnpm typecheck
 pnpm exec vite build --mode desktop --outDir rgscdp_dist

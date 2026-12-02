@@ -1,4 +1,5 @@
 import { devInfo, devWarn } from '@/utils/dev-log'
+import { browserAuthTimeoutSignal } from './browser-session'
 import { allowDevelopmentHttp, sha256, verifyRs256 } from './oidc-crypto'
 
 interface OidcTokenResponse {
@@ -48,22 +49,14 @@ function saveTokens(tokens: OidcTokenResponse, requestedAt: number): void {
   accessTokenExpiresAt = requestedAt + tokens.expires_in * 1000
 }
 
-function config() {
+export function browserOidcConfig() {
   const issuer = import.meta.env.VITE_OIDC_ISSUER?.replace(/\/$/, '')
   const clientId = import.meta.env.VITE_OIDC_CLIENT_ID
-  const redirectUri = import.meta.env.VITE_OIDC_REDIRECT_URI || `${window.location.origin}/oidc/callback`
+  const redirectUri = new URL('/oidc/callback', window.location.origin).href
   if (!issuer || !clientId || !isAllowedOidcUrl(issuer) || !isAllowedOidcUrl(redirectUri)) {
     throw new Error('OIDC 配置不完整：开发环境允许 HTTP，正式环境需要 HTTPS')
   }
   return { issuer, clientId, redirectUri }
-}
-
-/** 回调地址不可跨 Web 实例，否则 state 和 PKCE verifier 会落在另一个端口。 */
-export function assertOidcBrowserOrigin(): void {
-  const { redirectUri } = config()
-  if (new URL(redirectUri).origin !== window.location.origin) {
-    throw new Error(`当前访问地址与登录配置不一致，请从 ${new URL(redirectUri).origin}/ 打开系统。`)
-  }
 }
 
 function browserAuthUrl(path: string): string {
@@ -107,8 +100,7 @@ export function safeReturnPath(value: string | null | undefined): string {
 
 /** 只由启动阶段恢复既有会话时传入站内地址；主动登录默认进入首页。 */
 export async function beginOidcLogin(restorePath?: string): Promise<void> {
-  assertOidcBrowserOrigin()
-  const { issuer, clientId, redirectUri } = config()
+  const { issuer, clientId, redirectUri } = browserOidcConfig()
   devInfo('开始OIDC登录', {
     issuer,
     clientId,
@@ -160,14 +152,14 @@ export async function completeOidcCallback(): Promise<boolean> {
     if (error || !code || !state || state !== expectedState || !verifier || !expectedNonce) {
       throw new Error('OIDC 回调校验失败')
     }
-    const { issuer, clientId, redirectUri } = config()
+    const { issuer, clientId, redirectUri } = browserOidcConfig()
     const generation = tokenGeneration
     const requestedAt = Date.now()
     const response = await fetch(browserAuthUrl('/oauth2/token'), {
       method: 'POST',
       credentials: 'omit',
       cache: 'no-store',
-      signal: AbortSignal.timeout(10_000),
+      signal: browserAuthTimeoutSignal(),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
@@ -330,7 +322,7 @@ export async function ensureAccessToken(rejectedToken?: string): Promise<string 
         },
         body: new URLSearchParams({
           grant_type: 'refresh_token',
-          client_id: config().clientId,
+          client_id: browserOidcConfig().clientId,
           refresh_token: previousRefreshToken,
         }),
       })

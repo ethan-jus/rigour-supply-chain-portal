@@ -44,7 +44,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { assertOidcBrowserOrigin } from '@/auth/oidc'
+import { browserOidcConfig } from '@/auth/oidc'
 import { readBrowserSession, submitBrowserLogin } from '@/auth/browser-session'
 import { useAuthStore } from '@/stores'
 
@@ -69,7 +69,7 @@ onMounted(async () => {
   if (route.query.reason === 'oidc_callback_failed') errorMsg.value = '登录验证未完成，请重新登录。'
   if (['reauthenticate', 'session_expired'].includes(String(route.query.reason))) notice.value = '登录状态已过期，请重新登录。'
   try {
-    assertOidcBrowserOrigin()
+    browserOidcConfig()
     if (authStore.isAuthenticated && !manualLogin) {
       await router.replace('/supply-chain')
       return
@@ -89,7 +89,7 @@ async function submit() {
   errorMsg.value = ''
   notice.value = ''
   try {
-    assertOidcBrowserOrigin()
+    browserOidcConfig()
     await submitBrowserLogin({ ...credentials })
     credentials.password = ''
     if (active) await authStore.login()
