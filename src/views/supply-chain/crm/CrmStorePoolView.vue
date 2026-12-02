@@ -1275,9 +1275,9 @@ const recordStatusLabels: Record<string, string> = {
   MERGED: '已合并',
 }
 const phaseGuidance: Record<string, string> = {
-  FIRST_VISIT: '本轮认领后 24 小时内完成有效首访；历史合作不会自动获得 60 天保护。',
-  FOLLOW_UP: '有效拜访后延续 7 天跟进期；本轮有效成交后进入 60 天合作维护。',
-  COOPERATING: '60 天内有效拜访或复购可延长归属；拜访不改变交易活跃度。',
+  FIRST_VISIT: '本轮认领后 24 小时内完成首访；历史合作不会自动获得 60 天保护。',
+  FOLLOW_UP: '完成拜访后延续 7 天跟进期；本轮有效成交后进入 60 天合作维护。',
+  COOPERATING: '60 天内完成拜访或复购可延长归属；拜访不改变交易活跃度。',
 }
 const leadLabels: Record<string, string> = {
   PENDING_REVIEW: '待审核',
@@ -1339,6 +1339,8 @@ const visitLabels: Record<string, string> = {
   IN_PROGRESS: '拜访中',
   SUBMITTED: '待核验',
   EFFECTIVE: '有效',
+  VISITED: '拜访',
+  COMMUNICATED: '沟通',
   INVALID: '无效',
   VOID: '已撤销',
 }

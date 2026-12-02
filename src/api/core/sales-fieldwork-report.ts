@@ -178,6 +178,9 @@ export function readVisitLedger(params: LedgerFilters, signal?: AbortSignal) {
 }
 export const assessmentNames: Record<string, string> = {
   VALID: '有效',
+  VISITED: '拜访',
+  COMMUNICATED: '沟通',
+  CANCELLED: '已取消',
   INVALID: '无效',
   PENDING: '待核',
   IN_PROGRESS: '进行中',
