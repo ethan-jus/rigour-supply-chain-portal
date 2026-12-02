@@ -485,7 +485,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       .find((b) => b.text() === '跟进')!
       .trigger('click')
     await flushPromises()
-    expect(document.body.textContent).toContain('有效拜访后延续 7 天跟进期')
+    expect(document.body.textContent).toContain('完成拜访后延续 7 天跟进期')
     await wrapper!.get('input[type="radio"][value="true"]').setValue(true)
     await flushPromises()
     expect(crmStoreApi.context).toHaveBeenLastCalledWith('TEAM')
