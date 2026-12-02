@@ -1,4 +1,4 @@
-// ========== 瑞盖优选设计 Token（2025 企业级设计语言） ==========
+// ========== 瑞盖供应链数字化平台设计 Token（2025 企业级设计语言） ==========
 // 主色
 $color-primary: #2563eb;
 $color-primary-light: #3b82f6;
@@ -19,9 +19,9 @@ $color-danger: #dc2626;
 $color-info: #64748b;
 
 // 中性色（Slate 体系）
-$color-text-primary: #0f172a;
-$color-text-regular: #334155;
-$color-text-secondary: #64748b;
+$color-text-primary: #1f2329;
+$color-text-regular: #303133;
+$color-text-secondary: #606266;
 $color-text-placeholder: #94a3b8;
 
 $color-bg-base: #f8fafc;
@@ -36,7 +36,18 @@ $color-border-lighter: #f1f5f9;
 // 布局
 $sidebar-width: 232px;
 $sidebar-collapsed-width: 64px;
-$topbar-height: 64px;
+$topbar-height: 48px;
+
+// 列表查询项统一宽度；通过 _list-filters.scss 的语义类使用，不随行剩余空间拉伸。
+$list-filter-widths: (
+  text: 160px,
+  person: 120px,
+  // 带平台／关联角色说明的人员查询
+  employee: 180px,
+  select: 140px,
+  date-range: 248px,
+  product: 180px,
+);
 
 // 间距（8px 网格）
 $spacing-xs: 4px;
@@ -46,11 +57,11 @@ $spacing-lg: 24px;
 $spacing-xl: 32px;
 
 // 字体
-$font-size-xs: 12px;
-$font-size-sm: 13px;
-$font-size-base: 14px;
+$font-size-xs: var(--app-font-size-caption, 12px);
+$font-size-sm: var(--app-font-size-small, 13px);
+$font-size-base: var(--app-font-size-base, 14px);
 $font-size-md: 15px;
-$font-size-lg: 18px;
+$font-size-lg: var(--app-font-size-heading, 18px);
 $font-size-xl: 22px;
 
 // 圆角

@@ -1,6 +1,8 @@
 # Dependencies and build outputs
+public/downloads/sales/*.apk
 node_modules/
 dist/
+rgscdp_dist/
 coverage/
 .nyc_output/
 reports/

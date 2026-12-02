@@ -1,60 +1,60 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { UserInfo } from '@/types'
 import { apiClient } from '@/api'
 import { getToken, removeToken } from '@/utils/token'
-import { beginOidcLogin, beginOidcLogout } from '@/auth/oidc'
-import { usePermissionStore } from './permission'
-import { useApplicationStore } from './application'
+import { beginOidcLogin, hasRefreshToken } from '@/auth/oidc'
+import { logoutBrowserSession } from '@/auth/browser-session'
+import { ElMessage } from 'element-plus'
 import { useNavigationStore } from './navigation'
+import { useSupplyAuthorizationStore } from './supply-authorization'
 import { devInfo, devWarn } from '@/utils/dev-log'
+import { setBusinessDictionaryTenant, clearBusinessDictionaries } from '@/utils/business-dictionary'
+import { clearPayrollIntervalCopies } from '@/utils/payroll-coefficient-clipboard'
 
-/**
- * 认证 Store
- *
- * 职责：
- * - 发起OIDC Authorization Code + PKCE并管理内存Access Token
- * - 提供 hasPermission / hasRole 权限判定方法
- * - 登录/获取用户信息后触发权限路由初始化
- *
- * 边界：
- * - Token不进入localStorage/sessionStorage；PKCE临时材料只在sessionStorage中跨重定向保存
- * - 权限路由初始化委托给 permissionStore.initRoutes()
- * - 公开SPA不接收Refresh Token；页面刷新或Token失效后复用IAM会话重新授权
- *
- * 风险：
- * - fetchUser 失败会导致菜单为空，已通过 catch 中的 logout 处理
- */
+/** SCDP 登录会话；Token 只保存在内存，业务授权由供应链权限上下文提供。 */
 
 export const useAuthStore = defineStore('auth', () => {
-  const user = ref<UserInfo | null>(null)
+  const sessionUser = ref<UserInfo | null>(null)
+  const supply = useSupplyAuthorizationStore()
+  const user = computed({
+    get(): UserInfo | null {
+      const identity = sessionUser.value
+      if (!identity || supply.context?.mode !== 'ACTIVE') return identity
+      return { ...identity, displayName: supply.context.memberDisplayName ?? identity.displayName, permissions: supply.context.permissions }
+    },
+    set(identity: UserInfo | null) {
+      if (sessionUser.value && (identity?.id !== sessionUser.value.id || identity?.tenantId !== sessionUser.value.tenantId)) {
+        supply.reset()
+        useNavigationStore().reset()
+      }
+      sessionUser.value = identity
+    },
+  })
   const token = ref<string | null>(getToken())
-  const isAuthenticated = ref(!!getToken())
+  const isAuthenticated = ref(!!getToken() || hasRefreshToken())
 
-  async function login(returnPath = '/apps', forceLogin = false) {
-    await beginOidcLogin(returnPath, forceLogin ? { prompt: 'login' } : {})
+  async function login() {
+    await beginOidcLogin()
   }
 
   function synchronizeTokenState() {
     token.value = getToken()
-    isAuthenticated.value = !!token.value
+    isAuthenticated.value = !!token.value || hasRefreshToken()
   }
 
-  /**
-   * 获取当前用户信息并初始化权限路由
-   *
-   * 成功后调用 permissionStore.initRoutes(user.permissions) 生成菜单树。
-   * 这是登录、页面刷新恢复会话的统一入口。
-   */
-  async function fetchUser() {
+  /** SCDP 登录会话；Token 只保存在内存，业务授权由供应链权限上下文提供。 */
+  async function fetchUser(options: { deferSessionRecovery?: boolean } = {}) {
     devInfo('开始恢复当前用户会话')
     try {
-      const userData = (await apiClient.get('/me')) as UserInfo
+      const userData = (await apiClient.get('/me', {
+        deferSessionRecovery: options.deferSessionRecovery,
+      })) as UserInfo
+      setBusinessDictionaryTenant(userData.tenantId)
+      if (user.value?.id !== userData.id || user.value?.tenantId !== userData.tenantId)
+        clearPayrollIntervalCopies()
       user.value = userData
 
-      // 根据用户权限初始化侧边菜单
-      const permissionStore = usePermissionStore()
-      permissionStore.initRoutes(userData.permissions)
       devInfo('当前用户会话恢复成功', {
         principalScope: userData.principalScope,
         tenantId: userData.tenantId,
@@ -73,36 +73,42 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function clearLocalSession() {
+    clearPayrollIntervalCopies()
     removeToken()
     token.value = null
     user.value = null
     isAuthenticated.value = false
     // 清空菜单状态
-    const permissionStore = usePermissionStore()
-    permissionStore.reset()
-    useApplicationStore().reset()
     useNavigationStore().reset()
+    useSupplyAuthorizationStore().reset()
+    clearBusinessDictionaries()
+    setBusinessDictionaryTenant(null)
   }
 
-  function logout() {
-    // IAM退出需要当前ID Token作为id_token_hint；必须先构造并发起OIDC退出，
-    // 再清理Pinia状态。提前clearLocalSession会同时删除ID Token，导致只退出Portal。
+  let loggingOut = false
+  async function logout() {
+    if (loggingOut) return
+    loggingOut = true
     try {
-      beginOidcLogout()
+      await logoutBrowserSession()
+    } catch {
+      ElMessage.error('退出未完成，登录服务暂时不可用，请稍后重试。')
+      return
     } finally {
-      clearLocalSession()
+      loggingOut = false
     }
+    clearLocalSession()
+    window.location.hash = '/login?reason=logout'
   }
 
   function hasPermission(permission: string): boolean {
     if (!user.value) return false
-    if (user.value.permissions.includes('*:*:*')) return true
     return user.value.permissions.includes(permission)
   }
 
   function hasRole(role: string): boolean {
     if (!user.value) return false
-    return user.value.roles.includes(role) || user.value.roles.includes('super_admin')
+    return user.value.roles.includes(role)
   }
 
   return {

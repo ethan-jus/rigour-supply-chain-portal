@@ -2,35 +2,29 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 
 import App from './App.vue'
-import router from './router'
-import { registerUnauthorizedSessionHandler } from './api'
-import { completeOidcCallback } from './auth/oidc'
-import { useAuthStore } from './stores'
-import { devInfo, devWarn } from './utils/dev-log'
+import { createScdpRouter } from './router'
+import { bootstrapScdp } from './bootstrap'
+import 'element-plus/es/components/message-box/style/css'
+import '@fontsource-variable/noto-sans-sc'
+import '@fontsource-variable/noto-serif-sc'
+import '@fontsource/lxgw-wenkai/500.css'
+import '@fontsource/lxgw-wenkai/700.css'
+import 'misans/lib/Normal/MiSans-Regular.min.css'
+import 'misans/lib/Normal/MiSans-Demibold.min.css'
+import 'misans/lib/Normal/MiSans-Bold.min.css'
 import './assets/styles/index.scss'
+import { publishRequestFailure } from '@/utils/request-feedback'
 
+import { applyDisplay, readDisplay } from '@/utils/display-preferences'
+
+applyDisplay(readDisplay())
 const app = createApp(App)
 const pinia = createPinia()
+app.config.errorHandler = (error) => {
+  console.error('页面操作异常', error instanceof Error ? error.name : 'UnknownError')
+  publishRequestFailure({ message: '页面操作发生异常，请重试；若仍失败，请联系管理员。' })
+}
+window.addEventListener('unhandledrejection', event => publishRequestFailure(event.reason))
 
 app.use(pinia)
-app.use(router)
-
-async function bootstrap() {
-  let returnPath: string | null = null
-  try {
-    returnPath = await completeOidcCallback()
-  } catch (error) {
-    devWarn('门户启动阶段OIDC回调失败，回到登录页', { message: error instanceof Error ? error.message : error })
-    window.history.replaceState({}, '', `${import.meta.env.BASE_URL}#/login?reason=oidc_callback_failed`)
-  }
-  const authStore = useAuthStore(pinia)
-  registerUnauthorizedSessionHandler(() => authStore.clearLocalSession())
-  authStore.synchronizeTokenState()
-  if (returnPath) {
-    devInfo('门户准备进入登录前目标页面', { returnPath })
-    window.history.replaceState({}, '', `${import.meta.env.BASE_URL}#${returnPath}`)
-  }
-  app.mount('#app')
-}
-
-void bootstrap()
+void bootstrapScdp(app, pinia, createScdpRouter)

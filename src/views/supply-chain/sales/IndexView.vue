@@ -1,6 +1,37 @@
 <template>
-  <SupplyModulePlaceholder title="销售监管" description="销售监管页面框架已就绪；打卡、拜访和业绩事实由 sales-work-service 与飞书工作台消费。" />
+  <section class="sales-page supply-page supply-page--sales" :class="{ 'sales-page--visit-policy': pageKey === 'policies-visit' }">
+    <header v-if="pageKey !== 'policies-visit'" class="page-header">
+      <div>
+        <SupplyPageTitle>{{ route.meta.title }}</SupplyPageTitle>
+      </div>
+    </header>
+
+    <SalesVisitPolicy v-if="pageKey === 'policies-visit'" />
+    <SalesVisitPlans v-else-if="pageKey === 'visit-plans'" />
+    <SalesVisitAppeals v-else-if="pageKey === 'visit-reviews'" />
+    <SalesTrackComparison v-else-if="pageKey === 'exceptions-location'" />
+  </section>
 </template>
+
 <script setup lang="ts">
-import SupplyModulePlaceholder from '@/components/supply/SupplyModulePlaceholder.vue'
+import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import SalesVisitPolicy from './SalesVisitPolicy.vue'
+import SalesVisitPlans from './SalesVisitPlans.vue'
+import SalesVisitAppeals from './SalesVisitAppeals.vue'
+import SalesTrackComparison from './SalesTrackComparison.vue'
+
+const route = useRoute()
+const pageKey = computed(() => String(route.meta.pageKey || ''))
 </script>
+
+<style scoped lang="scss">
+@use '@/assets/styles/variables' as *;
+
+.sales-page { display: flex; min-height: 0; flex-direction: column; gap: $spacing-sm; }
+.sales-page.supply-page--sales.sales-page--visit-policy { height: 100%; min-height: 0; overflow: hidden; }
+.page-header { display: flex; align-items: center; justify-content: space-between; gap: $spacing-sm; }
+.page-header h1 { margin: 0; font-size: 18px; line-height: 26px; }
+@media (max-width: 760px) { .page-header { align-items: flex-start; flex-direction: column; } }
+</style>

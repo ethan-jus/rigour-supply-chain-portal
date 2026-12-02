@@ -1,23 +1,25 @@
-import { createRouter, createWebHashHistory } from 'vue-router'
-import { constantRoutes, asyncRoutes, notFoundRoute } from './routes'
+import { createRouter, createWebHashHistory, type Router } from 'vue-router'
+import { constantRoutes, notFoundRoute } from './routes'
 import { setupPermissionGuard } from './permissionGuard'
 
-/**
- * Router 实例
- *
- * 职责：创建 Vue Router 实例，注册全局路由守卫。
- * 使用 Hash 模式避免服务端配置 fallback。
- *
- * 边界：路由定义在 routes.ts；权限逻辑在 permissionGuard.ts。
- */
-const router = createRouter({
-  history: createWebHashHistory(),
-  routes: [...constantRoutes, ...asyncRoutes, notFoundRoute],
-  scrollBehavior: () => ({ top: 0 }),
-})
+let scdpRouter: Router | null = null
 
-setupPermissionGuard(router)
+/** 菜单数据里的自定义页面需要在同一个 Router 实例上注册动态路由。 */
+export function getScdpRouter(): Router | null {
+  return scdpRouter
+}
 
-export { constantRoutes, asyncRoutes }
+/** 回调处理完成后创建路由，首次导航使用已恢复的登录状态。 */
+export function createScdpRouter() {
+  const router = createRouter({
+    history: createWebHashHistory(),
+    routes: [...constantRoutes, notFoundRoute],
+    scrollBehavior: () => ({ top: 0 }),
+  })
 
-export default router
+  setupPermissionGuard(router)
+  scdpRouter = router
+  return router
+}
+
+export { constantRoutes }

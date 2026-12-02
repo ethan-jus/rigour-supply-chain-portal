@@ -10,12 +10,23 @@
 </template>
 
 <script setup lang="ts">
+import { useRoute, useRouter } from 'vue-router'
+import { safeReturnPath } from '@/auth/oidc'
+import { useAuthStore } from '@/stores'
+
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+
 function retry() {
-  window.location.reload()
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null
+  void router.replace(safeReturnPath(redirect))
 }
 
 function goLogin() {
-  window.location.hash = '/login'
+  // 用户选择重新登录时停留在表单，避免错误页面与会话恢复之间循环。
+  authStore.clearLocalSession()
+  void router.replace({ path: '/login', query: { reason: 'service_unavailable' } })
 }
 </script>
 

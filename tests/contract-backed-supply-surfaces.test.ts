@@ -1,0 +1,307 @@
+import { readFileSync } from 'node:fs'
+import { defineComponent } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia } from 'pinia'
+import { useNavigationStore } from '@/stores/navigation'
+
+const routeMeta = vi.hoisted(() => ({
+  applicationCode: 'SUPPLY_CHAIN',
+  pageKey: 'dhb-sync-center',
+  title: '订货宝同步中心',
+}))
+const authState = vi.hoisted(() => ({
+  permissions: new Set<string>(),
+  user: {
+    displayName: '测试用户',
+    principalScope: 'PLATFORM',
+    tenantId: 'tenant-1',
+  },
+}))
+const businessSettingsApi = vi.hoisted(() => ({
+  createBizDict: vi.fn(),
+  createBizDictItem: vi.fn(),
+  getBizDictItems: vi.fn(),
+  getBizDicts: vi.fn(),
+  updateBizDict: vi.fn(),
+  updateBizDictItem: vi.fn(),
+}))
+const apiClient = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+}))
+const getDhbOpenIssues = vi.hoisted(() => vi.fn())
+const getDhbSyncTasks = vi.hoisted(() => vi.fn())
+const createDhbManualResolution = vi.hoisted(() => vi.fn())
+const replayDhbOrderObject = vi.hoisted(() => vi.fn())
+const queryDhbWarehousingReceipts = vi.hoisted(() => vi.fn())
+const syncDhbOrchestration = vi.hoisted(() => vi.fn())
+const messages = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+}))
+
+vi.mock('vue-router', async (importOriginal) => ({
+  ...await importOriginal<typeof import('vue-router')>(), useRoute: () => ({ meta: routeMeta }) }))
+vi.mock('@/stores', () => ({
+  useAuthStore: () => ({
+    user: authState.user,
+    hasPermission: (permission: string) => authState.permissions.has(permission),
+  }),
+}))
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({
+    user: authState.user,
+    hasPermission: (permission: string) => authState.permissions.has(permission),
+  }),
+}))
+vi.mock('@/api/core/business-settings', () => businessSettingsApi)
+vi.mock('@/api', () => ({
+  apiClient,
+  createDhbManualResolution,
+  getDhbOpenIssues,
+  getDhbSyncTasks,
+  queryDhbWarehousingReceipts,
+  replayDhbOrderObject,
+  syncDhbOrchestration,
+}))
+vi.mock('element-plus', () => ({ ElMessage: messages }))
+
+import ConsoleDashboard from '@/components/console/ConsoleDashboard.vue'
+import DhbPage from '@/views/supply-chain/dhb/DhbPage.vue'
+import BusinessDictionaryView from '@/views/supply-chain/settings/BusinessDictionaryView.vue'
+import dhbPageSource from '@/views/supply-chain/dhb/DhbPage.vue?raw'
+import businessDictionarySource from '@/views/supply-chain/settings/BusinessDictionaryView.vue?raw'
+import erpProductManagementSource from '@/views/supply-chain/erp/ErpProductManagementView.vue?raw'
+import erpProductSpecificationSource from '@/views/supply-chain/erp/ErpProductSpecificationView.vue?raw'
+import erpBasicDataManagementSource from '@/views/supply-chain/erp/ErpBasicDataManagementView.vue?raw'
+import erpDocumentManagementSource from '@/views/supply-chain/erp/ErpDocumentManagementView.vue?raw'
+import erpInventoryBalanceSource from '@/views/supply-chain/erp/ErpInventoryBalanceView.vue?raw'
+import crmCustomerManagementSource from '@/views/supply-chain/crm/CrmCustomerManagementView.vue?raw'
+import crmCustomerDictionarySource from '@/views/supply-chain/crm/CrmCustomerDictionaryView.vue?raw'
+import crmShippingAddressSource from '@/views/supply-chain/crm/CrmShippingAddressView.vue?raw'
+import salesOrderSource from '@/views/supply-chain/order/OrderListView.vue?raw'
+import fundDocumentSource from '@/views/supply-chain/order/FundDocumentView.vue?raw'
+import salesShipmentSource from '@/views/supply-chain/order/SalesShipmentView.vue?raw'
+import paymentRecordListSource from '@/views/supply-chain/order/PaymentRecordListView.vue?raw'
+import salesRefundRecordSource from '@/views/supply-chain/order/SalesRefundRecordView.vue?raw'
+import biDashboardSource from '@/views/supply-chain/bi/IndexView.vue?raw'
+
+const supplyChainStyleSource = readFileSync('src/assets/styles/_supply-chain.scss', 'utf-8')
+const biApiSource = readFileSync('src/api/core/bi.ts', 'utf-8')
+const biChartSource = readFileSync('src/views/supply-chain/bi/components/EchartsChart.vue', 'utf-8')
+
+const passthrough = defineComponent({ template: '<div><slot name="header" /><slot name="footer" /><slot /></div>' })
+const emptyStub = defineComponent({ template: '<span />' })
+
+const globalMountOptions = {
+  directives: { loading: () => {} },
+  stubs: {
+    ElAlert: passthrough,
+    ElButton: passthrough,
+    ElCard: passthrough,
+    ElCheckbox: emptyStub,
+    ElCol: passthrough,
+    ElDatePicker: emptyStub,
+    ElDialog: passthrough,
+    ElDivider: passthrough,
+    ElDrawer: passthrough,
+    ElEmpty: emptyStub,
+    ElForm: passthrough,
+    ElFormItem: passthrough,
+    ElInput: emptyStub,
+    ElInputNumber: emptyStub,
+    ElOption: emptyStub,
+    ElRow: passthrough,
+    ElSelect: passthrough,
+    ElStep: emptyStub,
+    ElSteps: passthrough,
+    ElSwitch: emptyStub,
+    ElTabPane: passthrough,
+    ElTable: passthrough,
+    ElTableColumn: emptyStub,
+    ElTabs: passthrough,
+    ElTag: passthrough,
+  },
+}
+
+describe('合同驱动的供应链页面', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authState.permissions.clear()
+    routeMeta.applicationCode = 'SUPPLY_CHAIN'
+    routeMeta.pageKey = 'dhb-sync-center'
+    routeMeta.title = '订货宝同步中心'
+    businessSettingsApi.getBizDicts.mockResolvedValue([])
+    businessSettingsApi.getBizDictItems.mockResolvedValue([])
+    getDhbOpenIssues.mockResolvedValue([])
+    getDhbSyncTasks.mockResolvedValue([])
+    createDhbManualResolution.mockResolvedValue({})
+    replayDhbOrderObject.mockResolvedValue({ status: 'SUCCEEDED' })
+    queryDhbWarehousingReceipts.mockResolvedValue({ total: 0, items: [] })
+  })
+
+  it('供应链首页仅展示当前应用已授权导航，不展示开发计划或虚构统计', () => {
+    const pinia = createPinia()
+    const navigation = useNavigationStore(pinia)
+    navigation.loadedApplications = ['SUPPLY_CHAIN']
+    navigation.navigationByApplication.SUPPLY_CHAIN = [{
+      id: 'orders', parentId: null, code: 'orders', type: 'PAGE', displayName: '销售订单',
+      permissionCode: 'order:read', routeKey: 'supply.order.sales-orders',
+      routePath: '/supply-chain/order/sales-orders', iconKey: 'order', sortOrder: 0,
+      visible: true, keepAlive: true, children: [],
+    }]
+    const wrapper = mount(ConsoleDashboard, { global: {
+      ...globalMountOptions,
+      plugins: [pinia],
+      stubs: { ...globalMountOptions.stubs, ElIcon: passthrough, RouterLink: {
+        props: ['to'], template: '<a :href="to"><slot /></a>',
+      } },
+    } })
+
+    expect(wrapper.get('nav').text()).toContain('销售订单')
+    expect(wrapper.get('a').attributes('href')).toBe('/supply-chain/order/sales-orders')
+    expect(wrapper.text()).not.toMatch(/新业务主流程|当前落地范围|业务新表|下一步|未接入/)
+    expect(wrapper.text()).not.toContain('当前没有待处理事项')
+    expect(wrapper.text()).not.toContain('今日订单金额')
+    expect(apiClient.get).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('数据字典只按新字典表契约查询，不再暴露模块和作用域筛选', async () => {
+    const wrapper = mount(BusinessDictionaryView, { global: globalMountOptions })
+    await flushPromises()
+
+    expect(businessSettingsApi.getBizDicts).toHaveBeenCalledWith({
+      dictionaryCode: undefined,
+    })
+    expect(wrapper.text()).not.toContain('快速查找')
+    expect(businessSettingsApi.getBizDictItems).not.toHaveBeenCalled()
+    expect(wrapper.find('[aria-label="字典目录"]').exists()).toBe(true)
+  })
+
+  it('ERP/CRM/Order/数据字典主流程页面使用统一业务页面骨架', () => {
+    expect(erpProductManagementSource).toContain('supply-page--business-main')
+    expect(erpProductSpecificationSource).toContain('supply-page--business-main')
+    expect(erpBasicDataManagementSource).toContain('supply-page--business-main')
+    expect(erpDocumentManagementSource).toContain('supply-page--business-main')
+    expect(crmCustomerManagementSource).toContain('supply-page--business-main')
+    expect(crmShippingAddressSource).toContain('supply-page--business-main')
+    expect(salesOrderSource.replace(/\s+/g, ' ')).toContain('supply-page--business-main')
+    expect(fundDocumentSource).toContain('supply-page--business-main')
+    expect(businessDictionarySource).toContain('master-workspace')
+
+    expect(erpProductManagementSource).toContain('维护商品档案、规格价格、图片和上架状态')
+    expect(erpProductSpecificationSource).toContain('商品规格')
+    expect(erpProductSpecificationSource).toContain('多规格名称')
+    expect(erpProductSpecificationSource).toContain('子规格名称')
+    expect(erpProductSpecificationSource).toContain('getErpProductSpecifications')
+    expect(erpProductSpecificationSource).not.toContain('getErpSpecifications')
+    expect(crmShippingAddressSource).toContain('客户地址')
+    expect(crmShippingAddressSource).toContain('getCrmShippingAddresses')
+    expect(salesOrderSource).toContain('订单列表')
+    expect(fundDocumentSource).toContain('客户资金流水')
+    expect(fundDocumentSource).toContain('按收支明细口径查看客户资金来源、关联单据、支付流水和账户信息')
+    expect(businessDictionarySource).toContain('label="字典项编码"')
+  })
+
+  it('ERP 单据页面按菜单拆分业务流程，不把库存调拨混入入库单流程', () => {
+    expect(erpDocumentManagementSource).toContain('const workflowConfigs')
+    expect(erpDocumentManagementSource).toContain('新增调拨单')
+    expect(erpDocumentManagementSource).toContain('确认调拨出库')
+    expect(erpDocumentManagementSource).toContain('确认调拨入库')
+    expect(erpDocumentManagementSource).toContain('ERP · 库存管理')
+    expect(erpDocumentManagementSource).toContain('@submit.prevent="searchRows"')
+    expect(erpDocumentManagementSource).toContain('stockInTypeCode: empty(filters.stockInTypeCode)')
+    expect(erpDocumentManagementSource).toContain('stockInTimeFrom: from')
+    expect(erpDocumentManagementSource).toContain('stockInTimeTo: to')
+    expect(erpDocumentManagementSource).toContain('warehouseId: empty(filters.warehouseId)')
+    expect(erpDocumentManagementSource).toContain('supplierId: empty(filters.supplierId)')
+    expect(erpDocumentManagementSource).toContain('sourceWarehouseId: empty(filters.sourceWarehouseId)')
+    expect(erpDocumentManagementSource).toContain('targetWarehouseId: empty(filters.targetWarehouseId)')
+    expect(erpDocumentManagementSource).not.toContain('ERP 单据业务流程')
+  })
+
+  it('CRM 客户管理查询显式提交当前筛选条件', () => {
+    const submitSearch = crmCustomerManagementSource.match(/function submitSearch\(\) \{[\s\S]*?\n\}/)?.[0] ?? ''
+
+    expect(crmCustomerManagementSource).toContain('@submit.prevent="submitSearch"')
+    expect(crmCustomerManagementSource).toContain('@click="submitSearch"')
+    expect(submitSearch).toContain('currentPage.value = 1')
+    expect(submitSearch).toContain('void loadCustomers()')
+    expect(crmCustomerManagementSource).toContain('customerTypeCode: empty(filters.customerTypeCode)')
+    expect(crmCustomerManagementSource).toContain('regionCode: empty(filters.regionCode)')
+    expect(crmCustomerManagementSource).toContain('ownerEmployeeCode: empty(filters.ownerEmployeeCode)')
+    expect(crmCustomerManagementSource).toContain('statusCode: empty(filters.statusCode)')
+  })
+
+  it('订货宝同步中心按单一业务对象提供按钮并保留异常工作台', async () => {
+    const wrapper=mount(DhbPage,{global:globalMountOptions})
+    await flushPromises()
+    const buttons=wrapper.findAllComponents({name:'DhbPageSyncButton'})
+    expect(buttons.map(b=>b.props('scope'))).toContain('SALES_ORDER')
+    expect(buttons.map(b=>b.props('scope'))).toContain('RECEIPT')
+    expect(buttons.map(b=>b.props('scope'))).toContain('CUSTOMER')
+    expect(buttons.every(b=>b.props('scope') && b.props('scope')!=='ALL')).toBe(true)
+    expect(wrapper.text()).toContain('OPEN 异常按统一规则处理')
+    expect(wrapper.text()).toContain('各业务页面分别同步对应对象')
+    expect(getDhbOpenIssues).toHaveBeenCalledWith(500)
+    expect(syncDhbOrchestration).not.toHaveBeenCalled()
+    expect(apiClient.post).not.toHaveBeenCalled()
+    expect(dhbPageSource).not.toContain('runUnifiedSync')
+  })
+
+  it('BI 专题通过驾驶舱呈现，明细和数据治理按需打开', () => {
+    expect(biDashboardSource).toContain('CockpitWorkspace')
+    expect(biDashboardSource).toContain('workspace-navigation')
+    expect(biDashboardSource).toContain('核心经营指标')
+    expect(biDashboardSource).toContain('getSupplyDashboardOverview')
+    expect(biDashboardSource).not.toContain('getSupplyDashboardReconciliation')
+    expect(biDashboardSource).toContain('inspectFigure')
+    expect(biDashboardSource).toContain('scopeQuery')
+    expect(biDashboardSource).toContain('样例')
+    expect(biDashboardSource).not.toContain('dashboard-data-trust-strip')
+    expect(biDashboardSource).not.toContain('角色运营工作台')
+    expect(biDashboardSource).not.toContain('overview-supply-chain-map')
+    expect(biApiSource).toContain('ownerStaffCode?: string')
+    expect(biApiSource).not.toContain('ownerEmployeeCode?: string')
+    expect(biChartSource).toContain('HeatmapChart')
+    expect(biChartSource).toContain('LineChart')
+    expect(biChartSource).not.toContain('ScatterChart')
+    expect(biChartSource).not.toContain('SunburstChart')
+  })
+  it('供应链业务列表名称列不再使用单字头像和名称下方编码', () => {
+    const businessListSources = [
+      erpBasicDataManagementSource,
+      erpInventoryBalanceSource,
+      erpProductSpecificationSource,
+      crmCustomerManagementSource,
+      crmCustomerDictionarySource,
+      crmShippingAddressSource,
+      fundDocumentSource,
+      salesShipmentSource,
+      paymentRecordListSource,
+      salesRefundRecordSource,
+    ]
+
+    for (const source of businessListSources) {
+      expect(source).not.toContain('record-avatar')
+      expect(source).not.toContain('record-identity-content')
+    }
+    expect(supplyChainStyleSource).not.toContain('.record-avatar')
+    expect(crmShippingAddressSource).not.toContain('<small>{{ scope.row.customerCode')
+    expect(fundDocumentSource).not.toContain('counterpartyCodeSnapshot || scope.row.customerCodeSnapshot')
+  })
+})
+
+describe('ERP 仓库信息新增表单', () => {
+  it('归属地区复用经营城市选择器并校验写入范围，仓库类型用 WAREHOUSE_TYPE 字典下拉', () => {
+    expect(erpBasicDataManagementSource).toMatch(/<CostCitySelect\s+v-model="form.regionCode"\s+:action="warehouseWriteRegionAction"\s+:snapshot="warehouseRegionSnapshot"/)
+    expect(erpBasicDataManagementSource).toContain('warehouseTypeOptions')
+    expect(erpBasicDataManagementSource).toContain("businessDictionaryOptions('ERP', 'WAREHOUSE_TYPE')")
+    expect(erpBasicDataManagementSource).not.toContain('placeholder="仓库类型编码"')
+    expect(erpBasicDataManagementSource).not.toContain('placeholder="地区编码"')
+  })
+})
