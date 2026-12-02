@@ -111,7 +111,7 @@ describe('会议分页和核对交互', () => {
     expect(wrapper.findAll('.target-number')[1].text()).toBe('70.8%')
     await wrapper.findAll('.target-panel .meeting-link')[1].trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="dialog"]').text()).toContain('本期到账目标明细')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('回款指标明细')
     await wrapper.get('[aria-label="关闭核对明细"]').trigger('click')
     await wrapper.trigger('keydown', { key: 'End' })
     expect(wrapper.get('[aria-label="第5页 回款风险"]').attributes('aria-current')).toBe('page')

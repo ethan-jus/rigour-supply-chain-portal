@@ -11,6 +11,8 @@ export interface SalesAnalysis {
     sales: number
     paid: number
     receipts: number
+    settledPerformance?: number | null
+    pendingAmount?: number
   }[]
   goals: { code: string; month: number; metric: string; target: number }[]
   history: { amount: number; received: number } | null
@@ -28,7 +30,7 @@ export interface SalesAnalysis {
     allocated: boolean
   }[]
   customers: { code: string; name: string; sales: number; received: number }[]
-  months: { month: string; sales: number; received: number; receipts: number }[]
+  months: { month: string; sales: number; received: number; receipts: number; settledPerformance?: number | null }[]
   receiptSplit: { currentOrders: number; historicalOrders: number; otherOrders: number } | null
   productSyncedAt: string | null
 }

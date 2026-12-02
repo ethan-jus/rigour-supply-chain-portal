@@ -229,8 +229,9 @@
                   <th v-if="!cityReceipt">本期回款率</th>
                   <th>{{ annual ? '上年同期' : '上月同期' }}<small>（万元）</small></th>
                   <th>增减额<small>（万元）</small></th>
-                  <th>{{ annual ? '年度' : '月' }}目标<small>（万元）</small></th>
-                  <th>目标完成率</th>
+                  <th>结清业绩<small>（万元）</small></th>
+                  <th>回款指标<small>（万元）</small></th>
+                  <th>业绩达成率</th>
                 </tr>
               </thead>
               <tbody>
@@ -271,27 +272,28 @@
                         : `${city.amount - city.previous > 0 ? '+' : ''}${money(city.amount - city.previous)}`
                     }}
                   </td>
-                  <td>{{ money(city.target) }}</td>
+                  <td>{{ money(city.performance) }}</td>
+                  <td>{{ city.target === 0 ? '不考核' : money(city.target) }}</td>
                   <td>
                     <div class="city-completion">
-                      <b>{{ percentage(rate(city.amount, city.target)) }}</b>
+                      <b>{{ percentage(rate(city.performance, city.target)) }}</b>
                       <div
                         class="completion-track"
                         role="progressbar"
                         :aria-label="`${city.name}${cityReceipt ? '本期到账' : '交易额'}目标完成进度`"
                         :aria-valuenow="
-                          rate(city.amount, city.target) == null
+                          rate(city.performance, city.target) == null
                             ? undefined
-                            : Math.min(100, Math.max(0, rate(city.amount, city.target)!))
+                            : Math.min(100, Math.max(0, rate(city.performance, city.target)!))
                         "
-                        :aria-valuetext="percentage(rate(city.amount, city.target))"
+                        :aria-valuetext="percentage(rate(city.performance, city.target))"
                         aria-valuemin="0"
                         aria-valuemax="100"
                       >
                         <i
                           :style="{
-                            width: `${Math.max(0, Math.min(100, rate(city.amount, city.target) ?? 0))}%`,
-                            background: completionGradient(rate(city.amount, city.target)).css,
+                            width: `${Math.max(0, Math.min(100, rate(city.performance, city.target) ?? 0))}%`,
+                            background: completionGradient(rate(city.performance, city.target)).css,
                           }"
                         />
                       </div>
@@ -505,6 +507,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vu
 import { ArrowRight, FullScreen, Refresh } from '@element-plus/icons-vue'
 import { getOperatingOverviewRanking, type OverviewRankingKind, type SupplyDashboardProductSalesItem } from '@/api/core/bi'
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
+import { settledTotal } from '../sales-dashboard-model'
 import { useDashboardFilters } from '../department-filters'
 import { businessDate, businessDateTime } from '@/utils/business-date'
 import {
@@ -629,14 +632,17 @@ const kpis = computed(() =>
   })),
 )
 const goals = computed(() => aggregateGoals(analysis.value, props.selectedMonth))
-const yangzhangguiActual = computed(() => {
+function departmentActual(metricCode: string) {
   const rows = props.snapshot?.current.cityTargetCompletions?.filter(
-    (item) => item.metricCode === 'YANGZHANGGUI_SALES_AMOUNT',
+    (item) => item.metricCode === metricCode,
   )
   return rows?.length && rows.every((item) => item.actualValue != null)
     ? rows.reduce((sum, item) => sum + Number(item.actualValue), 0)
     : null
-})
+}
+const settledPerformance = computed(() => props.cityContext
+  ? settledTotal(props.snapshot?.personalGoals?.people)
+  : departmentActual('RECEIPT_AMOUNT'))
 const goalCards = computed(() => [
   {
     key: 'contactedStore',
@@ -658,7 +664,7 @@ const goalCards = computed(() => [
     key: 'yangzhangguiSales',
     label: '杨掌柜品牌销售额',
     money: true,
-    actual: yangzhangguiActual.value,
+    actual: departmentActual('YANGZHANGGUI_SALES_AMOUNT'),
     target: goals.value?.yangzhangguiSales ?? null,
     note: '本期杨掌柜品牌商品销售额',
   },
@@ -672,11 +678,11 @@ const goalCards = computed(() => [
   },
   {
     key: 'receipt',
-    label: '回款额',
+    label: '结清业绩 / 回款指标',
     money: true,
-    actual: metric('receipt_amount'),
+    actual: settledPerformance.value,
     target: goals.value?.receipt ?? null,
-    note: '按到账日期统计',
+    note: '订单结清当期按各回款人的贡献计入，除以人事回款指标计算达成率',
   },
 ])
 const chart = computed(() =>
@@ -697,6 +703,7 @@ const allCityRows = computed(() => {
       amount: number | null
       previous: number | null
       paid: number | null
+      performance: number | null
       target: number | null
     }
   >()
@@ -717,6 +724,7 @@ const allCityRows = computed(() => {
         amount: ready ? 0 : null,
         previous: comparisonReady ? 0 : null,
         paid: metric('paid_amount') != null ? 0 : null,
+        performance: null,
         target: null,
       })
     return rows.get(code)!
@@ -725,7 +733,10 @@ const allCityRows = computed(() => {
     if ((dept.parentCode || '') === (props.snapshot?.query.regionCode || '')) ensure(dept.code, dept.name)
   })
   goals.value?.cities.forEach((city) => {
-    ensure(city.code, city.name).target = cityReceipt.value ? city.receipt : city.sales
+    ensure(city.code, city.name).target = city.receipt
+  })
+  current?.cityTargetCompletions?.forEach((row) => {
+    if (row.metricCode === 'RECEIPT_AMOUNT') ensure(row.dimensionCode, row.dimensionName).performance = row.actualValue
   })
   if (cityReceipt.value) {
     analysis.value?.cityReceipts?.forEach((row) => {
@@ -763,7 +774,7 @@ const cityRows = computed(() => {
     const code = cityReceipt.value ? 'receipt_amount' : 'sales_amount'
     return [{ code: selected.code, name: selected.name, amount: metric(code),
       previous: meetingMetric(props.snapshot?.previous, code), paid: metric('paid_amount'),
-      target: (cityReceipt.value ? goals.value?.receipt : goals.value?.sales) ?? null }]
+      performance: settledPerformance.value, target: goals.value?.receipt ?? null }]
   }
   return allCityRows.value.filter((city) => departmentScope?.options.value
     ? visibleDepartmentCodes.value.has(city.code)

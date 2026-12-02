@@ -152,12 +152,12 @@
             class="target-panel"
             :class="{ cyan: i === 1 }"
           >
-            <h3>{{ i === 0 ? '订单目标完成率' : '本期到账目标完成率' }}</h3>
+            <h3>{{ i === 0 ? '订单目标完成率' : '回款指标达成率' }}</h3>
             <p class="target-definition">
               {{
                 i === 0
                   ? '目标月份订单金额 / 对应订单目标'
-                  : '按到账日期的本月回款 / 月本期到账目标'
+                  : '本月结清业绩 ÷ 本月回款指标'
               }}
             </p>
             <div class="target-number">
@@ -166,7 +166,7 @@
             <progress
               :value="target.rate ?? 0"
               max="100"
-              :aria-label="i === 0 ? '订单目标进度' : '本期到账目标进度'"
+              :aria-label="i === 0 ? '订单目标进度' : '回款指标进度'"
             />
             <dl class="target-values">
               <div>
@@ -204,7 +204,7 @@
         </div>
         <div class="meeting-callout">
           <InfoFilled /><span
-            >本期到账目标包含历史订单本期到账；未配置时不借用订单累计回款目标。</span
+            >回款指标按本期结清订单的实际业绩考核。</span
           >
         </div>
       </section>
@@ -719,7 +719,7 @@ function inspectChart(event: unknown, rows: MeetingRow[], title: string) {
 function showTargets(index: number) {
   const target = targets.value[index]
   detail.value = {
-    title: index === 0 ? '订单目标明细' : '本期到账目标明细',
+    title: index === 0 ? '订单目标明细' : '回款指标明细',
     note: `${rangeLabel.value} · 仅已配置目标范围；本期到账按实际到账日期统计。`,
     columns: [target.level, '实际（万元）', '目标（万元）', '完成率', '月份覆盖'],
     rows: target.rows.map((row) => [

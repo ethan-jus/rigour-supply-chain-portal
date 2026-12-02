@@ -32,8 +32,9 @@
             <th v-if="!receipt">本期回款率</th>
             <th>{{ annual ? '上年同期' : '上月同期' }}<small>（元）</small></th>
             <th>增减额<small>（元）</small></th>
-            <th>{{ annual ? '年度' : '月' }}目标<small>（元）</small></th>
-            <th>目标完成率</th>
+            <th>结清业绩<small>（元）</small></th>
+            <th>回款指标<small>（元）</small></th>
+            <th>业绩达成率</th>
           </tr>
         </thead>
         <tbody>
@@ -65,27 +66,28 @@
                   : `${row.amount > row.previous ? '+' : ''}${money(row.amount - row.previous)}`
               }}
             </td>
+            <td>{{ money(row.settledPerformance) }}</td>
             <td>{{ row.target === 0 ? '不考核' : money(row.target) }}</td>
             <td>
               <div class="city-completion">
-                <b>{{ percentage(rate(row.amount, row.target)) }}</b>
+                <b>{{ percentage(rate(row.settledPerformance, row.target)) }}</b>
                 <div
                   class="completion-track"
                   role="progressbar"
                   :aria-label="`${row.name}目标完成进度`"
                   :aria-valuenow="
-                    row.amount == null
+                    row.settledPerformance == null
                       ? undefined
-                      : Math.min(100, Math.max(0, rate(row.amount, row.target) ?? 0))
+                      : Math.min(100, Math.max(0, rate(row.settledPerformance, row.target) ?? 0))
                   "
-                  :aria-valuetext="percentage(rate(row.amount, row.target))"
+                  :aria-valuetext="percentage(rate(row.settledPerformance, row.target))"
                   aria-valuemin="0"
                   aria-valuemax="100"
                 >
                   <i
                     :style="{
-                      width: `${Math.min(100, Math.max(0, rate(row.amount, row.target) ?? 0))}%`,
-                      background: completionGradient(rate(row.amount, row.target)).css,
+                      width: `${Math.min(100, Math.max(0, rate(row.settledPerformance, row.target) ?? 0))}%`,
+                      background: completionGradient(rate(row.settledPerformance, row.target)).css,
                     }"
                   />
                 </div>
@@ -111,7 +113,7 @@
     <p v-if="unlistedReceipts != null && unlistedReceipts > 0.01" class="sales-target-note">
       归属异常待核对：{{ money(unlistedReceipts) }} 元（回款经办人和客户当前归属业务员均缺失）。
     </p>
-    <p class="sales-target-note">个人指标由人事统一维护；年度逐月累计，0 表示不考核。</p>
+    <p class="sales-target-note">业绩在订单结清当期按回款人贡献计入。达成率 = 结清业绩 ÷ 人事回款指标。</p>
   </div>
 </template>
 <script setup lang="ts">

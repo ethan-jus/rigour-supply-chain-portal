@@ -212,18 +212,19 @@ describe('城市看板口径与主流程', () => {
         dimensionType: 'SALES_OWNER',
         dimensionCode: 'A',
         dimensionName: '销售A',
-        metricCode: 'SALES_AMOUNT',
-        metricName: '交易',
+        metricCode: 'RECEIPT_AMOUNT',
+        metricName: '结清业绩',
         targetValue: 60000,
-        actualValue: 0,
+        actualValue: 24000,
         achievementRate: 0,
         configuredMonthCount: 1,
         periodMonthCount: 1,
       },
     ]
     expect(citySalesRows(source, false, false)[0]).toMatchObject({
-      target: 60000,
+      target: 60000, settledPerformance: 24000,
     })
+    expect(citySalesRows(source, true, false)[0]).toMatchObject({ target: 60000, settledPerformance: 24000 })
     expect(citySalesRows(source, false, true)[0]).toMatchObject({
       target: null,
     })

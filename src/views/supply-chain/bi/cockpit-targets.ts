@@ -8,7 +8,7 @@ const metricNames: Record<string, string> = {
   YANGZHANGGUI_SALES_AMOUNT: '杨掌柜品牌销售额',
   SALES_AMOUNT: '销售总额',
   PAID_AMOUNT: '本期回款额（按订单日期）',
-  RECEIPT_AMOUNT: '本期到账额（按收款日期）',
+  RECEIPT_AMOUNT: '本期结清业绩（按结清回款日期）',
   CONTACTED_CUSTOMER: '留资客户',
   NEW_CUSTOMER: '新增合作客户',
   REPEAT_CUSTOMER: '复购客户',

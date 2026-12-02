@@ -89,6 +89,11 @@
             <p>{{ comparison }} {{ change('receipt_amount') }}</p>
           </article>
           <article>
+            <h3>本期结清业绩</h3>
+            <strong>{{ moneyYuan(teamPerformance) }}<small>元</small></strong>
+            <p>按订单结清时的回款日期计入</p>
+          </article>
+          <article>
             <h3>成交客户</h3>
             <strong>{{ integer(customers.customers) }}<small>家</small></strong>
             <p>新增合作客户 {{ integer(customers.newCustomers) }} 家</p>
@@ -140,8 +145,9 @@
                   >
                   <th>{{ comparison }}(元)</th>
                   <th>增减额(元)</th>
-                  <th v-if="!dayMode">{{ annual ? '年' : '月' }}目标(元)</th>
-                  <th v-if="!dayMode">目标完成率</th>
+                  <th>结清业绩(元)</th>
+                  <th v-if="!dayMode">回款指标(元)</th>
+                  <th v-if="!dayMode">业绩达成率</th>
                 </tr>
               </thead>
               <tbody>
@@ -163,15 +169,16 @@
                   >
                   <td>{{ moneyYuan(row.previous) }}</td>
                   <td :class="deltaClass(row.delta)">{{ signed(row.delta) }}</td>
-                  <td v-if="!dayMode">{{ moneyYuan(row.target) }}</td>
+                  <td>{{ moneyYuan(row.settledPerformance) }}</td>
+                  <td v-if="!dayMode">{{ row.target === 0 ? '不考核' : moneyYuan(row.target) }}</td>
                   <td v-if="!dayMode">
                     <div class="sales-completion">
-                      <b>{{ percentage(rate(row.amount, row.target)) }}</b>
+                      <b>{{ percentage(rate(row.settledPerformance, row.target)) }}</b>
                       <div
                         class="sales-progress"
-                        :aria-label="`目标完成率 ${percentage(rate(row.amount, row.target))}`"
+                        :aria-label="`目标完成率 ${percentage(rate(row.settledPerformance, row.target))}`"
                       >
-                        <i :style="progressStyle(rate(row.amount, row.target))" />
+                        <i :style="progressStyle(rate(row.settledPerformance, row.target))" />
                       </div>
                     </div>
                   </td>
@@ -238,6 +245,16 @@
               {{ comparison }} {{ moneyYuan(previousReceipts) }} 元
               <b>{{ percentageChange(personalReceipts, previousReceipts) }}</b>
             </p>
+          </article>
+          <article>
+            <h3>本期结清业绩</h3>
+            <strong>{{ moneyYuan(person?.settledPerformance) }}<small>元</small></strong>
+            <p>按结清月份计入回款指标</p>
+          </article>
+          <article>
+            <h3>累计待回款</h3>
+            <strong>{{ moneyYuan(person?.pendingAmount) }}<small>元</small></strong>
+            <p>截至当前，含往期未结订单</p>
           </article>
           <article>
             <h3>成交客户</h3>
@@ -319,7 +336,8 @@
                   <th>本期到账(元)</th>
                   <th>本期回款额(元)</th>
                   <th>交易目标完成率</th>
-                  <th>到账目标完成率</th>
+                  <th>结清业绩(元)</th>
+                  <th>回款指标达成率</th>
                 </tr>
               </thead>
               <tbody>
@@ -343,11 +361,12 @@
                       )
                     }}
                   </td>
+                  <td>{{ moneyYuan(item.settledPerformance) }}</td>
                   <td>
                     {{
                       percentage(
                         rate(
-                          item.receipts,
+                          item.settledPerformance,
                           personalGoal(detail.sales, selectedCode, 'RECEIPT_AMOUNT', item.number)
                             .value,
                         ),
@@ -633,7 +652,7 @@
         {{ showDefinitions ? '收起' : '查看' }}统计口径
       </button>
       <p v-if="showDefinitions">
-        本期交易额按订单日期；本期到账按到账日期，包含历史订单；本期回款为本期订单累计回款，包含后续月份回款；回款和到账均包含待财务确认及已确认金额。复购客户按期间去重；没有有效分母时完成率显示“—”。
+        结清业绩按订单结清的回款日期统计，多人回款按各自贡献分摊。回款指标达成率 = 结清业绩 ÷ 回款指标。本期交易额按订单日期；本期到账按到账日期，包含历史订单；本期回款为本期订单累计回款，包含后续月份回款；回款和到账均包含待财务确认及已确认金额。复购客户按期间去重；没有有效分母时完成率显示“—”。
       </p>
     </footer>
   </div>
@@ -653,7 +672,7 @@ import { overviewLine, targetGauge, collectionDonut, completionGradient } from '
 import {
   personalGoal,
   salesCustomerStats,
-  salesDashboardRows,
+  settledTotal, salesDashboardRows,
   salesProductTotals,
   type SalesDashboardSnapshot,
 } from '../sales-dashboard-model'
@@ -769,6 +788,9 @@ function scopedMetric(code: string, previous = false) {
 }
 const metric = (code: string) => scopedMetric(code)
 const previousMetric = (code: string) => scopedMetric(code, true)
+const teamPerformance = computed(() => settledTotal(props.snapshot?.sales?.people.filter(
+  (p) => !search.value.trim() || (p.name + p.city).includes(search.value.trim()),
+)))
 const personalReceipts = computed(() =>
   metric('receipt_amount') != null
     ? (props.detail?.sales?.people.find((p) => p.code === props.selectedCode)?.receipts ?? 0)
@@ -836,14 +858,14 @@ const goals = computed(() =>
     { metric: 'ORDERED_STORE_COUNT', label: '有效门店数', unit: '家' },
     { metric: 'YANGZHANGGUI_SALES_AMOUNT', label: '杨掌柜品牌销售额', unit: '元' },
     { metric: 'SALES_AMOUNT', label: '销售总额', unit: '元' },
-    { metric: 'RECEIPT_AMOUNT', label: '回款额', unit: '元' },
+    { metric: 'RECEIPT_AMOUNT', label: '结清业绩 / 回款指标', unit: '元' },
   ].map((g) => ({
     ...g,
     actual:
       g.metric === 'SALES_AMOUNT'
         ? metric('sales_amount')
         : g.metric === 'RECEIPT_AMOUNT'
-          ? personalReceipts.value
+          ? person.value?.settledPerformance ?? null
           : g.metric === 'ORDERED_STORE_COUNT'
             ? customers.value.customers
             : (props.detail?.current.salesTargetCompletions?.find(
@@ -913,6 +935,7 @@ const monthlyRows = computed(() =>
         sales: metric('sales_amount') == null ? null : (p?.sales ?? 0),
         received: metric('paid_amount') == null ? null : (p?.received ?? 0),
         receipts: metric('receipt_amount') == null ? null : (p?.receipts ?? 0),
+        settledPerformance: p?.settledPerformance ?? (!p && person.value?.settledPerformance != null ? 0 : null),
       }
     },
   ),

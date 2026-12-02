@@ -207,7 +207,7 @@
   }
   .sales-kpis {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
     padding: 12px 24px 20px;
     border-bottom: 1px solid var(--sales-line);
     scroll-margin-top: 60px;
@@ -713,10 +713,10 @@
       grid-template-columns: 1fr 1fr;
       gap: 25px;
     }
-    .sales-kpis article:nth-child(3) {
+    .sales-kpis article:nth-child(odd) {
       padding-left: 0;
     }
-    .sales-kpis article:nth-child(2) {
+    .sales-kpis article:nth-child(even) {
       border: 0;
     }
     .sales-collection-grid {

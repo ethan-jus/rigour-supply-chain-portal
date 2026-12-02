@@ -28,6 +28,22 @@ const render = (extra = {}) =>
     },
   })
 describe('销售经营看板', () => {
+  it('回款指标由结清业绩考核，两种排名和个人页共用同一结果', async () => {
+    const snapshot = salesDashboardFixture()
+    const person = snapshot.sales!.people.find((p) => p.code === 'S1')!
+    Object.assign(person, { sales: 2000, receipts: 700, settledPerformance: 1000, pendingAmount: 300 })
+    snapshot.sales!.goals = [{ code: 'S1', month: 8, metric: 'RECEIPT_AMOUNT', target: 4000 }]
+    const w = render({ snapshot })
+    for (const tab of w.findAll('.sales-tabs button')) {
+      await tab.trigger('click')
+      const row = w.findAll('.sales-rank-table tbody tr').find((tr) => tr.text().includes(person.name))!
+      expect(row.text()).toContain('1,000.00')
+      expect(row.text()).toContain('25.0%')
+    }
+    await w.setProps({ selectedCode: 'S1', detail: snapshot })
+    expect(w.find('#sales-performance').text()).toContain('累计待回款300.00')
+    expect(w.find('.sales-goals').text()).toContain('1,000.00')
+  })
   it('姓名搜索的人员范围不随交易额和到账排名切换而改变', () => {
     const snapshot = salesDashboardFixture()
     snapshot.sales!.people[0] = {
