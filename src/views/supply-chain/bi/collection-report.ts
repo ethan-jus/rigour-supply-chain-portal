@@ -5,11 +5,12 @@ export interface CollectionFilter {
   orderFrom: string
   orderTo: string
   recognizedOn: string
+  receiptFrom: string
   through: string
   regionCode: string
   customerRegionCode: string
   ownerStaffCode: string
-  level: '' | CollectionOrder['riskLevel']
+  levels: string[]
 }
 
 export function defaultCollectionFilter(now: Date, department = ''): CollectionFilter {
@@ -18,17 +19,17 @@ export function defaultCollectionFilter(now: Date, department = ''): CollectionF
     orderFrom: recognizedOn.slice(0, 4) + '-01-01',
     orderTo: recognizedOn,
     recognizedOn,
+    receiptFrom: dayAfter(recognizedOn),
     through: businessDate(now),
     regionCode: department,
     customerRegionCode: '',
     ownerStaffCode: '',
-    level: '',
+    levels: [],
   }
 }
 
-export const collectionLevels = {
-  HIGH: { label: '高风险', color: '#ffbd80' },
-  SEVERE: { label: '严重风险', color: '#8eaff0' },
+export function dayAfter(day: string) {
+  return new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
 }
 export function collectionTotals(rows: CollectionOrder[]) {
   const total = { count: rows.length, opening: 0, net: 0 }

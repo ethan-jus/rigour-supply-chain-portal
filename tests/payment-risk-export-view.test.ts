@@ -1,3 +1,4 @@
+import { fixtureGrades } from './fixtures/payment-risk-grades'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElDatePicker, ElSelect, ElTreeSelect } from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,7 +76,7 @@ beforeEach(() => {
 
 const render = () =>
   mount(PaymentRiskBoard, {
-    props: { data, initialRange: ['2026-09', '2026-10'] },
+    props: { data, riskLevels: fixtureGrades, initialRange: ['2026-09', '2026-10'] },
     global: { plugins: [ElementPlus], stubs: { EchartsChart: true } },
   })
 const exportButton = (wrapper: ReturnType<typeof render>) =>
@@ -93,7 +94,7 @@ describe('风险回款看板导出入口', () => {
         wrapper
           .findAllComponents(ElSelect)
           .find((c) => c.props('ariaLabel') === label)!
-          .vm.$emit('update:modelValue', value)
+          .vm.$emit('update:modelValue', label === '风险等级' ? [value] : value)
       }
       wrapper.findComponent(ElTreeSelect).vm.$emit('update:modelValue', ['1'])
       await wrapper.get('form').trigger('submit')

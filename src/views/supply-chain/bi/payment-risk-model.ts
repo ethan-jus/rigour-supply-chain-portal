@@ -6,19 +6,13 @@ import type {
   PaymentRiskProduct,
 } from '@/api/core/payment-risk'
 
-export const riskLevels: { key: PaymentRiskLevel; name: string; color: string }[] = [
-  { key: 'LOW', name: '低风险', color: '#4ade80' },
-  { key: 'MEDIUM', name: '中风险', color: '#ffd144' },
-  { key: 'HIGH', name: '高风险', color: '#ff8c35' },
-  { key: 'SEVERE', name: '严重风险', color: '#ff555c' },
-  { key: 'UNKNOWN', name: '待确认', color: '#9ab2cb' },
-]
+export interface RiskGrade { key: string; name: string; color: string; enabled: boolean }
 export const unknownKey = '__UNKNOWN__'
 export interface RiskFilters {
   region: string
   owner: string
   categories: string[]
-  risk: string
+  risk: string[]
   month: string
   product: string
 }
@@ -26,7 +20,7 @@ export const emptyRiskFilters = (): RiskFilters => ({
   region: '',
   owner: '',
   categories: [],
-  risk: '',
+  risk: [],
   month: '',
   product: '',
 })
@@ -126,7 +120,7 @@ export function selectRiskOrders(data: PaymentRiskData, filters: RiskFilters): P
       const product = attributedProduct(order)
       if (
         !categoryMatches(product.categoryId, filters.categories, data.categories) ||
-        (filters.risk && product.riskLevel !== filters.risk) ||
+        (filters.risk.length > 0 && !filters.risk.includes(product.riskLevel)) ||
         (filters.product && (product.productId || unknownKey) !== filters.product)
       )
         return []
@@ -168,14 +162,14 @@ export function groupRiskOrders(
     .sort((a, b) => b.amount - a.amount || a.key.localeCompare(b.key))
 }
 
-export function riskGroups(orders: PaymentRiskOrder[]) {
+export function riskGroups(orders: PaymentRiskOrder[], levels: RiskGrade[]) {
   const groups = groupRiskOrders(orders, (o) => {
     const product = attributedProduct(o)
     return [
-      { key: product.riskLevel, name: riskLevels.find((l) => l.key === product.riskLevel)!.name },
+      { key: product.riskLevel, name: product.riskLevel },
     ]
   })
-  return riskLevels.map((level) => ({
+  return levels.map((level) => ({
     ...level,
     amount: groups.find((g) => g.key === level.key)?.amount ?? 0,
     count: groups.find((g) => g.key === level.key)?.count ?? 0,

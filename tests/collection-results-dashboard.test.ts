@@ -1,3 +1,4 @@
+import { fixtureGrades } from './fixtures/payment-risk-grades'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElDatePicker, ElSelect } from 'element-plus'
 import { createPinia } from 'pinia'
@@ -87,6 +88,13 @@ it('可任选历史认定日，组合业务员和风险等级；读取同一名�
       : [high, zero, none, severe, { ...high, orderId: '5', orderNo: 'B-01', ownerName: '乙员工' }],
   )
   const wrapper = mount(CollectionResults, {
+    props: {
+      grades: fixtureGrades,
+      owners: [
+        { optionType: 'OWNER', optionValue: 'A', optionLabel: '甲员工', usageCount: 1 },
+        { optionType: 'OWNER', optionValue: 'B', optionLabel: '乙员工', usageCount: 1 },
+      ],
+    },
     global: { plugins: [ElementPlus, createPinia()], stubs: { EchartsChart: true } },
   })
   try {
@@ -95,10 +103,11 @@ it('可任选历史认定日，组合业务员和风险等级；读取同一名�
     const dates = filters.findAllComponents(ElDatePicker)
     dates[0]!.vm.$emit('update:modelValue', ['2026-12-01', '2027-02-12'])
     dates[1]!.vm.$emit('update:modelValue', '2027-02-14')
-    dates[2]!.vm.$emit('update:modelValue', '2027-02-27')
+    dates[2]!.vm.$emit('update:modelValue', ['2027-02-15', '2027-02-27'])
     const selects = filters.findAllComponents(ElSelect)
+    expect(selects[1]!.text()).toContain('全部风险等级')
     selects[0]!.vm.$emit('update:modelValue', 'A')
-    selects[1]!.vm.$emit('update:modelValue', 'HIGH')
+    selects[1]!.vm.$emit('update:modelValue', ['HIGH'])
     await flushPromises()
     expect(getCollectionResults).toHaveBeenCalledTimes(1)
     await filters.get('form').trigger('submit')
@@ -132,15 +141,15 @@ it('可任选历史认定日，组合业务员和风险等级；读取同一名�
     close!.click()
     await flushPromises()
     expect(getCollectionResults).toHaveBeenCalledTimes(2)
-    selects[1]!.vm.$emit('update:modelValue', 'SEVERE')
+    selects[1]!.vm.$emit('update:modelValue', ['SEVERE'])
     await filters.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('.source-table').text()).toContain('仅冲销')
     expect(wrapper.get('.metrics').text()).toContain('-10.00')
-    dates[2]!.vm.$emit('update:modelValue', '2027-02-13')
+    dates[2]!.vm.$emit('update:modelValue', ['2027-02-13', '2027-02-27'])
     await filters.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.text()).toContain('回款录入统计截止日须在认定日至今天之间')
+    expect(wrapper.text()).toContain('回款录入区间须在认定次日至今天之间')
     expect(getCollectionResults).toHaveBeenCalledTimes(3)
   } finally {
     wrapper.unmount()

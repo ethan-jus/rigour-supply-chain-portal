@@ -101,7 +101,7 @@
         </div>
         <div class="dimension-filter risk-filter">
           <el-select
-            v-model="queryFilters.risk"
+            v-model="queryFilters.risk" multiple collapse-tags collapse-tags-tooltip
             aria-label="风险等级"
             placeholder="全部风险"
             clearable
@@ -110,9 +110,8 @@
             :fit-input-width="true"
             popper-class="risk-dimension-popper"
           >
-            <el-option label="全部风险" value="" />
             <el-option
-              v-for="level in riskLevels"
+              v-for="level in riskLevels.filter(g => g.enabled)"
               :key="level.key"
               :value="level.key"
               :label="level.name"
@@ -178,7 +177,7 @@
     <p v-if="exportError" role="alert" class="error">{{ exportError }}</p>
     <div class="selection-line">
       <span v-if="demo" class="demo-label">演示数据</span>
-      <span>订单月份 {{ initialRange[0] }} — {{ initialRange[1] }} · 余额和账龄截至 {{ asOf }}</span>
+      <span>下单日期 {{ orderDays?.[0] || initialRange[0] }} — {{ orderDays?.[1] || initialRange[1] }} · 余额和账龄截至 {{ asOf }}</span>
       <button v-if="hasFilters" class="link" @click="reset">清除筛选与下钻</button>
       <span v-if="filters.month" class="chip"
         >订单月份 {{ filters.month }}
@@ -316,7 +315,7 @@
                 v-for="level in risks"
                 :key="level.key"
                 class="legend-row"
-                @click="filters.risk = level.key"
+                @click="filters.risk = [level.key]"
               >
                 <span><i :style="{ background: level.color }" />{{ level.name }}</span>
                 <b>{{ wan(level.amount) }}</b
@@ -419,10 +418,10 @@
           <thead>
             <tr>
               <th>产品分类</th>
-              <th class="low">低风险</th>
-              <th class="medium">中风险</th>
-              <th class="high">高风险</th>
-              <th class="severe">严重风险</th>
+              <th class="low">{{ riskLevels.find(g => g.key === 'LOW')?.name || 'LOW' }}</th>
+              <th class="medium">{{ riskLevels.find(g => g.key === 'MEDIUM')?.name || 'MEDIUM' }}</th>
+              <th class="high">{{ riskLevels.find(g => g.key === 'HIGH')?.name || 'HIGH' }}</th>
+              <th class="severe">{{ riskLevels.find(g => g.key === 'SEVERE')?.name || 'SEVERE' }}</th>
             </tr>
           </thead>
           <tbody>
@@ -534,7 +533,8 @@ import {
   orderAmount,
   percentage,
   riskGroups,
-  riskLevels,
+  type RiskGrade,
+  type RiskFilters,
   unknownKey,
   wan,
 } from '../payment-risk-model'
@@ -543,6 +543,10 @@ import EchartsChart from './EchartsChart.vue'
 
 const props = withDefaults(
   defineProps<{
+    riskLevels: RiskGrade[]
+    ownerOptions?: { key: string; name: string }[]
+    initialFilters?: RiskFilters
+    orderDays?: [string,string]
     data: PaymentRiskData | null
     initialRange: [string, string]
     initialRegion?: string
@@ -552,12 +556,12 @@ const props = withDefaults(
   }>(),
   { loading: false, error: '', demo: false },
 )
-const emit = defineEmits<{ load: [months: [string, string], cacheBypass?: boolean] }>()
+const emit = defineEmits<{ load: [months: [string, string], cacheBypass?: boolean]; filters: [value: RiskFilters] }>()
 const defaultRange: [string, string] = [...props.initialRange]
 const start = ref(props.initialRange[0])
 const end = ref(props.initialRange[1])
 const rangeError = ref('')
-const filters = ref({ ...emptyRiskFilters(), region: props.initialRegion || '' })
+const filters = ref({ ...emptyRiskFilters(), ...props.initialFilters, region: props.initialRegion || '' })
 const queryFilters = ref({ ...filters.value })
 const boardElement = ref<HTMLElement | null>(null)
 const fullscreen = ref(false)
@@ -589,7 +593,8 @@ onBeforeUnmount(() => {
 watch(
   filters,
   (value) => {
-    queryFilters.value = { ...value, categories: [...value.categories] }
+    queryFilters.value = { ...value, categories: [...value.categories], risk: [...value.risk] }
+    emit('filters', { ...value, categories: [...value.categories], risk: [...value.risk] })
   },
   { deep: true, flush: 'sync' },
 )
@@ -608,7 +613,7 @@ const exporting = ref(false)
 const exportError = ref('')
 const orders = computed(() => (props.data ? selectRiskOrders(props.data, filters.value) : []))
 const total = computed(() => orderAmount(orders.value))
-const risks = computed(() => riskGroups(orders.value))
+const risks = computed(() => riskGroups(orders.value, props.riskLevels))
 const cities = computed(() => {
   const data = props.data
   if (!data) return []
@@ -620,7 +625,7 @@ const cities = computed(() => {
   )
 })
 const people = computed(() =>
-  groupRiskOrders(props.data?.orders || [], (o) => [
+  props.ownerOptions ?? groupRiskOrders(props.data?.orders || [], (o) => [
     { key: o.ownerStaffCode || unknownKey, name: o.ownerStaffName || '业务员待确认' },
   ]),
 )
@@ -838,11 +843,11 @@ function onProductChartClick(params: unknown) {
 }
 function onRiskChartClick(params: unknown) {
   const name = (params as { name?: string }).name
-  const level = riskLevels.find((l) => l.name === name)
-  if (level) filters.value.risk = level.key
+  const level = props.riskLevels.find((l) => l.name === name)
+  if (level) filters.value.risk = [level.key]
 }
 function riskCellStyle(risk: ReturnType<typeof matrixCellRisk>) {
-  const level = riskLevels.find((level) => level.key === risk)
+  const level = props.riskLevels.find((level) => level.key === risk)
   return level ? { backgroundColor: `${level.color}30`, color: level.color } : {}
 }
 function drillCity(city: string, month: string) {
@@ -908,7 +913,7 @@ async function exportDetails() {
         ['产品分类', selected.categories.length
           ? selected.categories.map((id) => props.data?.categories.find((c) => c.id === id)?.name || '分类待确认').join('、')
           : '全部（当前查询范围）'],
-        ['风险等级', label(selected.risk, riskLevels)],
+        ['风险等级', selected.risk.map(key => label(key, props.riskLevels)).join('、') || '全部'],
         ['下钻订单月份', selected.month || '全部'],
         ['下钻产品', selected.product
           ? orders.value[0]?.products[0]?.productName || '产品待确认'
@@ -917,6 +922,7 @@ async function exportDetails() {
       asOf: asOf.value,
       updated: updated.value,
       demo: props.demo,
+      levels: props.riskLevels,
     })
     downloadBlob(new Blob([result.bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

@@ -1,3 +1,4 @@
+import { fixtureGrades } from './fixtures/payment-risk-grades'
 import { describe, expect, it } from 'vitest'
 import type { PaymentRiskData, PaymentRiskOrder } from '@/api/core/payment-risk'
 import {
@@ -115,7 +116,7 @@ describe('商品账龄按订单剩余未收', () => {
     expect(orderAmount([order, order])).toBe(4000)
   })
   it('混合订单只归属最高风险，风险合计等于整单总额', () => {
-    const risks = riskGroups([order])
+    const risks = riskGroups([order], fixtureGrades)
     expect(risks.find((r) => r.key === 'LOW')?.amount).toBe(0)
     expect(risks.find((r) => r.key === 'HIGH')?.amount).toBe(4000)
     expect(risks.find((r) => r.key === 'HIGH')?.count).toBe(1)
@@ -133,12 +134,12 @@ describe('商品账龄按订单剩余未收', () => {
   })
   it('先确定唯一归属，再筛选分类，不能降级或重新归属', () => {
     expect(selectRiskOrders(data, { ...emptyRiskFilters(), categories: ['2'] })).toHaveLength(0)
-    expect(selectRiskOrders(data, { ...emptyRiskFilters(), risk: 'LOW' })).toHaveLength(0)
+    expect(selectRiskOrders(data, { ...emptyRiskFilters(), risk: ['LOW'] })).toHaveLength(0)
     expect(
-      selectRiskOrders(data, { ...emptyRiskFilters(), categories: ['2'], risk: 'HIGH' }),
+      selectRiskOrders(data, { ...emptyRiskFilters(), categories: ['2'], risk: ['HIGH'] }),
     ).toHaveLength(0)
     expect(
-      selectRiskOrders(data, { ...emptyRiskFilters(), categories: ['1'], risk: 'HIGH' }),
+      selectRiskOrders(data, { ...emptyRiskFilters(), categories: ['1'], risk: ['HIGH'] }),
     ).toHaveLength(1)
   })
   it('月份、城市、业务员与分类交叉筛选', () => {
@@ -175,7 +176,7 @@ describe('商品账龄按订单剩余未收', () => {
     )
     expect(selected).toHaveLength(2)
     const partitions = [
-      riskGroups(selected),
+      riskGroups(selected, fixtureGrades),
       ...(['category', 'product'] as const).map((dimension) =>
         groupRiskOrders(selected, (o) => [
           {

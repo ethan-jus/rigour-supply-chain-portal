@@ -3,9 +3,10 @@
     <CollectionFilters
       :applied="applied"
       :defaults="defaults"
+      :grades="grades"
       :loading="loading"
       @query="runQuery"
-      @owners-loaded="owners = $event"
+      :owners="owners"
     />
     <el-alert v-if="error" type="error" :closable="false">
       {{ error }} <el-button link type="primary" @click="load">重试</el-button>
@@ -16,6 +17,9 @@
         <header class="panel-heading">
           <h2>{{ applied.recognizedOn }} 认定名单</h2>
           <span class="date-note">{{ period }}</span>
+          <span v-if="productDrill" class="date-note"
+            >商品下钻仅用于当前风险，此处按整单认定。</span
+          >
           <el-button link type="primary" class="roster-link" @click="openList('roster')"
             >查看催收名单（{{ rows.length }}）</el-button
           >
@@ -141,7 +145,9 @@
         <el-table-column prop="regionName" label="认定部门" min-width="100" />
         <el-table-column prop="ownerName" label="认定业务员" width="105" />
         <el-table-column label="认定风险" width="88"
-          ><template #default="{ row }">{{ riskName(row as CollectionOrder) }}</template></el-table-column
+          ><template #default="{ row }">{{
+            riskName(row as CollectionOrder)
+          }}</template></el-table-column
         >
         <el-table-column label="认定未收（元）" align="right" min-width="130"
           ><template #default="{ row }">{{ amount(row.openingAmount) }}</template></el-table-column
@@ -150,7 +156,9 @@
           ><template #default="{ row }">{{ amount(row.netAmount) }}</template></el-table-column
         >
         <el-table-column v-if="listKind === 'sources'" label="最近回款录入" min-width="125"
-          ><template #default="{ row }">{{ receiptDay(row as CollectionOrder) }}</template></el-table-column
+          ><template #default="{ row }">{{
+            receiptDay(row as CollectionOrder)
+          }}</template></el-table-column
         >
       </el-table>
       <ListTableFooter v-if="listRows.length > 0"
@@ -177,8 +185,8 @@
           <dd>{{ amount(selected.openingAmount) }} 元</dd>
           <dt>期间净回款</dt>
           <dd>{{ amount(selected.netAmount) }} 元</dd>
-          <dt>回款录入统计至</dt>
-          <dd>{{ applied.through }}</dd>
+          <dt>回款录入日期</dt>
+          <dd>{{ applied.receiptFrom }} 至 {{ applied.through }}</dd>
           <dt>最近回款录入时间</dt>
           <dd>{{ displayDateTime(selected.lastReceiptEnteredAt) }}</dd>
         </dl>
@@ -210,16 +218,24 @@ import { businessDate, displayDateTime } from '@/utils/business-date'
 import OrderRegisterDetailDrawer from '../../order/components/OrderRegisterDetailDrawer.vue'
 import {
   amount,
-  collectionLevels,
   collectionTotals,
   defaultCollectionFilter,
   percent,
   type CollectionFilter,
 } from '../collection-report'
+import type { RiskGrade } from '../payment-risk-model'
 import { useDashboardFilters } from '../department-filters'
 import CollectionFilters from './CollectionFilters.vue'
 import EchartsChart from './EchartsChart.vue'
 
+const props = defineProps<{
+  productDrill?: boolean
+  grades: RiskGrade[]
+  owners: SupplyDashboardFilterOption[]
+  initial?: Partial<CollectionFilter>
+}>()
+const emit = defineEmits<{ applied: [value: CollectionFilter] }>()
+const gradeName = (key: string) => props.grades.find((g) => g.key === key)?.name || key
 const scope = useDashboardFilters()
 const route = useRoute()
 const router = useRouter()
@@ -231,13 +247,14 @@ const routeOwner = computed(() =>
 )
 const applied = ref({
   ...defaults.value,
-  regionCode: scope?.department.value || '',
+  ...props.initial,
+  regionCode: props.initial?.regionCode ?? scope?.department.value ?? '',
   customerRegionCode: scope?.customerRegion.value || '',
-  ownerStaffCode: routeOwner.value,
+  ownerStaffCode: props.initial?.ownerStaffCode ?? routeOwner.value,
 })
-const owners = ref<SupplyDashboardFilterOption[]>([])
+
 const conditions = computed(() => {
-  const { regionCode, customerRegionCode, ownerStaffCode, level } = applied.value
+  const { regionCode, customerRegionCode, ownerStaffCode, levels } = applied.value
   const directory = scope?.options.value
   return [
     regionCode &&
@@ -249,9 +266,9 @@ const conditions = computed(() => {
           customerRegionCode),
     ownerStaffCode &&
       '业务员 · ' +
-        (owners.value.find((o) => o.optionValue === ownerStaffCode)?.optionLabel || ownerStaffCode),
-    level && '认定风险 · ' + collectionLevels[level].label,
-  ].filter(Boolean)
+        (props.owners.find((o) => o.optionValue === ownerStaffCode)?.optionLabel || ownerStaffCode),
+    levels.length > 0 && '认定风险 · ' + levels.map(gradeName).join('、'),
+  ].filter((value): value is string => typeof value === 'string' && !!value)
 })
 
 const orders = ref<CollectionOrder[]>([])
@@ -267,6 +284,7 @@ async function load() {
   try {
     const {
       recognizedOn,
+      receiptFrom,
       through,
       orderFrom,
       orderTo,
@@ -277,6 +295,7 @@ async function load() {
     const result = await getCollectionResults(
       {
         recognizedOn,
+        receiptFrom,
         through,
         orderFrom,
         orderTo,
@@ -296,6 +315,7 @@ async function load() {
 }
 function runQuery(next: CollectionFilter) {
   applied.value = { ...next }
+  emit('applied', applied.value)
   if (
     next.regionCode !== scope?.department.value ||
     next.customerRegionCode !== scope?.customerRegion.value ||
@@ -331,16 +351,23 @@ void load()
 onBeforeUnmount(() => active?.abort())
 
 const rows = computed(() =>
-  orders.value.filter((row) => !applied.value.level || row.riskLevel === applied.value.level),
+  orders.value.filter(
+    (row) => !applied.value.levels.length || applied.value.levels.includes(row.riskLevel),
+  ),
 )
 const total = computed(() => collectionTotals(rows.value))
 const parts = computed(() =>
-  (['HIGH', 'SEVERE'] as const)
-    .filter((key) => !applied.value.level || applied.value.level === key)
-    .map((key) => ({
-      key,
-      ...collectionLevels[key],
-      ...collectionTotals(rows.value.filter((row) => row.riskLevel === key)),
+  props.grades
+    .filter(
+      (g) =>
+        (!applied.value.levels.length || applied.value.levels.includes(g.key)) &&
+        (g.enabled || rows.value.some((row) => row.riskLevel === g.key)),
+    )
+    .map((g) => ({
+      key: g.key,
+      label: g.name,
+      color: g.color,
+      ...collectionTotals(rows.value.filter((row) => row.riskLevel === g.key)),
     })),
 )
 const chart = computed(() => ({
@@ -366,12 +393,9 @@ const chart = computed(() => ({
     },
   ],
 }))
-const period = computed(() => {
-  const { recognizedOn, through } = applied.value
-  if (recognizedOn === through) return '截至认定日，尚未进入后续回款期间'
-  const first = new Date(Date.parse(recognizedOn) + 86400000).toISOString().slice(0, 10)
-  return '回款录入 ' + first + ' 至 ' + through
-})
+const period = computed(
+  () => '回款录入 ' + applied.value.receiptFrom + ' 至 ' + applied.value.through,
+)
 const sources = computed(() =>
   rows.value
     .filter((row) => row.activityCount > 0)
@@ -383,7 +407,7 @@ const sources = computed(() =>
 )
 const receiptDay = (row: CollectionOrder) =>
   row.lastReceiptEnteredAt ? businessDate(row.lastReceiptEnteredAt) : '仅冲销'
-const riskName = (row: CollectionOrder) => collectionLevels[row.riskLevel].label
+const riskName = (row: CollectionOrder) => gradeName(row.riskLevel)
 const previewLimit = 6
 const listKind = ref<'roster' | 'sources'>('roster')
 const listVisible = ref(false)
