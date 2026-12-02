@@ -1,3 +1,4 @@
+import { fixtureGrades } from './fixtures/payment-risk-grades'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,6 +39,7 @@ const order: PaymentRiskOrder = {
   ],
 }
 const context = {
+  levels: fixtureGrades,
   orders: [order],
   range: ['2026-09', '2026-10'] as [string, string],
   scope: [

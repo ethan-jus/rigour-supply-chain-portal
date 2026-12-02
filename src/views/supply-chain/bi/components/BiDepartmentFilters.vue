@@ -3,7 +3,7 @@
     <div class="bi-scope-field" :class="{ 'bi-scope-dark': !light }">
       <span>销售部门</span>
       <el-tree-select
-        :model-value="scope.department.value || undefined"
+        :model-value="(selection ? selection.regionCode : scope.department.value) || undefined"
         :data="departments"
         :props="treeProps"
         :default-expanded-keys="expandedDepartments"
@@ -18,13 +18,13 @@
         aria-label="销售部门"
         placeholder="全部授权部门"
         class="bi-scope-select"
-        @update:model-value="scope.select('regionCode', $event || '', period)"
+        @update:model-value="select('regionCode', $event || '')"
       />
     </div>
     <div class="bi-scope-field" :class="{ 'bi-scope-dark': !light }">
       <span>客户归属地区</span>
       <el-tree-select
-        :model-value="scope.customerRegion.value || undefined"
+        :model-value="(selection ? selection.customerRegionCode : scope.customerRegion.value) || undefined"
         :data="regions"
         :props="treeProps"
         :teleported="light"
@@ -38,7 +38,7 @@
         aria-label="客户归属地区"
         placeholder="全部地区"
         class="bi-scope-select"
-        @update:model-value="scope.select('customerRegionCode', $event || '', period)"
+        @update:model-value="select('customerRegionCode', $event || '')"
       />
     </div>
   </template>
@@ -46,7 +46,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { departmentTree, useDashboardFilters } from '../department-filters'
-defineProps<{ period?: Record<string, string | undefined>; light?: boolean }>()
+type ScopeKey = 'regionCode' | 'customerRegionCode'
+const props = defineProps<{
+  period?: Record<string, string | undefined>
+  light?: boolean
+  selection?: Record<ScopeKey, string>
+}>()
+const emit = defineEmits<{ change: [key: ScopeKey, code: string] }>()
+function select(key: ScopeKey, code: string) {
+  if (props.selection) emit('change', key, code)
+  else scope?.select(key, code, props.period)
+}
 const scope = useDashboardFilters()
 const treeProps = { value: 'code', label: 'name', children: 'children' }
 const departments = computed(() => departmentTree(scope?.options.value?.departments || []))

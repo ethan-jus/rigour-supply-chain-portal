@@ -65,13 +65,16 @@ export interface CollectionOrder {
   orderDay: string
   ownerName: string | null
   regionName: string | null
-  riskLevel: 'HIGH' | 'SEVERE'
+  riskLevel: string
   openingAmount: number
   netAmount: number
+  lastReceiptEnteredAt: string | null
+  activityCount: number
 }
 
 export const getCollectionResults = (params: {
   recognizedOn: string
+  receiptFrom?: string
   through: string
   orderFrom: string
   orderTo: string

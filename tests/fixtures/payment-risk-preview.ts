@@ -1,3 +1,4 @@
+import { fixtureGrades } from './payment-risk-grades'
 import { createApp, h, ref } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
@@ -68,6 +69,7 @@ createApp({
     const data = ref(fixture)
     return () =>
       h(PaymentRiskBoard, {
+          riskLevels: fixtureGrades,
         data: data.value,
         initialRange: range.value,
         demo: true,

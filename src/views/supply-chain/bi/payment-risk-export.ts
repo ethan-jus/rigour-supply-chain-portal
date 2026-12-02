@@ -1,7 +1,8 @@
 import type { PaymentRiskOrder } from '@/api/core/payment-risk'
-import { attributedProduct, orderAmount, riskLevels } from './payment-risk-model'
+import { attributedProduct, orderAmount, type RiskGrade } from './payment-risk-model'
 
 interface PaymentRiskExportContext {
+  levels: RiskGrade[]
   orders: PaymentRiskOrder[]
   range: [string, string]
   scope: [string, string][]
@@ -44,7 +45,7 @@ export async function buildPaymentRiskExcel(context: PaymentRiskExportContext) {
       orderAmount([order]),
       product.categoryName || '分类待确认',
       product.productName || product.categoryName || '产品待确认',
-      riskLevels.find((level) => level.key === product.riskLevel)?.name || '待确认',
+      context.levels.find((level) => level.key === product.riskLevel)?.name || product.riskLevel,
     ])
   }
   sheet.getColumn(1).numFmt = '@'
