@@ -235,9 +235,7 @@ describe('城市看板口径与主流程', () => {
     const comparison = wrapper.get('.city-sales-comparison')
     for (const tab of comparison.findAll('.segmented button')) {
       await tab.trigger('click')
-      expect(comparison.findAll('thead th').slice(-3).map((th) => th.text())).toEqual([
-        '绩效回款（元）', '回款指标（元）', '绩效达成率',
-      ])
+      expect(comparison.findAll('thead th')[2]!.text()).toBe('绩效回款（元）')
       const row = comparison.findAll('tbody tr').find((item) => item.text().includes('销售A'))!
       expect(row.get('.city-completion b').text()).toBe('40.0%')
     }

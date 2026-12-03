@@ -37,13 +37,13 @@ describe('销售经营看板', () => {
     for (const tab of w.findAll('.sales-tabs button')) {
       await tab.trigger('click')
       const headers = w.findAll('.sales-rank-table th').map((header) => header.text())
-      expect(headers.slice(-3)).toEqual(['绩效回款(元)', '回款指标(元)', '绩效达成率'])
+      expect(headers[2]).toBe('绩效回款(元)')
       const row = w.findAll('.sales-rank-table tbody tr').find((tr) => tr.text().includes(person.name))!
       expect(row.text()).toContain('1,000.00')
       expect(row.text()).toContain('25.0%')
     }
     await w.setProps({ selectedCode: 'S1', detail: snapshot })
-    expect(w.find('#sales-performance').text()).toContain('累计待回款300.00')
+    expect(w.find('#sales-performance').text()).toContain('累计待回款0.03万元')
     expect(w.find('.sales-goals').text()).toContain('1,000.00')
   })
   it('姓名搜索的人员范围不随交易额和到账排名切换而改变', () => {
@@ -63,7 +63,7 @@ describe('销售经营看板', () => {
     const all = w.get('.sales-kpis').text()
     await w.get('[aria-label="搜索销售"]').setValue('张明')
     expect(w.emitted('filter')?.at(-1)).toEqual([['S1']])
-    expect(w.get('.sales-kpis').text()).not.toContain('36,000.00')
+    expect(w.get('.sales-kpis').text()).not.toContain('3.60万元')
     const summary = {
       sales: 234,
       receipts: 120,
@@ -75,12 +75,12 @@ describe('销售经营看板', () => {
     await w.setProps({
       filteredSummary: { current: summary, previous: { ...summary, sales: 117 } },
     })
-    expect(w.get('.sales-kpis').text()).toContain('234.00')
-    expect(w.get('.sales-kpis').text()).toContain('120.00')
+    expect(w.get('.sales-kpis').text()).toContain('0.02万元')
+    expect(w.get('.sales-kpis').text()).toContain('0.01万元')
     expect(w.get('.sales-kpis').text()).toContain('66.7%')
     expect(w.get('.sales-kpis').text()).toContain('+100.0%')
     await w.setProps({ selectedCode: 'S1' })
-    expect(w.get('.sales-kpis').text()).toContain('36,000.00')
+    expect(w.get('.sales-kpis').text()).toContain('3.60万元')
     await w.setProps({ selectedCode: '' })
     await w.get('[aria-label="搜索销售"]').setValue('')
     expect(w.emitted('filter')?.at(-1)).toEqual([null])
@@ -135,7 +135,7 @@ describe('销售经营看板', () => {
     const w = render()
     expect(w.text()).toContain('36,000.00')
     expect(w.text()).toContain('上月同期(元)')
-    expect(w.text()).not.toContain('万元')
+    expect(w.get('.sales-rank-table').text()).not.toContain('万元')
     await w
       .findAll('button')
       .find((b) => b.text() === '张明')!

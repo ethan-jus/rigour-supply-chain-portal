@@ -99,6 +99,10 @@
   select option {
     background: #102b3b;
   }
+  .supply-report-table .performance-value {
+    color: var(--sales-mint, #50e3b3);
+    font-weight: 700;
+  }
   .blue {
     color: #479bff;
   }

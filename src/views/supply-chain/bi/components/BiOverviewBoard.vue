@@ -101,20 +101,21 @@
       <section id="overview-summary" class="overview-kpis" aria-label="经营指标">
         <article v-for="(kpi, index) in kpis" :key="kpi.code">
           <h2>{{ kpi.label }}</h2>
-          <p :class="['kpi-value', { blue: index === 0, cyan: index === 1 }]">
-            {{ index < 2 ? money(kpi.value) : count(kpi.value)
-            }}<small>{{ index < 2 ? amountUnit : index === 2 ? '家' : '单' }}</small>
+          <p :class="['kpi-value', { blue: index === 0, cyan: kpi.code === 'settledPerformance' }]">
+            {{ index < 3 ? moneyWan(kpi.value) : count(kpi.value)
+            }}<small>{{ index < 3 ? '万元' : index === 3 ? '家' : '单' }}</small>
           </p>
-          <div v-if="index === 2" class="repeat-inline">
+          <div v-if="index === 3" class="repeat-inline">
             复购客户 <b>{{ count(repeat) }}</b> 家
             <span
               >复购率 <b>{{ percentage(repeatRate) }}</b></span
             >
           </div>
-          <p class="kpi-comparison">
+          <p v-if="kpi.code !== 'settledPerformance'" class="kpi-comparison">
             {{ comparisonLabel }} <b>{{ changeLabel(kpi.value, kpi.previous) }}</b>
           </p>
           <p v-if="index === 1" class="metric-note">按到账日期，包含历史订单本期到账</p>
+          <p v-if="kpi.code === 'settledPerformance'" class="metric-note">按结清日期计入，含以前月份到账的贡献</p>
         </article>
       </section>
       <section id="overview-trend" class="overview-trend-goals" aria-label="趋势与指标">
@@ -224,13 +225,13 @@
                 <tr>
                   <th>排名</th>
                   <th>部门</th>
-                  <th>本期{{ cityReceipt ? '到账' : '交易额' }}<small>（万元）</small></th>
-                  <th v-if="!cityReceipt">本期回款额<small>（万元）</small></th>
+                  <th class="performance-value">绩效回款<small>（元）</small></th>
+                  <th>本期{{ cityReceipt ? '到账' : '交易额' }}<small>（元）</small></th>
+                  <th v-if="!cityReceipt">本期回款额<small>（元）</small></th>
                   <th v-if="!cityReceipt">本期回款率</th>
-                  <th>{{ annual ? '上年同期' : '上月同期' }}<small>（万元）</small></th>
-                  <th>增减额<small>（万元）</small></th>
-                  <th>绩效回款<small>（万元）</small></th>
-                  <th>回款指标<small>（万元）</small></th>
+                  <th>{{ annual ? '上年同期' : '上月同期' }}<small>（元）</small></th>
+                  <th>增减额<small>（元）</small></th>
+                  <th>回款指标<small>（元）</small></th>
                   <th>绩效达成率</th>
                 </tr>
               </thead>
@@ -256,10 +257,11 @@
                       {{ city.name }}
                     </button>
                   </th>
-                  <td :class="['amount-cell', { cyan: cityReceipt }]">{{ money(city.amount) }}</td>
-                  <td v-if="!cityReceipt" class="cohort-amount">{{ money(city.paid) }}</td>
+                  <td class="performance-value">{{ moneyYuan(city.performance) }}</td>
+                  <td :class="['amount-cell', { cyan: cityReceipt }]">{{ moneyYuan(city.amount) }}</td>
+                  <td v-if="!cityReceipt" class="cohort-amount">{{ moneyYuan(city.paid) }}</td>
                   <td v-if="!cityReceipt">{{ percentage(rate(city.paid, city.amount)) }}</td>
-                  <td>{{ money(city.previous) }}</td>
+                  <td>{{ moneyYuan(city.previous) }}</td>
                   <td
                     :class="{
                       negative:
@@ -269,11 +271,10 @@
                     {{
                       city.previous == null || city.amount == null
                         ? '—'
-                        : `${city.amount - city.previous > 0 ? '+' : ''}${money(city.amount - city.previous)}`
+                        : `${city.amount - city.previous > 0 ? '+' : ''}${moneyYuan(city.amount - city.previous)}`
                     }}
                   </td>
-                  <td>{{ money(city.performance) }}</td>
-                  <td>{{ city.target === 0 ? '不考核' : money(city.target) }}</td>
+                  <td>{{ city.target === 0 ? '不考核' : moneyYuan(city.target) }}</td>
                   <td>
                     <div class="city-completion">
                       <b>{{ percentage(rate(city.performance, city.target)) }}</b>
@@ -363,13 +364,13 @@
             <thead>
               <tr>
                 <th>{{ categoryMode ? '品类' : '商品名称' }}</th>
-                <th>订货行金额（{{ amountUnit }}）</th>
+                <th>订货行金额（元）</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="product in products" :key="product.dimensionCode">
                 <td>{{ product.dimensionName }}</td>
-                <td>{{ money(product.salesAmount) }}</td>
+                <td>{{ moneyYuan(product.salesAmount) }}</td>
               </tr>
             </tbody>
           </table>
@@ -624,11 +625,12 @@ const kpis = computed(() =>
   [
     { code: 'sales_amount', label: '本期交易额' },
     { code: 'receipt_amount', label: '本期到账' },
+    { code: 'settledPerformance', label: '绩效回款' },
     { code: 'cooperated_customer_count', label: '成交客户' },
     { code: 'order_count', label: '订单数' },
   ].map((row) => ({
     ...row,
-    value: metric(row.code),
+    value: row.code === 'settledPerformance' ? settledPerformance.value : metric(row.code),
     previous: meetingMetric(props.snapshot?.previous, row.code),
   })),
 )
@@ -762,7 +764,7 @@ const nonCitySummary = computed(() =>
         city.amount != null &&
         city.amount !== 0,
     )
-    .map((city) => `${city.name} ${money(city.amount)} 万元`)
+    .map((city) => `${city.name} ${moneyYuan(city.amount)} 元`)
     .join('；'),
 )
 const previewCount = 8

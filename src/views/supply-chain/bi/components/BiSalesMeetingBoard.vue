@@ -80,17 +80,17 @@
         <div class="sales-kpis">
           <article>
             <h3>本期交易额</h3>
-            <strong class="blue">{{ moneyYuan(metric('sales_amount')) }}<small>元</small></strong>
+            <strong class="blue">{{ moneyWan(metric('sales_amount')) }}<small>万元</small></strong>
             <p>{{ comparison }} {{ change('sales_amount') }}</p>
           </article>
           <article>
             <h3>本期到账</h3>
-            <strong class="mint">{{ moneyYuan(metric('receipt_amount')) }}<small>元</small></strong>
+            <strong class="mint">{{ moneyWan(metric('receipt_amount')) }}<small>万元</small></strong>
             <p>{{ comparison }} {{ change('receipt_amount') }}</p>
           </article>
           <article>
             <h3>本期绩效回款</h3>
-            <strong>{{ moneyYuan(teamPerformance) }}<small>元</small></strong>
+            <strong class="mint">{{ moneyWan(teamPerformance) }}<small>万元</small></strong>
             <p>按订单结清时的回款日期计入</p>
           </article>
           <article>
@@ -138,6 +138,7 @@
                 <tr>
                   <th>排名</th>
                   <th>销售 / 部门</th>
+                  <th class="performance-value">绩效回款(元)</th>
                   <th>{{ receiptRank ? '本期到账' : '本期交易额' }}(元)</th>
                   <template v-if="!receiptRank"
                     ><th>本期回款额(元)</th>
@@ -145,7 +146,6 @@
                   >
                   <th>{{ comparison }}(元)</th>
                   <th>增减额(元)</th>
-                  <th>绩效回款(元)</th>
                   <th v-if="!dayMode">回款指标(元)</th>
                   <th v-if="!dayMode">绩效达成率</th>
                 </tr>
@@ -162,6 +162,7 @@
                       }}<small v-if="row.employmentStatus === 'LEFT'">已离职</small></button
                     ><span class="sales-person-city">{{ row.city }}</span>
                   </td>
+                  <td class="performance-value">{{ moneyYuan(row.settledPerformance) }}</td>
                   <td :class="receiptRank ? 'mint' : 'blue'">{{ moneyYuan(row.amount) }}</td>
                   <template v-if="!receiptRank"
                     ><td>{{ moneyYuan(row.paid) }}</td>
@@ -169,7 +170,6 @@
                   >
                   <td>{{ moneyYuan(row.previous) }}</td>
                   <td :class="deltaClass(row.delta)">{{ signed(row.delta) }}</td>
-                  <td>{{ moneyYuan(row.settledPerformance) }}</td>
                   <td v-if="!dayMode">{{ row.target === 0 ? '不考核' : moneyYuan(row.target) }}</td>
                   <td v-if="!dayMode">
                     <div class="sales-completion">
@@ -232,28 +232,28 @@
         <section id="sales-performance" class="sales-kpis">
           <article>
             <h3>本期交易额</h3>
-            <strong class="blue">{{ moneyYuan(metric('sales_amount')) }}<small>元</small></strong>
+            <strong class="blue">{{ moneyWan(metric('sales_amount')) }}<small>万元</small></strong>
             <p>
-              {{ comparison }} {{ moneyYuan(previousMetric('sales_amount')) }} 元
+              {{ comparison }} {{ moneyWan(previousMetric('sales_amount')) }} 万元
               <b>{{ change('sales_amount') }}</b>
             </p>
           </article>
           <article>
             <h3>本期到账</h3>
-            <strong class="mint">{{ moneyYuan(personalReceipts) }}<small>元</small></strong>
+            <strong class="mint">{{ moneyWan(personalReceipts) }}<small>万元</small></strong>
             <p>
-              {{ comparison }} {{ moneyYuan(previousReceipts) }} 元
+              {{ comparison }} {{ moneyWan(previousReceipts) }} 万元
               <b>{{ percentageChange(personalReceipts, previousReceipts) }}</b>
             </p>
           </article>
           <article>
             <h3>本期绩效回款</h3>
-            <strong>{{ moneyYuan(person?.settledPerformance) }}<small>元</small></strong>
+            <strong class="mint">{{ moneyWan(person?.settledPerformance) }}<small>万元</small></strong>
             <p>按结清月份计入回款指标</p>
           </article>
           <article>
             <h3>累计待回款</h3>
-            <strong>{{ moneyYuan(person?.pendingAmount) }}<small>元</small></strong>
+            <strong>{{ moneyWan(person?.pendingAmount) }}<small>万元</small></strong>
             <p>截至当前，含往期未结订单</p>
           </article>
           <article>
@@ -333,10 +333,10 @@
                 <tr>
                   <th>月份</th>
                   <th>交易额(元)</th>
+                  <th class="performance-value">绩效回款(元)</th>
                   <th>本期到账(元)</th>
                   <th>本期回款额(元)</th>
                   <th>交易目标完成率</th>
-                  <th>绩效回款(元)</th>
                   <th>绩效达成率</th>
                 </tr>
               </thead>
@@ -348,6 +348,7 @@
                     </button>
                   </td>
                   <td>{{ moneyYuan(item.sales) }}</td>
+                  <td class="performance-value">{{ moneyYuan(item.settledPerformance) }}</td>
                   <td class="mint">{{ moneyYuan(item.receipts) }}</td>
                   <td>{{ moneyYuan(item.received) }}</td>
                   <td>
@@ -361,7 +362,6 @@
                       )
                     }}
                   </td>
-                  <td>{{ moneyYuan(item.settledPerformance) }}</td>
                   <td>
                     {{
                       percentage(
@@ -667,7 +667,7 @@ import 'element-plus/es/components/image/style/css'
 import { ArrowLeft, ArrowRight, Close, FullScreen, Refresh, Search } from '@element-plus/icons-vue'
 import EchartsChart from './EchartsChart.vue'
 import { businessMonthRange } from '@/utils/business-date'
-import { meetingMetric, moneyYuan, percentage, rate } from '../meeting-model'
+import { meetingMetric, money as moneyWan, moneyYuan, percentage, rate } from '../meeting-model'
 import { dashboardIndicators, overviewLine, targetGauge, collectionDonut, completionGradient } from '../overview-model'
 import {
   personalGoal,

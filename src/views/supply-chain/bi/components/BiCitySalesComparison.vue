@@ -27,12 +27,12 @@
           <tr>
             <th>排名</th>
             <th>销售人员</th>
+            <th class="performance-value">绩效回款<small>（元）</small></th>
             <th>本期{{ receipt ? '到账' : '交易额' }}<small>（元）</small></th>
             <th v-if="!receipt">本期回款额<small>（元）</small></th>
             <th v-if="!receipt">本期回款率</th>
             <th>{{ annual ? '上年同期' : '上月同期' }}<small>（元）</small></th>
             <th>增减额<small>（元）</small></th>
-            <th>绩效回款<small>（元）</small></th>
             <th>回款指标<small>（元）</small></th>
             <th>绩效达成率</th>
           </tr>
@@ -48,6 +48,7 @@
               >
             </td>
             <th>{{ row.name }}<small v-if="row.employmentStatus === 'LEFT'">已离职</small></th>
+            <td class="performance-value">{{ money(row.settledPerformance) }}</td>
             <td :class="['amount-cell', { cyan: receipt }]">{{ money(row.amount) }}</td>
             <td v-if="!receipt" class="cohort-amount">{{ money(row.paid) }}</td>
             <td v-if="!receipt">{{ percentage(rate(row.paid, row.amount)) }}</td>
@@ -66,7 +67,6 @@
                   : `${row.amount > row.previous ? '+' : ''}${money(row.amount - row.previous)}`
               }}
             </td>
-            <td>{{ money(row.settledPerformance) }}</td>
             <td>{{ row.target === 0 ? '不考核' : money(row.target) }}</td>
             <td>
               <div class="city-completion">

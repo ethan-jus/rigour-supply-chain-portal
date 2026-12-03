@@ -46,6 +46,8 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
       expect(wrapper.findAll('.goal-grid h3').map((heading) => heading.text())).toEqual([
         '销售额', '绩效回款', '杨掌柜销售额', '合作门店数',
       ])
+      expect(wrapper.findAll('.overview-kpis h2').map(el => el.text()).slice(0, 3)).toEqual(['本期交易额', '本期到账', '绩效回款'])
+      expect(wrapper.findAll('.overview-kpis article')[2]!.text()).toContain('0.10万元')
       expect(wrapper.get('#overview-cities').text()).toContain('绩效达成率')
       expect(wrapper.get('.goal-grid [aria-label^="绩效回款"]').attributes('aria-label')).toContain('25.0%')
       for (const tab of wrapper.findAll('#overview-cities .segmented button')) {
@@ -302,7 +304,7 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
     await payments.trigger('click')
     expect(table().text()).toContain('本期到账')
     expect(table().text()).not.toContain('本期回款率')
-    expect(table().find('tbody tr').text()).toContain('0.01') // 50 yuan in wan, rounded.
+    expect(table().find('tbody tr').text()).toContain('50.00')
     wrapper.unmount()
   })
   it('年/月和到账排名可切换，全年复购使用全年去重字段', async () => {
