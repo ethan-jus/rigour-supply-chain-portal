@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
+import { routerKey } from 'vue-router'
 import ElementPlus from 'element-plus'
 import PayrollPreparationPanel from '@/views/supply-chain/hr/components/PayrollPreparationPanel.vue'
 import {
@@ -22,6 +23,8 @@ vi.mock('@/composables/useSupplyPermissions', () => ({
 }))
 vi.mock('@/utils/business-dictionary', () => ({
   businessDictionaryLabel: (_m: string, _c: string, v: string) => v,
+  businessDictionaryItemName: () => '套',
+  loadBusinessDictionaries: vi.fn().mockResolvedValue(undefined),
 }))
 const Dialog = defineComponent({
   setup:
@@ -301,13 +304,46 @@ describe('选择核算人员', () => {
         employeeName: '已发放员工',
         savedStatus: 'PAID',
         issues: ['员工薪资标准未配置'],
-        calculation: { netPay: null, issues: ['员工薪资标准未配置'] },
+        calculation: {
+          netPay: null,
+          issues: ['员工薪资标准未配置'],
+          details: [{
+            sourceLineId: 'LINE-1',
+            orderNo: 'ORDER-1',
+            productName: '商品',
+            recipientRoleCode: 'SALES',
+            unitCode: 'SET',
+            quantity: 1,
+            released: null,
+            message: '未找到商品标准',
+            trace: {
+              diagnostic: {
+                originalSellerCode: 'SELLER',
+                recipientEmployeeCode: 'L',
+                closingPayerCode: 'L',
+                departmentId: 81,
+                departmentSource: 'ORDER_DEPARTMENT_AFTER_DEPARTURE',
+                fullyPaidDate: '2026-09-12',
+                ruleDate: '2026-09-12',
+                ruleVersion: 3,
+                ruleCode: 'RULE-SEP',
+                skuCode: 'SKU-1',
+                issueCode: 'PRODUCT_STANDARD_UNCONFIGURED',
+                orderAtUtc: '2026-09-01T01:02:03',
+              },
+            },
+          }],
+        },
         previousCalculation: { netPay: 8000 },
       },
     ] as never)
     const wrapper = mount(PayrollPreparationPanel, {
       props: { modelValue: true, month: '2026-09' },
-      global: { plugins: [ElementPlus], stubs: { ElDialog: Dialog } },
+      global: {
+        plugins: [ElementPlus],
+        stubs: { ElDialog: Dialog },
+        provide: { [routerKey as symbol]: { push: vi.fn() } },
+      },
     })
     try {
       await flushPromises()
@@ -320,6 +356,16 @@ describe('选择核算人员', () => {
       expect(previewPayroll).toHaveBeenCalledExactlyOnceWith('2026-09', ['L'])
       expect(calculatePayroll).not.toHaveBeenCalled()
       expect(wrapper.text()).toContain('应付 - 元')
+      await wrapper.findAll('button').find((b) => b.text() === '查看订单提成明细')!.trigger('click')
+      await flushPromises()
+      await wrapper.findAll('button').find((b) => b.text() === '查看依据')!.trigger('click')
+      expect(wrapper.text()).toContain('SELLER')
+      expect(wrapper.text()).toContain('原销售离职后沿用下单部门')
+      expect(wrapper.text()).toContain('RULE-SEP')
+      expect(wrapper.text()).toContain('SKU-1')
+      expect(wrapper.text()).toContain('2026-09-01 09:02:03')
+      expect(wrapper.text()).toContain('商品提成标准未配置（PRODUCT_STANDARD_UNCONFIGURED）')
+      expect(calculatePayroll).not.toHaveBeenCalled()
       await wrapper.setProps({ month: '2026-10' })
       await flushPromises()
       expect(wrapper.text()).not.toContain('应付 - 元')

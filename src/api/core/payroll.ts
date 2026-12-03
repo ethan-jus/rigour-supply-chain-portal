@@ -3,7 +3,7 @@ import type { PayrollSummary } from './payroll/models/PayrollSummary'
 import type { PayrollSchemeSnapshotView } from './payroll-scheme/models/PayrollSchemeSnapshotView'
 import type { PayrollDeterminationCommand } from './payroll/models/PayrollDeterminationCommand'
 import type { PayrollDeterminationView } from './payroll/models/PayrollDeterminationView'
-import type { PayrollCommissionTraceView } from './payroll-scheme/models/PayrollCommissionTraceView'
+import type { PayrollCommissionDiagnostic, PayrollCommissionTraceView } from './payroll-scheme/models/PayrollCommissionTraceView'
 import { apiClient } from './client'
 import { ApiError } from './error'
 import type { CostEmployee, CostAudit } from './cost'
@@ -326,8 +326,14 @@ export interface PayrollCommissionReview {
     previewAmount: number | null
     ruleName: string | null
     basis: string | null
+    diagnostic?: PayrollCommissionDiagnostic | null
   }[]
   issues: string[]
+  orderIssues?: {
+    orderNo?: string | null
+    diagnostic: PayrollCommissionDiagnostic
+    basis: string
+  }[]
 }
 export interface PayrollPage<T> {
   total: number

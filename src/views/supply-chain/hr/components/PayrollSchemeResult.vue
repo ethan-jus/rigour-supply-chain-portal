@@ -236,7 +236,7 @@ const basisRows = computed(() => {
       {
         name: '当月回款目标',
         value: payrollMoney(p.collectionTarget),
-        basis: '按入职自然月阶段匹配；首月回款免考核，新规则按在职自然日折算，手工目标不重复折算',
+        basis: '显示本次核算采用的阶段目标或人工核定值。首月免考时目标为 0',
       },
       {
         name: '当月整单付清业绩',

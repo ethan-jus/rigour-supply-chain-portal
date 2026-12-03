@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { PayrollDetail } from '@/api/core/payroll'
-import { commissionCategories, commissionCollections } from '@/utils/payroll-commission-detail'
+import {
+  commissionCategories,
+  commissionCollections,
+  commissionDiagnosticValue,
+} from '@/utils/payroll-commission-detail'
 const line = (overrides: Partial<PayrollDetail> = {}): PayrollDetail => ({
   sourceLineId: 'L1',
   orderNo: 'O1',
@@ -40,6 +44,16 @@ const line = (overrides: Partial<PayrollDetail> = {}): PayrollDetail => ({
   ...overrides,
 })
 describe('提成分类与订单证据', () => {
+  it('区分下单时任职、核实历史名册以及缺少城市证据', () => {
+    expect(commissionDiagnosticValue({ departmentSource: 'ORDER_TIME_ASSIGNMENT' }, 'departmentSource'))
+      .toBe('原销售下单时任职')
+    expect(commissionDiagnosticValue({ departmentSource: 'VERIFIED_ROSTER_CITY' }, 'departmentSource'))
+      .toBe('历史名册城市与订单城市一致')
+    expect(commissionDiagnosticValue({ issueCode: 'ORDER_ROSTER_CITY_MISMATCH' }, 'issueCode'))
+      .toBe('订单城市与历史名册城市不一致（ORDER_ROSTER_CITY_MISMATCH）')
+    expect(commissionDiagnosticValue({ orderAtUtc: '2026-09-01' }, 'orderAtUtc')).toBe('-')
+    expect(commissionDiagnosticValue({}, 'orderAtUtc')).toBe('-')
+  })
   it('金额按分汇总，角色分别展示，同订单在分类汇总中只计一次', () => {
     const rows = commissionCategories([
       line(),

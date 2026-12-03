@@ -159,6 +159,58 @@ describe('薪酬 Excel', () => {
     }
   })
 
+  it('新工资快照追加提成依据并保留旧金额、列序和历史空值', async () => {
+    const wage = record('PAYER')
+    const line = wage.calculation.details[0]!
+    line.trace = {
+      orderId: 'ORDER-0',
+      cityCode: 'DG',
+      variantId: 20,
+      baseAmount: 2.5,
+      rate: 4,
+      method: 'PERCENT',
+      fullyPaidDate: '2026-09-30',
+      refundedAmount: 0,
+      ruleCode: 'RULE',
+      schemeVersionId: 'VERSION-3',
+      originalLineId: line.sourceLineId,
+      diagnostic: {
+        originalSellerCode: 'SELLER',
+        recipientEmployeeCode: 'PAYER',
+        closingPayerCode: 'PAYER',
+        departmentId: 123,
+        departmentSource: 'ORDER_DEPARTMENT_AFTER_DEPARTURE',
+        orderDate: '2026-09-01',
+        ruleDate: '2026-09-30',
+        ruleVersionId: 'VERSION-3',
+        ruleVersion: 3,
+        skuCode: 'SKU-20',
+        orderAtUtc: '2026-09-01T01:02:03',
+      },
+    }
+    const workbook = await buildPayrollWorkbook([wage])
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await workbook.xlsx.writeBuffer())
+    const detail = restored.getWorksheet('商品提成明细')!
+    expect(detail.getCell('P2').value).toBe(0.1)
+    expect(detail.getCell('Q2').value).toBe(0.1)
+    expect(detail.getCell('U2').value).toBe('SKU-20')
+    expect(detail.getCell('W2').value).toBe('2026-09-01')
+    expect(detail.getCell('AA1').value).toBe('回款依据截止日期')
+    expect(detail.getCell('AB2').value).toBe('SELLER')
+    expect(detail.getCell('AC2').value).toBe('PAYER')
+    expect(detail.getCell('AE2').value).toBe('123')
+    expect(detail.getCell('AF2').value).toBe('原销售离职后沿用下单部门')
+    expect(detail.getCell('AG2').value).toBe('2026-09-30')
+    expect(detail.getCell('AH2').value).toBe('v3')
+    expect(detail.getCell('AK1').value).toBe('下单时间（北京时间）')
+    expect(detail.getCell('AK2').value).toBe('2026-09-01 09:02:03')
+    expect(detail.getCell('AK3').value).toBe('-')
+    expect(detail.getCell('AB3').value).toBe('-')
+    expect(detail.getCell('Q3').value).toBe(0.2)
+  })
+
   it('提成方法与表单选项一致，标准数值不换算为其他金额', async () => {
     const row = record('A')
     Object.assign(row.calculation.details[0]!, { trace: { method: 'PERCENT', rate: 4 } })
