@@ -1,6 +1,7 @@
 <template>
   <el-dialog
     model-value
+    :fullscreen="expanded"
     title="拜访详情"
     class="sales-visit-dialog"
     width="min(820px, calc(100vw - 24px))"
@@ -9,7 +10,7 @@
     @close="emit('close')"
   >
     <template #header="{ titleId }">
-      <h2 :id="titleId" class="dialog-title">拜访详情</h2>
+      <div class="dialog-header"><h2 :id="titleId" class="dialog-title">拜访详情</h2><el-button text :aria-pressed="expanded" @click="expanded = !expanded">{{ expanded ? '收起阅读' : '展开阅读' }}</el-button></div>
     </template>
     <button v-if="history" class="text-action history-back" @click="history = null">
       ‹ 返回本次拜访
@@ -43,7 +44,7 @@
         </div>
         <div>
           <dt>离店</dt>
-          <dd>{{ visit.departed ? fieldClock(visit.departed) : '拜访中' }}</dd>
+          <dd>{{ visitDepartureText(visit) }}</dd>
         </div>
         <div>
           <dt>停留</dt>
@@ -85,7 +86,7 @@
               </dd>
               <dt>已核材料</dt>
               <dd>
-                门头照 {{ visit.photos }} 张 · 录音 {{ visit.verifiedFiles }} / {{ visit.files }} 个
+                门头照 {{ visit.photos }} 张 · {{ visit.files ? '录音已同步' : '暂无录音' }}
               </dd>
               <dt>已核录音时长</dt>
               <dd>{{ recordings(visit.files, visit.verifiedFiles, visit.verifiedMillis) }}</dd>
@@ -146,6 +147,7 @@ import {
   toTrackVisit,
   visitAssessmentReason,
   visitDwellMinutes,
+  visitDepartureText,
   type ReportVisit,
 } from '@/api/core/sales-fieldwork-report'
 import { displayDateTime } from '@/utils/business-date'
@@ -169,6 +171,7 @@ const emit = defineEmits<{
   select: [row: ReportVisit]
   changed: []
 }>()
+const expanded = ref(false)
 const auth = useAuthStore()
 const owner = computed(() =>
   JSON.stringify([auth.user?.id, auth.user?.tenantId, auth.user?.permissions]),
@@ -250,6 +253,8 @@ watch(
   overflow: hidden;
   color: var(--el-text-color-primary);
 }
+:global(.el-dialog.sales-visit-dialog.is-fullscreen) { height: 100dvh; border-radius: 0; }
+.dialog-header { display: flex; align-items: center; justify-content: space-between; padding-right: 24px; }
 :global(.sales-visit-dialog .el-dialog__header) {
   padding: 16px 24px;
   border-bottom: 1px solid var(--el-border-color-lighter);

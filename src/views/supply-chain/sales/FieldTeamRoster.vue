@@ -36,12 +36,17 @@
                 '部门',
                 '出勤状态',
                 '签到 / 签退',
-                '拜访进展',
+                '拜访数',
+                '门店数',
+                '有效数',
                 '最近事件',
+                '轨迹里程',
+                '门店里程',
                 '操作',
               ]"
               :key="label"
               scope="col"
+              :title="columnHints[label]"
             >
               {{ label }}
             </th>
@@ -67,15 +72,21 @@
               }}</span>
             </td>
             <td>{{ fieldClock(firstIn) }}　/　{{ fieldClock(lastOut) }}</td>
-            <td>
-              <template v-if="person.visits.length"
-                >{{ person.visits.length }} 次 · {{ person.storeCount }} 家门店</template
-              ><template v-else>—</template><span v-if="visiting" class="in-visit">拜访中</span>
+            <td class="number">
+              {{ person.visits.length }}<span v-if="visiting" class="in-visit">拜访中</span>
             </td>
-            <td>
+            <td class="number">{{ person.storeCount }}</td>
+            <td class="number">{{ person.effectiveVisits }}</td>
+            <td class="latest-event" :title="latest?.text">
               <template v-if="latest"
                 ><time>{{ fieldClock(latest.at) }}</time> {{ latest.text }}</template
               ><template v-else>—</template>
+            </td>
+            <td class="number" :title="columnHints['轨迹里程']">
+              {{ person.summaryPending ? '计算中' : person.distanceMeters == null ? '无轨迹' : fieldDistance(person.distanceMeters, true) }}
+            </td>
+            <td class="number" :title="columnHints['门店里程']">
+              {{ person.storeDistanceMeters == null ? '坐标不足' : fieldDistance(person.storeDistanceMeters, true) }}
             </td>
             <td>
               <button
@@ -106,7 +117,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
-import { fieldClock } from '@/api/core/sales-fieldwork'
+import { fieldClock, fieldDistance } from '@/api/core/sales-fieldwork'
 import { type DailyReport, type ReportEmployee } from '@/api/core/sales-fieldwork-report'
 import teamIcons from '@/assets/icons/team-fieldwork.svg?no-inline'
 import { attendanceNames } from './team-attendance'
@@ -125,6 +136,13 @@ const emit = defineEmits<{
   page: [page: number]
   size: [size: number]
 }>()
+const columnHints: Record<string, string> = {
+  拜访数: '当日已开始的拜访次数，包含进行中的拜访',
+  门店数: '当日已到访门店去重数',
+  有效数: '达到有效标准的拜访次数',
+  轨迹里程: '当天已记录的轨迹距离总和，不含采样空档的参考连线',
+  门店里程: '按到访顺序累加相邻门店的坐标直线距离，不含签到到首店',
+}
 const rows = computed(() =>
   props.report.items.map((person) => {
     const punches = person.punches
@@ -182,7 +200,7 @@ const metrics = computed(() => {
       value: summary.stores,
       unit: '家',
       icon: 'stores',
-      hint: '已完成到店和离店的门店去重数',
+      hint: '当日已到访门店去重数',
     },
   ]
 })
@@ -275,7 +293,7 @@ const metrics = computed(() => {
   color: #18324a;
 }
 .team-table {
-  min-width: 840px;
+  min-width: 1180px;
   font-size: 14px;
   color: #18324a;
   white-space: nowrap;
@@ -300,6 +318,14 @@ const metrics = computed(() => {
 }
 .team-table tbody tr:hover {
   background: #f7faff;
+}
+.team-table .number {
+  font-variant-numeric: tabular-nums;
+}
+.latest-event {
+  max-width: 270px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .team-table time {
   margin-right: 3px;

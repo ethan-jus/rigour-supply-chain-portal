@@ -1,5 +1,5 @@
 import { apiClient } from './client'
-import type { FieldPersonDay, TrackVisit } from './sales-fieldwork'
+import { fieldClock, type FieldPersonDay, type TrackVisit } from './sales-fieldwork'
 import { verificationReason } from './visit-verification'
 
 export interface ReportVisit {
@@ -38,6 +38,7 @@ export interface ReportEmployee extends Omit<FieldPersonDay, 'checkedInAt' | 'ch
   city: string | null
   punchCount: number
   storeCount: number
+  storeDistanceMeters?: number | null
   effectiveVisits: number
   planned: number
   completedPlans: number
@@ -222,6 +223,9 @@ export function toTrackVisit(v: ReportVisit): TrackVisit {
     reviewStatus: v.assessment,
   }
 }
+export function visitDepartureText(visit: ReportVisit) {
+  return visit.departed ? fieldClock(visit.departed) : visit.status === 'CHECKED_IN' ? '拜访中' : '未记录'
+}
 export function visitDwellMinutes(visit: ReportVisit) {
   if (!visit.departed) return null
   const elapsed = Date.parse(visit.departed) - Date.parse(visit.arrived)
@@ -297,7 +301,7 @@ export function reportEvents(row: ReportEmployee) {
       title: v.store || v.customer || '门店待关联',
       at: v.arrived,
       ordinal: v.sequence,
-      tail: v.departed ? (visitDwellMinutes(v) ?? '—') + ' 分' : '进行中',
+      tail: v.departed ? (visitDwellMinutes(v) ?? '—') + ' 分' : visitDepartureText(v),
       visit: v,
     })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

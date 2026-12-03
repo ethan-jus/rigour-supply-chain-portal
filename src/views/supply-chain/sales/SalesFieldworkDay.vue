@@ -92,13 +92,15 @@
             <span><img :src="checkInIcon" alt="" />签到</span>
             <span><i>1</i>拜访顺序</span>
             <span><img :src="checkOutIcon" alt="" />签退</span>
+            <span><em class="route-solid"></em>实采轨迹</span>
+            <span v-if="referencePaths.length"><em class="route-dashed"></em>参考连线（不计里程）</span>
           </div>
           <small v-if="routeNotice" role="status">{{ routeNotice }}</small>
           <span v-if="track?.distanceAvailable"
-            >已记录里程 <strong>{{ fieldDistance(track.totalDistanceMeters, true) }}</strong></span
+            >轨迹里程 <strong>{{ fieldDistance(track.totalDistanceMeters, true) }}</strong></span
           >
           <span
-            >拜访总里程 <strong>{{ mileageSummary }}</strong></span
+            >门店里程 <strong>{{ mileageSummary }}</strong></span
           >
           <button
             v-if="playbackPoints.length > 1"
@@ -196,7 +198,7 @@
             }}</small>
             <small v-if="workbench && event.kind === 'visit'" class="visit-measures">
               <span v-if="canLocation" :title="event.segmentLabel"
-                >本段里程 {{ event.distance }}</span
+                >{{ event.segmentLabel ? event.segmentLabel + ' · 直线 ' + event.distance : event.distance }}</span
               >
               <span>{{ event.subtitle === '进行中' ? '停留中' : '停留 ' + event.subtitle }}</span>
             </small>
@@ -280,7 +282,7 @@
           </button>
           <span v-if="!workbench"
             >{{ fieldClock(currentVisit.arrived) }}–{{
-              currentVisit.departed ? fieldClock(currentVisit.departed) : '进行中'
+              visitDepartureText(currentVisit)
             }}</span
           >
         </footer>
@@ -367,6 +369,7 @@ import {
   fieldClock,
   fieldDistance,
   fieldMapPaths,
+  fieldReferencePaths,
   fieldworkTrack,
   type FieldPersonDay,
   type FieldTrack,
@@ -376,6 +379,7 @@ import {
   cityName,
   recordings,
   reportEvents,
+  visitDepartureText,
   visitAssessmentReason,
   workNames,
   type ReportEmployee,
@@ -412,9 +416,11 @@ const selectedEvent = ref(''),
   detail = ref<ReportVisit | null>(null),
   legIndex = ref(0)
 const activeLeg = computed(() => track.value?.legs[legIndex.value])
+const referencePaths = computed(() => track.value ? fieldReferencePaths(track.value) : [])
 const routeNotice = computed(() => {
   const data = track.value
   if (!data || !data.points.length) return ''
+  if (referencePaths.value.length) return '虚线连接采样空档，仅表示两点间方向，不代表实际路线'
   if (!data.distanceAvailable) return '有效定位不足，尚未形成轨迹'
   return data.gaps.length || data.rejectedPointCount ? '部分定位缺失，里程仅含已记录路段' : ''
 })
@@ -463,31 +469,14 @@ function coord(lon: number | null | undefined, lat: number | null | undefined): 
     ? [lon, lat]
     : null
 }
-const measuredDistances = computed(
-  () =>
-    new Map(
-      track.value?.segments
-        .filter((s) => s.distanceSource === 'OBSERVED_ESTIMATE')
-        .map((s) => [s.toVisitId, s.distanceMeters]),
-    ),
-)
+const storeSegments = computed(() => track.value?.segments.filter((s) => s.fromSequence > 0) ?? [])
+const storeDistances = computed(() => new Map(storeSegments.value.map((s) => [s.toVisitId, s.straightDistanceMeters])))
 const mileageSummary = computed(() => {
   const data = track.value
   if (!data) return loading.value ? '读取中' : '暂无数据'
-  if (!data.points.length) return '未收到轨迹采样'
-  const visits = props.daily?.visits.map((v) => v.id) ?? data.visits.map((v) => v.visitId)
-  if (!visits.length) return '暂无拜访'
-  const measured = visits.flatMap((id) =>
-    measuredDistances.value.has(id) ? [measuredDistances.value.get(id)!] : [],
-  )
-  if (!measured.length) return '采样不足'
-  const distance = fieldDistance(
-    measured.reduce((sum, meters) => sum + meters, 0),
-    true,
-  )
-  return measured.length === visits.length
-    ? distance
-    : distance + '（已记录 ' + measured.length + '/' + visits.length + ' 段）'
+  if (data.visits.length < 2) return '0 m'
+  if (storeSegments.value.length !== data.visits.length - 1 || storeSegments.value.some((s) => s.straightDistanceMeters == null)) return '门店坐标不足'
+  return fieldDistance(storeSegments.value.reduce((sum, s) => sum + s.straightDistanceMeters!, 0), true)
 })
 const events = computed<DisplayEvent[]>(() => {
   const data = track.value,
@@ -500,12 +489,9 @@ const events = computed<DisplayEvent[]>(() => {
   )
   data?.visits.forEach((v) => positions.set(v.visitId, coord(v.longitude, v.latitude)))
   const origins = new Map(
-    data?.segments.map((s) => [
+    data?.segments.filter((s) => s.fromSequence > 0).map((s) => [
       s.toVisitId,
-      (s.fromSequence === 0 ? '签到' : '第 ' + s.fromSequence + ' 站离店') +
-        ' → 第 ' +
-        s.toSequence +
-        ' 站到店',
+      '第 ' + s.fromSequence + ' 家 → 第 ' + s.toSequence + ' 家',
     ]),
   )
   const visitTypes = new Map(data?.visits.map((v) => [v.visitId, v.visitType]))
@@ -518,22 +504,16 @@ const events = computed<DisplayEvent[]>(() => {
           e.visit && props.workbench
             ? fieldClock(e.at) +
               ' – ' +
-              (e.visit.departed ? fieldClock(e.visit.departed) : '拜访中')
+              (visitDepartureText(e.visit))
             : fieldClock(e.at),
         title: e.title,
         visitType: ({ FIRST_VISIT: '初访', REVISIT: '回访' } as Record<string, string>)[
           visitTypes.get(e.id) ?? ''
         ],
         segmentLabel: origins.get(e.id),
-        distance: measuredDistances.value.has(e.id)
-          ? fieldDistance(measuredDistances.value.get(e.id), true)
-          : !data
-            ? loading.value
-              ? '读取中'
-              : '暂无数据'
-            : data.points.length
-              ? '采样不足'
-              : '无采样',
+        distance: e.id === data?.visits[0]?.visitId ? '首家门店' : storeDistances.value.get(e.id) != null
+          ? fieldDistance(storeDistances.value.get(e.id), true)
+          : !data ? (loading.value ? '读取中' : '暂无数据') : '门店坐标不足',
         subtitle: e.tail,
         reason: e.visit && e.visit.assessment !== 'VALID' ? visitAssessmentReason(e.visit) : '',
         position: positions.get(e.id) ?? null,
@@ -656,6 +636,7 @@ async function refreshMap() {
   const paths = fieldMapPaths(data.legs)
   if (
     !paths.length &&
+    !referencePaths.value.length &&
     !activeLeg.value?.points.length &&
     !events.value.some((event) => event.position)
   ) {
@@ -683,6 +664,9 @@ async function refreshMap() {
     }
     map.clearMap()
     const overlays: Overlay[] = []
+    for (const path of referencePaths.value)
+      overlays.push(new sdk.Polyline({ path, strokeColor: '#7a8998', strokeWeight: 3,
+        strokeStyle: 'dashed', strokeDasharray: [6, 6], showDir: false, zIndex: 60 }))
     const routeStyle = {
       showDir: true,
       dirColor: '#ffffff',
@@ -1548,4 +1532,9 @@ onBeforeUnmount(() => {
     min-height: max(320px, 52dvh);
   }
 }
+</style>
+
+<style scoped>
+.route-solid, .route-dashed { width: 20px; border-top: 3px solid #d32638; }
+.route-dashed { border-top: 3px dashed #7a8998; }
 </style>

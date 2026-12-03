@@ -10,12 +10,13 @@ export interface TrackLeg { confirmed?: boolean; points: Array<Pick<TrackPoint, 
 export interface TrackVisit { visitId: string; storeId: string | null; sequence: number; storeName: string; longitude: number | null; latitude: number | null; checkedInAt: string; checkedOutAt: string | null; dwellMinutes: number; reviewStatus: string; visitType: string }
 export interface FieldTrack {
   workDayId: string; businessDate: string; status: string; distanceAvailable: boolean; totalDistanceMeters: number; trackedDurationMinutes: number
+  references?: Array<{ points: TrackPoint[] }>
   rejectedPointCount?: number
   confirmedTrack?: boolean
   points: TrackPoint[]; legs: Array<{ distanceMeters: number; confirmed?: boolean; points: TrackPoint[] }>
   gaps: Array<{ from: string; to: string; reason: string }>
   punches: Array<{ eventType: string; clientOccurredAt: string; serverReceivedAt: string; longitude: number; latitude: number }>
-  visits: TrackVisit[]; segments: Array<{ fromSequence: number; toSequence: number; toVisitId: string; distanceMeters: number; distanceSource: string }>
+  visits: TrackVisit[]; segments: Array<{ fromSequence: number; toSequence: number; toVisitId: string; distanceMeters: number; distanceSource: string; straightDistanceMeters?: number | null }>
 }
 export function fieldworkTrack(profile: string, date: string, signal?: AbortSignal) {
   return apiClient.get(`/sales/management/profiles/${encodeURIComponent(profile)}/track`, { params: { date }, signal, errorFeedback: 'inline', cacheBypass: true }) as Promise<FieldTrack>
@@ -64,3 +65,12 @@ export function fieldMapPaths(legs: TrackLeg[]): Array<{ path: Array<[number, nu
   return routes
 }
 export function fieldStatus(status: string): string { return ({ ACTIVE: '外勤中', FINISHED: '已签退', NOT_STARTED: '未签到', MISSING_CHECK_OUT: '缺签退' } as Record<string, string>)[status] || '待核实' }
+
+// The server shares the same reference geometry with all three mobile platforms.
+// Reference paths are display-only and never included in measured mileage.
+export function fieldReferencePaths(track: FieldTrack): Array<Array<[number, number]>> {
+  return (track.references ?? []).flatMap((reference) => {
+    const valid = reference.points.every((p) => Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180 && Number.isFinite(p.latitude) && Math.abs(p.latitude) <= 90)
+    return valid && reference.points.length > 1 ? [reference.points.map((p): [number, number] => [p.longitude, p.latitude])] : []
+  })
+}

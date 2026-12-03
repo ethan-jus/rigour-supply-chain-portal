@@ -8,11 +8,23 @@ export interface RecordingClip {
   clipId: string
   clipIndex: number
   clientDurationMs: number | null
+  durationMs?: number | null
   uploadStatus: string
   verifyStatus?: string
   verifiedDurationMs?: number | null
 }
-export interface VisitRecordings { clips:RecordingClip[] }
+export interface VisitRecordings { clips:RecordingClip[]; recordingDurationMs?:number|null }
+export interface RecordingPlayback { version:string; durationMs:number; parts:{clipId:string;offsetMs:number;durationMs:number}[] }
+export function prepareRecording(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recordings/playback`,options(signal)) as Promise<RecordingPlayback> }
+export function recordingBlob(visit:string,version:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recordings/playback/${version}`,{...options(signal),responseType:'blob'}) as Promise<Blob> }
+export function recordingTranscript(analysis:VisitAnalysis|null,playback:RecordingPlayback|null):TranscriptSegment[] {
+  return playback?.parts.flatMap(part=>{
+    const clip=analysis?.clips.find(c=>c.clipId===part.clipId)
+    if(!clip)return []
+    const lines=clip.segments.length ? clip.segments : clip.transcript ? [{startMs:0,endMs:part.durationMs,text:clip.transcript,speakerId:null}] : []
+    return lines.filter(line=>line.startMs<part.durationMs).map(line=>({...line,startMs:part.offsetMs+line.startMs,endMs:part.offsetMs+Math.min(part.durationMs,line.endMs)}))
+  }) ?? []
+}
 export interface PhotoEvidence { evidenceId:string; captureSource:string; capturedAt:string; distanceToTargetMeters:number|null; evidenceStatus:string }
 const options=(signal?:AbortSignal)=>({signal,cacheBypass:true,errorFeedback:'inline' as const})
 export function visitAnalysis(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recording-analysis`,options(signal)) as Promise<VisitAnalysis> }

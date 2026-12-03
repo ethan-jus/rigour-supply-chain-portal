@@ -35,7 +35,7 @@
         aria-label="录音进度"
         :aria-valuetext="audioClock(dragTime ?? elapsed)"
         min="0"
-        :max="listedMillis || total || 1"
+        :max="total || 1"
         step="1000"
         :value="dragTime ?? elapsed"
         :disabled="!canSeek || loading"
@@ -76,7 +76,9 @@ import waveform from '@/assets/icons/fieldwork/audio-lines.svg'
 import { Loading, RefreshLeft, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import {
   audioClock,
-  evidenceBlob,
+  recordingBlob,
+  prepareRecording,
+  type RecordingPlayback,
   visitRecordings,
   type RecordingClip,
 } from '@/api/core/sales-fieldwork-review'
@@ -96,13 +98,14 @@ const elapsed = ref(0)
 const dragTime = ref<number | null>(null)
 const rate = ref(1)
 const canSeek = computed(
-  () => listedMillis.value != null || (clips.value.length === 1 && !!total.value),
+  () => playback.value != null,
 )
 watch(rate, (value) => {
   if (audio.value) audio.value.playbackRate = value
 })
 const listedMillis = ref<number | null>(null)
-const total = computed(() => props.totalMillis || listedMillis.value)
+const total = computed(() => playback.value?.durationMs ?? listedMillis.value ?? props.totalMillis)
+const playback = ref<RecordingPlayback | null>(null)
 const error = ref('')
 const label = computed(
   () =>
@@ -116,7 +119,7 @@ const lifetime = new AbortController()
 let metadata: Promise<RecordingClip[]> | undefined
 
 function duration(clip: RecordingClip) {
-  return (clip.verifyStatus === 'VERIFIED' && clip.verifiedDurationMs) || clip.clientDurationMs
+  return clip.durationMs ?? clip.clientDurationMs
 }
 
 function getClips() {
@@ -139,13 +142,10 @@ function getClips() {
 onMounted(() => {
   if (!props.totalMillis) void getClips().catch(() => {})
 })
-const clips = ref<RecordingClip[]>([])
-let index = 0
 let url = ''
-let segmentStart = 0
 function updateProgress() {
   if (url && audio.value && audio.value.readyState >= 1)
-    elapsed.value = Math.min(total.value ?? Infinity, segmentStart + audio.value.currentTime * 1000)
+    elapsed.value = Math.min(total.value ?? Infinity, audio.value.currentTime * 1000)
 }
 function release() {
   const el = audio.value
@@ -160,8 +160,7 @@ function release() {
 function reset() {
   request?.abort()
   release()
-  clips.value = []
-  index = segmentStart = elapsed.value = 0
+  elapsed.value = 0
   dragTime.value = null
   playing.value = loading.value = false
   error.value = ''
@@ -176,34 +175,17 @@ async function play(target?: number, resume = true) {
   loading.value = true
   error.value = ''
   try {
-    const received = await getClips()
+    playback.value ??= await prepareRecording(props.visit,current.signal)
     if (current.signal.aborted) return
-    clips.value = received
-    let offset: number | undefined
-    if (target != null) {
-      let next = 0
-      let start = 0
-      while (next + 1 < received.length) {
-        const length = duration(received[next]!)
-        if (!length || target < start + length) break
-        start += length
-        next++
-      }
-      if (next !== index) release()
-      index = next
-      segmentStart = start
-      elapsed.value = target
-      offset = (target - start) / 1000
-    }
-    const clip = received[index]
-    if (!clip) throw new Error('暂无可播放录音')
+    const offset = target == null ? elapsed.value / 1000 : target / 1000
     if (!url || audio.value?.error) {
       release()
-      const blob = await evidenceBlob(props.visit, 'recordings/clips', clip.clipId, current.signal)
+      const blob = await recordingBlob(props.visit,playback.value.version,current.signal)
       if (current.signal.aborted || !audio.value) return
       url = URL.createObjectURL(blob)
       audio.value.src = url
     }
+    if(target!=null)elapsed.value=target
     if (audio.value) {
       if (offset != null) audio.value.currentTime = offset
       audio.value.playbackRate = rate.value
@@ -228,19 +210,9 @@ function toggle() {
   }
 }
 function advance() {
-  if (!props.active) return
-  if (index + 1 === clips.value.length) {
-    elapsed.value = total.value ?? elapsed.value
-    index = segmentStart = 0
-    release()
-    playing.value = false
-    return
-  }
-  segmentStart += duration(clips.value[index]!) || (audio.value?.currentTime || 0) * 1000
-  elapsed.value = segmentStart
-  ++index
-  release()
-  void play()
+  elapsed.value = 0
+  playing.value = false
+  if(audio.value)audio.value.currentTime=0
 }
 watch(
   () => props.active,
