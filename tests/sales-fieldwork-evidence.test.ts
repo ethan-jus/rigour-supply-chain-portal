@@ -19,8 +19,8 @@ it('离开详情时迟到的媒体响应不能恢复播放器',async()=>{permiss
 
 it('管理端只读取统一转写结果，查看与搜索不发起识别或重复保存',async()=>{
  permissions.add('sales:recording:sensitive:play')
- api.get.mockImplementation((url:string)=>Promise.resolve(url.endsWith('/recordings/playback')?{version:'whole',durationMs:193600,parts:[{clipId:'shared-clip',offsetMs:0,durationMs:193600}]}:url.endsWith('/recordings')?{clips:[{clipId:'shared-clip',clipIndex:0,clientDurationMs:193600}]}:{visitId:'visit',processingEnabled:true,speakers:[{id:1,name:'陈小明',role:'SALESPERSON'}],clips:[{clipId:'shared-clip',status:'SUCCEEDED',transcript:'同一份持久化原文',segments:[{startMs:38000,endMs:42000,text:'同一份持久化原文',speakerId:1}],summaryStatus:'NOT_REQUESTED'}]}))
- const w=render();await flushPromises();expect(w.text()).toContain('同一份持久化原文');expect(w.text()).toContain('陈小明：');expect(w.text()).not.toContain('暂无摘要')
+ api.get.mockImplementation((url:string)=>Promise.resolve(url.endsWith('/recordings/playback')?{version:'whole',durationMs:193600,parts:[{clipId:'shared-clip',offsetMs:0,durationMs:193600}]}:url.endsWith('/recordings')?{clips:[{clipId:'shared-clip',clipIndex:0,clientDurationMs:193600}]}:{visitId:'visit',processingEnabled:true,speakers:[{id:1,name:'陈小明',role:'SALESPERSON'},{id:0,name:'客1',role:'UNKNOWN'}],clips:[{clipId:'shared-clip',status:'SUCCEEDED',transcript:'同一份持久化原文',segments:[{startMs:38000,endMs:42000,text:'同一份持久化原文',speakerId:1},{startMs:42000,endMs:45000,text:'下午客人最多',speakerId:0},{startMs:46000,endMs:48000,text:'同时讲话',speakerId:null}],summaryStatus:'NOT_REQUESTED'}]}))
+ const w=render();await flushPromises();expect(w.text()).toContain('同一份持久化原文');expect(w.text()).toContain('陈小明：');expect(w.text()).toContain('客1：');expect(w.text()).toContain('待辨认：');expect(w.text()).not.toContain('暂无摘要')
  expect(api.get).toHaveBeenCalledWith('/sales/management/visits/visit/recording-analysis',expect.objectContaining({cacheBypass:true}));expect(api.post).not.toHaveBeenCalled();w.unmount()
 })
 

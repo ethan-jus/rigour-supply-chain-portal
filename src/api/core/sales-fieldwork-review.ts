@@ -44,5 +44,5 @@ export function audioClock(ms:number) { const seconds=Math.max(0,Math.floor(ms/1
 
 export interface RecordingSpeaker { id:number; name:string; role:string }
 export function recordingSpeaker(id:number|null,speakers:RecordingSpeaker[]) {
-  return id==null?'':speakers.find(s=>s.id===id)?.name||''
+  return speakers.find(s=>s.id===id)?.name || '待辨认'
 }

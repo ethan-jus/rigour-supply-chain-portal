@@ -90,11 +90,14 @@
         <footer class="map-foot">
           <div class="map-key" aria-label="地图图例">
             <span><img :src="checkInIcon" alt="" />签到</span>
-            <span><i>1</i>拜访顺序</span>
+            <span><i>1</i>门店</span>
+            <span><b class="action-key arrival">到</b>开始拜访</span>
+            <span><b class="action-key departure">离</b>结束拜访</span>
             <span><img :src="checkOutIcon" alt="" />签退</span>
             <span><em class="route-solid"></em>实采轨迹</span>
             <span v-if="referencePaths.length"><em class="route-dashed"></em>参考连线（不计里程）</span>
           </div>
+          <small v-if="track?.reportOverdue" role="status">设备暂无轨迹上报 · {{ track.lastReportAt ? '最近收到 ' + fieldClock(track.lastReportAt) : '本次签到后尚未收到轨迹' }} · 原因待确认</small>
           <small v-if="routeNotice" role="status">{{ routeNotice }}</small>
           <span v-if="track?.distanceAvailable"
             >轨迹里程 <strong>{{ fieldDistance(track.totalDistanceMeters, true) }}</strong></span
@@ -111,6 +114,14 @@
             {{ playing ? '暂停' : '回放' }}
           </button>
         </footer>
+        <section v-if="selectedStop && canLocation" class="visit-action-details" aria-label="拜访动作位置">
+          <strong>{{ selectedStop.status === 'CANCELLED' ? '已取消' : '第 ' + selectedStop.sequence + ' 站' }} · {{ selectedStop.storeName }}</strong>
+          <template v-for="type in displayedActionTypes(selectedStop)" :key="type">
+            <button v-if="actionAt(selectedStop, type)" type="button" class="day-link"
+              @click="focusAction(selectedStop, actionAt(selectedStop, type)!)">{{ actionDescription(actionAt(selectedStop, type)!) }}</button>
+            <span v-else>{{ actionNames[type] }} · {{ type === 'CHECK_OUT' && !selectedStop.checkedOutAt && selectedStop.status === 'CHECKED_IN' ? '进行中' : '未取得动作定位' }}</span>
+          </template>
+        </section>
       </section>
       <section v-else class="day-summary">
         <header><strong>作业摘要</strong><small>暂无精确轨迹查看权限</small></header>
@@ -374,6 +385,8 @@ import {
   type FieldPersonDay,
   type FieldTrack,
   type TrackPoint,
+  type TrackVisit,
+  type TrackVisitAction,
 } from '@/api/core/sales-fieldwork'
 import {
   cityName,
@@ -520,6 +533,30 @@ const events = computed<DisplayEvent[]>(() => {
       }))
     : []
 })
+const mapStops = computed(() => track.value ? [...track.value.visits, ...(track.value.cancelledVisits ?? [])] : [])
+const selectedStop = computed(() => mapStops.value.find(v => v.visitId === selectedEvent.value))
+const actionNames = { CHECK_IN: '开始拜访', CHECK_OUT: '结束拜访', CANCEL: '取消拜访', INTERRUPT: '异常结束' }
+function displayedActionTypes(visit: TrackVisit): TrackVisitAction['type'][] {
+  const terminal = visit.status === 'CANCELLED' ? 'CANCEL' : visit.endReason === 'PERMISSION_LOST' ? 'INTERRUPT' : 'CHECK_OUT'
+  return terminal !== 'CHECK_OUT' && visit.actions?.some(a => a.type === 'CHECK_OUT')
+    ? ['CHECK_IN', 'CHECK_OUT', terminal] : ['CHECK_IN', terminal]
+}
+function actionAt(visit: TrackVisit, type: TrackVisitAction['type']) {
+  return visit.actions?.find(action => action.type === type && coord(action.longitude, action.latitude))
+}
+function actionDescription(action: TrackVisitAction) {
+  const name = actionNames[action.type]
+  const distance = action.distanceMeters == null ? '距店未知' : '距店 ' + Math.round(action.distanceMeters) + ' 米'
+  const accuracy = action.accuracyMeters == null ? '' : ' · 定位精度约 ' + Math.round(action.accuracyMeters) + ' 米'
+  return name + ' ' + fieldClock(action.occurredAt ?? action.receivedAt) + ' · ' + distance + accuracy
+}
+function focusAction(visit: TrackVisit, action: TrackVisitAction) {
+  selectedEvent.value = visit.visitId
+  choices.value = []
+  selectPin()
+  const position = coord(action.longitude, action.latitude)
+  if (position) map?.setZoomAndCenter(18, position)
+}
 const punchCount = computed(() => props.daily?.punchCount ?? track.value?.punches.length ?? 0)
 const visitCount = computed(() => props.daily?.visits.length ?? track.value?.visits.length ?? 0)
 const choices = ref<DisplayEvent[]>([]),
@@ -638,7 +675,7 @@ async function refreshMap() {
     !paths.length &&
     !referencePaths.value.length &&
     !activeLeg.value?.points.length &&
-    !events.value.some((event) => event.position)
+    !events.value.some((event) => event.position) && !mapStops.value.some(v => v.actions?.some(a => coord(a.longitude, a.latitude)))
   ) {
     mapMessage.value = '当天暂无可用位置'
     return
@@ -709,6 +746,34 @@ async function refreshMap() {
         })
         overlays.push(m)
       }
+    // Co-located actions share one marker so each remains selectable.
+    const actionGroups = new Map<string, { stop: TrackVisit; action: TrackVisitAction }[]>()
+    for (const stop of mapStops.value) for (const action of stop.actions ?? []) {
+      const position = coord(action.longitude, action.latitude)
+      if (!position) continue
+      const key = position.join(',')
+      const group = actionGroups.get(key) ?? []
+      group.push({ stop, action })
+      actionGroups.set(key, group)
+    }
+    for (const group of actionGroups.values()) {
+      const node = document.createElement('div')
+      node.className = 'scdp-visit-actions'
+      for (const { stop, action } of group) {
+        const pin = document.createElement('button')
+        pin.type = 'button'
+        pin.className = action.type === 'CHECK_IN' ? 'arrival' : 'departure'
+        const mark = { CHECK_IN: '到', CHECK_OUT: '离', CANCEL: '取消', INTERRUPT: '异常离' }[action.type]
+        pin.textContent = stop.status === 'CANCELLED' ? (action.type === 'CANCEL' ? '取消' : mark + '·取消') : mark + stop.sequence
+        pin.title = stop.storeName + ' · ' + actionDescription(action)
+        pin.setAttribute('aria-label', pin.title)
+        pin.addEventListener('click', () => focusAction(stop, action))
+        node.append(pin)
+      }
+      const first = group[0]!.action
+      overlays.push(new sdk.Marker({ position: [first.longitude, first.latitude], content: node,
+        anchor: 'bottom-center', offset: new sdk.Pixel(0, -9), zIndex: 155 }))
+    }
     const punches = events.value.filter((e) => e.kind === 'punch')
     const start = punches.find((e) => e.mark === '签')
     const end = punches.at(-1)?.mark === '退' ? punches.at(-1) : undefined
@@ -1257,6 +1322,12 @@ onBeforeUnmount(() => {
   outline: 2px solid #286899;
   outline-offset: -2px;
 }
+.visit-action-details { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; border-top: 1px solid var(--map-line); font-size: 12px; }
+:global(.scdp-visit-actions) { display: flex; gap: 2px; }
+:global(.scdp-visit-actions button), .action-key { border: 1px solid white; border-radius: 4px; padding: 2px 5px; color: white; white-space: nowrap; font-weight: 600; }
+:global(.scdp-visit-actions button) { cursor: pointer; }
+:global(.scdp-visit-actions .arrival), .action-key.arrival { background: #126950; }
+:global(.scdp-visit-actions .departure), .action-key.departure { background: #954600; }
 :global(.scdp-route-marker) {
   display: flex;
   gap: 1px;

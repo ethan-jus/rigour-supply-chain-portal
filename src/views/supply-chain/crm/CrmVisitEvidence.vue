@@ -2,7 +2,7 @@
   <el-button v-if="canPhoto || canAudio" link type="primary" @click="openEvidence"
     >查看采集证据</el-button
   >
-  <el-dialog v-model="open" title="拜访采集证据" width="640px" append-to-body @closed="clear">
+  <el-dialog v-model="open" title="拜访采集证据" width="640px" :fullscreen="expanded" append-to-body @closed="clear">
 
     <p v-if="loading">正在读取证据…</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -27,18 +27,16 @@
       </div>
     </section>
     <section v-if="canAudio && recordings">
-      <h4>录音 · {{ recordings.clipCount }} 段</h4>
+      <h4>拜访录音<span v-if="playback"> · {{ audioClock(playback.durationMs) }}</span></h4>
       <p v-if="!recordings.clips.length">尚未上传录音</p>
-      <div v-for="clip in recordings.clips" :key="clip.clipId" class="evidence-item">
-        <p>第 {{ clip.clipIndex }} 段 · {{ time(clip.createdAt) }}</p>
-        <el-button
-          v-if="!urls[clip.clipId]"
-          :loading="loadingMedia === clip.clipId"
-          @click="loadMedia(clip.clipId, 'audio')"
-          >读取录音</el-button
-        >
-        <audio v-else :src="urls[clip.clipId]" controls preload="metadata" />
-        <div v-for="line in analysis?.clips.find(item=>item.clipId===clip.clipId)?.segments||[]" :key="`${line.startMs}-${line.endMs}`" class="transcript-line"><time>{{ audioClock(line.startMs) }}</time><strong v-if="line.speakerId!=null">{{ recordingSpeaker(line.speakerId,analysis?.speakers||[]) }}：</strong><span>{{ line.text }}</span></div>
+      <div v-if="playback" class="evidence-item">
+        <el-button v-if="!urls[playback.version]" :loading="loadingMedia === playback.version"
+          @click="loadMedia(playback.version, 'audio')">读取完整录音</el-button>
+        <audio v-else :src="urls[playback.version]" controls preload="metadata" />
+        <el-button v-if="lines.length" link @click="expanded = !expanded">{{ expanded ? '收起全文' : '展开全文' }}</el-button>
+        <div v-for="(line, index) in lines" :key="index" class="transcript-line">
+          <time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId, analysis?.speakers || []) }}：</strong><span>{{ line.text }}</span>
+        </div>
       </div>
     </section>
   </el-dialog>
@@ -46,7 +44,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { visitAnalysis,audioClock,recordingSpeaker,type VisitAnalysis } from '@/api/core/sales-fieldwork-review'
+import { visitAnalysis, visitRecordings, prepareRecording, recordingBlob, recordingTranscript, audioClock,
+  recordingSpeaker, type VisitAnalysis, type VisitRecordings, type RecordingPlayback } from '@/api/core/sales-fieldwork-review'
 import { apiClient } from '@/api/core/client'
 import { useWorkspaceMediaVisibility } from '@/utils/background-media'
 const props = defineProps<{ captureId: string; permissions: string[] }>()
@@ -60,10 +59,6 @@ interface Photos {
     evidenceStatus: string
   }[]
 }
-interface Recordings {
-  clipCount: number
-  clips: { clipId: string; clipIndex: number; createdAt: string }[]
-}
 const allowed = (permission: string) =>
   props.permissions.includes(permission) || props.permissions.includes('*:*:*')
 const canPhoto = computed(() => allowed('sales:evidence:sensitive:read'))
@@ -74,7 +69,10 @@ const open = ref(false),
   loadingMedia = ref(''),
   error = ref('')
 const photos = ref<Photos | null>(null),
-  recordings = ref<Recordings | null>(null)
+  recordings = ref<VisitRecordings | null>(null)
+const playback = ref<RecordingPlayback | null>(null)
+const lines = computed(() => recordingTranscript(analysis.value, playback.value))
+const expanded = ref(false)
 const urls = ref<Record<string, string>>({})
 let generation = 0
 let evidenceRequest: AbortController | undefined
@@ -90,6 +88,8 @@ function clear() {
   analysis.value = null
   photos.value = null
   recordings.value = null
+  playback.value = null
+  expanded.value = false
   loadingMedia.value = ''
   loading.value = false
 }
@@ -110,8 +110,13 @@ async function openEvidence() {
     )
   if (canAudio.value)
     jobs.push(
-      apiClient.get<Recordings>(`${base()}/recordings`, { signal, stayOnUnauthorized: true }).then((v) => {
-        if (current === generation) recordings.value = v
+      visitRecordings(props.captureId, signal).then(async (value) => {
+        if (current !== generation) return
+        recordings.value = value
+        if (value.clips.length) {
+          const audio = await prepareRecording(props.captureId, signal)
+          if (current === generation) playback.value = audio
+        }
       }),
     )
   if(canAudio.value) jobs.push(visitAnalysis(props.captureId, signal).then(value=>{if(current===generation)analysis.value=value}))
@@ -129,12 +134,11 @@ async function loadMedia(id: string, kind: 'photo' | 'audio') {
   loadingMedia.value = id
   error.value = ''
   try {
-    const path = kind === 'photo' ? 'evidence/photos' : 'recordings/clips'
-    const blob = await apiClient.get<Blob>(`${base()}/${path}/${encodeURIComponent(id)}`, {
-      responseType: 'blob',
-      signal: evidenceRequest?.signal,
-      stayOnUnauthorized: true,
-    })
+    const blob = kind === 'audio'
+      ? await recordingBlob(props.captureId, id, evidenceRequest?.signal)
+      : await apiClient.get<Blob>(`${base()}/evidence/photos/${encodeURIComponent(id)}`, {
+          responseType: 'blob', signal: evidenceRequest?.signal, stayOnUnauthorized: true,
+        })
     if (current === generation) urls.value[id] = URL.createObjectURL(blob)
   } catch (e) {
     if (current === generation) error.value = message(e)

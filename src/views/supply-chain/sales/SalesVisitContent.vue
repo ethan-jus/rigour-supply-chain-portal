@@ -43,7 +43,7 @@
           v-if="visit.result && (form.contacted || visit.result !== form.noContactDetail)"
           class="note"
         >
-          <span>补充记录</span>{{ visit.result }}
+          <span>{{ form.contacted ? '沟通要点' : '补充记录' }}</span>{{ visit.result }}
         </p>
       </section>
       <section v-if="form.contacted">

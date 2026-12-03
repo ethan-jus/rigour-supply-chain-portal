@@ -5,6 +5,12 @@
     <template v-else>
       <div class="case-options"><button v-for="item in cases" :key="item.id" :class="{active:chosen?.id===item.id}" @click="select(item)"><span>{{ item.title }}</span><el-tag size="small" :type="item.status==='RESOLVED'?'success':'warning'">{{ caseStatus(item.status) }}</el-tag></button></div>
       <template v-if="chosen">
+        <div v-if="permissionEvidence" class="case-section">
+          <strong>设备权限记录</strong>
+          <p>手机检测 {{ displayDateTime(permissionEvidence.observedAt) }}</p>
+          <p>服务端收到 {{ displayDateTime(permissionEvidence.receivedAt) }}</p>
+          <p>{{ permissionEvidence.recoveredAt ? '手机确认恢复 ' + displayDateTime(permissionEvidence.recoveredAt) : '尚未收到恢复回执' }}</p>
+        </div>
         <div class="case-section"><strong>员工说明</strong><p v-if="!statements.length" class="muted">{{ chosen.status==='AWAITING_STATEMENT'?'等待员工补充说明':'暂无说明' }}</p><article v-for="event in statements" :key="event.id" class="case-statement"><time>{{ displayDateTime(event.createdAt) }}</time><p>{{ event.note }}</p></article></div>
         <div v-if="canWrite" class="case-section"><strong>风控处理</strong><el-radio-group v-model="decision"><el-radio value="CLEARED">排除疑点</el-radio><el-radio value="NEEDS_INFO">待补充</el-radio><el-radio value="CONFIRMED">确认异常</el-radio></el-radio-group><el-input v-model="note" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="填写核查依据" /><el-alert v-if="error" :title="error" type="error" :closable="false" /><div class="case-actions"><el-button type="primary" :loading="saving" :disabled="!note.trim()" @click="save">保存核查</el-button><el-button :disabled="saving||!note.trim()" @click="requestStatement">请销售说明</el-button></div></div>
         <el-collapse class="case-history"><el-collapse-item title="处理记录" name="history"><article v-for="event in reviews" :key="event.id"><span>{{ decisionLabel(event.decision) }}</span><time>{{ displayDateTime(event.createdAt) }}</time><p>{{ event.note }}</p></article><p v-if="!reviews.length" class="muted">暂无处理记录</p></el-collapse-item></el-collapse>
@@ -20,6 +26,15 @@ import { caseStatus, saveCaseReview, type FieldworkCase } from '@/api/core/sales
 const props=defineProps<{cases:FieldworkCase[]}>(),emit=defineEmits<{changed:[item:FieldworkCase]}>()
 const auth=useAuthStore(),selected=ref(''),decision=ref('NEEDS_INFO'),note=ref(''),saving=ref(false),error=ref('')
 const chosen=computed(()=>props.cases.find(c=>c.id===selected.value)||props.cases[0]||null)
+const permissionEvidence=computed(() => {
+  const item = chosen.value
+  if (!item || !['LOCATION_PERMISSION_REVOKED','LOCATION_NOT_AUTHORIZED','LOCATION_FOREGROUND_ONLY','LOCATION_SERVICE_DISABLED','MICROPHONE_PERMISSION_DENIED'].includes(item.kind)) return null
+  try {
+    const evidence = JSON.parse(item.evidenceJson)
+    return typeof evidence?.observedAt === 'string' && typeof evidence.receivedAt === 'string'
+      ? evidence as { observedAt: string; receivedAt: string; recoveredAt?: string } : null
+  } catch { return null }
+})
 const statements=computed(()=>chosen.value?.events.filter(e=>e.employeeStatement)||[]),reviews=computed(()=>chosen.value?.events.filter(e=>!e.employeeStatement)||[])
 const canWrite=computed(()=>auth.hasPermission('sales:risk:write'))
 const owner=computed(()=>JSON.stringify([auth.user?.tenantId,auth.user?.id,auth.user?.permissions]))

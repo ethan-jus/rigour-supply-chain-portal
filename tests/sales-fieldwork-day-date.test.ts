@@ -48,3 +48,24 @@ it('当天禁用后一日，清空日期恢复当前值', async () => {
   expect(picker.emitted('change')).toBeUndefined()
   picker.unmount()
 })
+
+it('团队成员默认读取最新档案，点击表头重置分页并切换全量排序方向', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/team', name: 'SupplySalesDashboard', component: Fieldwork },
+      { path: '/visits', name: 'SupplySalesVisitsRecords', component: { template: '<div />' } }],
+  })
+  await router.push({ path: '/team', query: { date: '2026-12-02', page: '2', status: 'ACTIVE' } })
+  const { report } = await import('./fixtures/fieldwork-mileage')
+  get.mockResolvedValue({ ...report, total: 30 })
+  const page = mount(Fieldwork, { shallow: true, global: { plugins: [router] } })
+  await flushPromises()
+  const params = () => get.mock.lastCall?.[1].params
+  expect(params()).toMatchObject({ sort: 'created', ascending: false, page: 2 })
+  for (const ascending of [false, true]) {
+    page.getComponent({ name: 'FieldTeamRoster' }).vm.$emit('sort', 'stay')
+    await flushPromises()
+    expect(params()).toMatchObject({ sort: 'stay', ascending, page: 1, status: 'ACTIVE', date: '2026-12-02' })
+  }
+  page.unmount()
+})

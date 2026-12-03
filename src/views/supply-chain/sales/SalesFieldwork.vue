@@ -322,6 +322,9 @@
       v-if="tab === 'overview' && report"
       :report="report"
       :avatar-style="avatarStyle"
+      :sort="rosterSort"
+      :ascending="rosterAscending"
+      @sort="sortRoster"
       :page="page"
       :size="size"
       :status="reportFilters.status"
@@ -640,7 +643,16 @@ const reportFilters = computed(() => ({
   page: tab.value === 'day' ? 1 : page.value,
   size: tab.value === 'day' ? 1 : size.value,
 }))
-const reportKey = computed(() => JSON.stringify(reportFilters.value))
+const rosterSort = computed(() => q('rosterSort') || 'created')
+const rosterAscending = computed(() => q('rosterAscending') === '1')
+const requestFilters = computed(() => tab.value === 'overview'
+  ? { ...reportFilters.value, sort: rosterSort.value, ascending: rosterAscending.value }
+  : reportFilters.value)
+const reportKey = computed(() => JSON.stringify(requestFilters.value))
+function sortRoster(key: string) {
+  const ascending = key === rosterSort.value ? !rosterAscending.value : ['person', 'department'].includes(key)
+  void updateQuery({ rosterSort: key, rosterAscending: ascending ? '1' : undefined, page: undefined })
+}
 const owner = computed(() =>
   JSON.stringify([auth.user?.tenantId, auth.user?.id, auth.user?.permissions]),
 )
@@ -755,7 +767,7 @@ async function load() {
   try {
     const data = await readFieldReport(
       {
-        ...reportFilters.value,
+        ...requestFilters.value,
         person: reportFilters.value.person || undefined,
       },
       token.signal,

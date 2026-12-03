@@ -38,6 +38,7 @@ export interface ReportEmployee extends Omit<FieldPersonDay, 'checkedInAt' | 'ch
   city: string | null
   punchCount: number
   storeCount: number
+  staySeconds?: number
   storeDistanceMeters?: number | null
   effectiveVisits: number
   planned: number
@@ -101,6 +102,7 @@ export interface ReportFilters {
   pendingOnly?: boolean
   riskQueue?: boolean
   sort?: string
+  ascending?: boolean
   page?: number
   size?: number
 }

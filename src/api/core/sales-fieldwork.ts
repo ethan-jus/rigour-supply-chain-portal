@@ -7,8 +7,18 @@ export interface FieldPersonDay {
 }
 export interface TrackPoint { longitude: number; latitude: number; clientOccurredAt: string; serverReceivedAt: string; accuracyMeters: number; qualityStatus: string }
 export interface TrackLeg { confirmed?: boolean; points: Array<Pick<TrackPoint, 'longitude' | 'latitude'>> }
-export interface TrackVisit { visitId: string; storeId: string | null; sequence: number; storeName: string; longitude: number | null; latitude: number | null; checkedInAt: string; checkedOutAt: string | null; dwellMinutes: number; reviewStatus: string; visitType: string }
+export interface TrackVisitAction {
+  type: 'CHECK_IN' | 'CHECK_OUT' | 'CANCEL' | 'INTERRUPT'
+  occurredAt: string | null
+  receivedAt: string
+  longitude: number
+  latitude: number
+  accuracyMeters: number | null
+  distanceMeters: number | null
+}
+export interface TrackVisit { status?: string; endReason?: string | null; actions?: TrackVisitAction[]; visitId: string; storeId: string | null; sequence: number; storeName: string; longitude: number | null; latitude: number | null; checkedInAt: string; checkedOutAt: string | null; dwellMinutes: number; reviewStatus: string; visitType: string }
 export interface FieldTrack {
+  cancelledVisits?: TrackVisit[]; lastReportAt?: string | null; reportOverdue?: boolean
   workDayId: string; businessDate: string; status: string; distanceAvailable: boolean; totalDistanceMeters: number; trackedDurationMinutes: number
   references?: Array<{ points: TrackPoint[] }>
   rejectedPointCount?: number
