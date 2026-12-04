@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus, { ElInputNumber, ElSwitch } from 'element-plus'
 import SalesFieldPolicy from '@/views/supply-chain/sales/SalesFieldPolicy.vue'
-const mocks = vi.hoisted(() => ({ list: vi.fn(), teams: vi.fn(), publish: vi.fn(), writable: true }))
+const mocks = vi.hoisted(() => ({ list: vi.fn(), teams: vi.fn(), savePunchPhotos: vi.fn(), publish: vi.fn(), writable: true }))
 vi.mock('@/api/core/sales-field-policy', () => ({ salesFieldPolicyApi: mocks }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ hasPermission: () => mocks.writable }) }))
 const fixture = { id: 'v1', versionNo: 1, publishStatus: 'PUBLISHED', createdAt: '2026-11-17T10:00:00Z', effectiveFrom:'2026-11-17T10:00:00Z', policy: {
@@ -66,4 +66,20 @@ it('does not offer initial publication without permission', async () => {
   await start()
   expect(wrapper.find('form').exists()).toBe(false)
   expect(mocks.publish).not.toHaveBeenCalled()
+})
+
+it('saves the two immediate photo rules for the loaded policy independently of the workday publication', async () => {
+  const rule = { checkInRequired: false, checkOutRequired: false, revision: 4 }
+  mocks.list.mockResolvedValue([{ ...fixture, punchPhotos: rule }])
+  mocks.savePunchPhotos.mockResolvedValue({ ...rule, checkInRequired: true, revision: 5 })
+  await start()
+  const checkIn = wrapper.findAllComponents(ElSwitch).find(x => x.attributes('aria-label') === '签到必拍（含恢复作业）' || x.props('ariaLabel') === '签到必拍（含恢复作业）')!
+  checkIn.vm.$emit('update:modelValue', true)
+  await flushPromises()
+  const save = wrapper.findAll('button').find(b => b.text() === '保存拍照要求')!
+  await save.trigger('click'); await flushPromises()
+  expect(mocks.savePunchPhotos).toHaveBeenCalledExactlyOnceWith('FIELD-DEFAULT', { ...rule, checkInRequired: true })
+  expect(mocks.publish).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('拍照要求已保存')
+  expect(save.attributes('disabled')).toBeDefined()
 })

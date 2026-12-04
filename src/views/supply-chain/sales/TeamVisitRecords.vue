@@ -252,11 +252,11 @@
                 <span v-else>{{ row.files ? '无权限' : '—' }}</span>
               </td>
               <td class="storefront-cell">
-                <VisitStorefrontThumbnail
+                <FieldPhotoThumbnail
                   v-if="canPhotos && (row.hasStorefrontPhoto ?? row.photos > 0)"
                   :key="owner + row.id"
-                  :visit-id="row.id"
-                  :store-name="storeName(row)"
+                  :source="{ visitId: row.id }"
+                  :label="storeName(row) + '的门头照'"
                 />
                 <span v-else :title="canPhotos ? '无门头照' : undefined">{{
                   canPhotos ? '—' : '无权限'
@@ -343,7 +343,7 @@ import {
 import { useNavigationStore } from '@/stores/navigation'
 import { useAuthStore } from '@/stores/auth'
 import VisitRecordingPlayer from './VisitRecordingPlayer.vue'
-import VisitStorefrontThumbnail from './VisitStorefrontThumbnail.vue'
+import FieldPhotoThumbnail from './FieldPhotoThumbnail.vue'
 import { fieldClock } from '@/api/core/sales-fieldwork'
 import {
   readVisitLedger,

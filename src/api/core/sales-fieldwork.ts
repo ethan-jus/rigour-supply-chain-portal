@@ -17,6 +17,17 @@ export interface TrackVisitAction {
   distanceMeters: number | null
 }
 export interface TrackVisit { status?: string; endReason?: string | null; actions?: TrackVisitAction[]; visitId: string; storeId: string | null; sequence: number; storeName: string; longitude: number | null; latitude: number | null; checkedInAt: string; checkedOutAt: string | null; dwellMinutes: number; reviewStatus: string; visitType: string }
+export interface FieldPunch {
+  punchId?: string
+  eventType: string
+  clientOccurredAt: string | null
+  serverReceivedAt: string
+  longitude: number | null
+  latitude: number | null
+  accuracyMeters?: number | null
+  photoRequired?: boolean | null
+  hasPhoto?: boolean
+}
 export interface FieldTrack {
   cancelledVisits?: TrackVisit[]; lastReportAt?: string | null; reportOverdue?: boolean
   workDayId: string; businessDate: string; status: string; distanceAvailable: boolean; totalDistanceMeters: number; trackedDurationMinutes: number
@@ -25,11 +36,19 @@ export interface FieldTrack {
   confirmedTrack?: boolean
   points: TrackPoint[]; legs: Array<{ distanceMeters: number; confirmed?: boolean; points: TrackPoint[] }>
   gaps: Array<{ from: string; to: string; reason: string }>
-  punches: Array<{ eventType: string; clientOccurredAt: string; serverReceivedAt: string; longitude: number; latitude: number }>
+  punches: FieldPunch[]
   visits: TrackVisit[]; segments: Array<{ fromSequence: number; toSequence: number; toVisitId: string; distanceMeters: number; distanceSource: string; straightDistanceMeters?: number | null }>
 }
 export function fieldworkTrack(profile: string, date: string, signal?: AbortSignal) {
   return apiClient.get(`/sales/management/profiles/${encodeURIComponent(profile)}/track`, { params: { date }, signal, errorFeedback: 'inline', cacheBypass: true }) as Promise<FieldTrack>
+}
+export function punchAddresses(profile: string, date: string, signal: AbortSignal) {
+  return apiClient.get<{ key: string; address: string; status: string }[]>(`/sales/management/profiles/${encodeURIComponent(profile)}/punch-addresses`,
+    { params: { date }, signal, errorFeedback: 'inline' })
+}
+export function punchPhotoBlob(profile: string, punchId: string, signal: AbortSignal) {
+  return apiClient.get<Blob>(`/sales/management/profiles/${encodeURIComponent(profile)}/punches/${encodeURIComponent(punchId)}/photo`,
+    { signal, responseType: 'blob', cacheBypass: true, errorFeedback: 'inline' })
 }
 export function fieldClock(value: string | null | undefined): string {
   if (!value || !Number.isFinite(Date.parse(value))) return '—'

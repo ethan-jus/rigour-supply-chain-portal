@@ -72,3 +72,28 @@ it('到店与离店标记使用动作实测坐标，点击显示门店、距店�
    expect(page.get('.visit-action-details').text()).toContain('未取得动作定位')
  } finally { page.unmount();mapFixture.enabled=false }
 })
+
+it('pairs each receipt with its own photo, address and both clocks, including older reports', async () => {
+  const client = '2026-12-02T01:02:03Z', received = '2026-12-02T01:03:04Z'
+  const outAt = '2026-12-02T02:00:00Z'
+  const detail = { ...track, punches: [
+    { punchId:'in-photo', eventType:'CHECK_IN', clientOccurredAt:client, serverReceivedAt:received, longitude:116.4, latitude:39.9, accuracyMeters:7, hasPhoto:true, photoRequired:true },
+    { punchId:'out-old', eventType:'CHECK_OUT', clientOccurredAt:outAt, serverReceivedAt:outAt, longitude:null, latitude:null, hasPhoto:false, photoRequired:null },
+  ] }
+  get.mockImplementation((url:string) => Promise.resolve(url.endsWith('/track') ? detail : [{key:'in-photo',status:'RESOLVED',address:'西门现场'}]))
+  const daily = { ...employee, status:'FINISHED', punches:[{type:'CHECK_IN',at:client,received},{punchId:'out-old',type:'CHECK_OUT',at:outAt,received:outAt}] }
+  const page = mount(SalesFieldworkDay,{shallow:true,props:{person:{...employee,checkedInAt:received,checkedOutAt:outAt},daily,date:'2026-12-02',workbench:true}})
+  await flushPromises()
+  const evidence = page.findAll('.punch-evidence')
+  expect(evidence).toHaveLength(2)
+  expect(evidence[0].text()).toContain('西门现场')
+  expect(evidence[0].text()).toContain('精度约 7 米')
+  expect(evidence[0].text()).toContain('09:02:03')
+  expect(evidence[0].text()).toContain('09:03:04')
+  expect(evidence[1].text()).toContain('历史未采集照片')
+  expect(evidence[1].text()).toContain('未取得打卡位置')
+  const photos = page.findAllComponents({name:'FieldPhotoThumbnail'})
+  expect(photos).toHaveLength(1)
+  expect(photos[0].props('source')).toEqual({profileId:employee.salesProfileId,punchId:'in-photo'})
+  page.unmount()
+})

@@ -185,9 +185,8 @@
           }}</small>
         </div>
         <div v-if="traceTab === 'events'" ref="timelineBody" class="timeline-body">
+          <template v-for="event in events" :key="event.id">
           <button
-            v-for="event in events"
-            :key="event.id"
             type="button"
             class="event"
             :class="{ 'punch-row': event.kind === 'punch' }"
@@ -218,6 +217,22 @@
               ><ArrowRight
             /></el-icon>
           </button>
+          <div v-if="canLocation && event.punch" class="punch-evidence">
+            <FieldPhotoThumbnail v-if="event.punch.hasPhoto && event.punch.punchId"
+              :key="person.salesProfileId + event.punch.punchId"
+              :source="{ profileId: person.salesProfileId, punchId: event.punch.punchId }"
+              :label="person.employeeName + '的' + event.title + '照片'" />
+            <div>
+              <button v-if="event.position" type="button" class="day-link punch-location" @click="selectEvent(event)">
+                {{ event.address || event.position.map(n => n.toFixed(5)).join('，') }}
+                <span v-if="event.punch.accuracyMeters != null"> · 精度约 {{ Math.round(event.punch.accuracyMeters) }} 米</span>
+              </button>
+              <small v-else>未取得打卡位置</small>
+              <small v-if="event.punch.hasPhoto">拍照确认 {{ punchTime(event.punch.clientOccurredAt) }} · 服务端收到 {{ punchTime(event.punch.serverReceivedAt) }}</small>
+              <small v-else>{{ event.punch.photoRequired == null ? '历史未采集照片' : event.punch.photoRequired ? '未收到照片' : '本次未要求拍照' }}</small>
+            </div>
+          </div>
+          </template>
           <p v-if="!events.length" class="timeline-empty">
             {{ loading ? '正在读取' : '当天暂无已收事件' }}
           </p>
@@ -382,6 +397,8 @@ import {
   fieldMapPaths,
   fieldReferencePaths,
   fieldworkTrack,
+  punchAddresses,
+  type FieldPunch,
   type FieldPersonDay,
   type FieldTrack,
   type TrackPoint,
@@ -399,6 +416,7 @@ import {
   type ReportVisit,
 } from '@/api/core/sales-fieldwork-report'
 import { dayCases, type FieldworkCase } from '@/api/core/sales-fieldwork-review'
+import FieldPhotoThumbnail from './FieldPhotoThumbnail.vue'
 import FieldDayMetrics from './FieldDayMetrics.vue'
 import FieldVisitDetails from './FieldVisitDetails.vue'
 import SalesVisitDetailDialog from './SalesVisitDetailDialog.vue'
@@ -459,7 +477,12 @@ function updateCase(item: FieldworkCase) {
   emit('changed')
 }
 type Coord = [number, number]
+const addresses = ref(new Map<string, string>())
+const punchDateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+function punchTime(value: string | null) { return value && Number.isFinite(Date.parse(value)) ? punchDateFormat.format(new Date(value)) : '—' }
 interface DisplayEvent {
+  punch?: FieldPunch
+  address?: string
   id: string
   kind: string
   mark: string
@@ -494,12 +517,14 @@ const mileageSummary = computed(() => {
 const events = computed<DisplayEvent[]>(() => {
   const data = track.value,
     positions = new Map<string, Coord | null>()
-  data?.punches.forEach((p) =>
-    positions.set(
-      p.eventType + '@' + String(Date.parse(p.serverReceivedAt)),
-      coord(p.longitude, p.latitude),
-    ),
-  )
+  const punches = new Map<string, FieldPunch>()
+  data?.punches.forEach(p => {
+    const legacyKey = p.eventType + '@' + String(Date.parse(p.serverReceivedAt))
+    for (const key of p.punchId ? [p.punchId, legacyKey] : [legacyKey]) {
+      positions.set(key, coord(p.longitude, p.latitude))
+      punches.set(key, p)
+    }
+  })
   data?.visits.forEach((v) => positions.set(v.visitId, coord(v.longitude, v.latitude)))
   const origins = new Map(
     data?.segments.filter((s) => s.fromSequence > 0).map((s) => [
@@ -530,6 +555,8 @@ const events = computed<DisplayEvent[]>(() => {
         subtitle: e.tail,
         reason: e.visit && e.visit.assessment !== 'VALID' ? visitAssessmentReason(e.visit) : '',
         position: positions.get(e.id) ?? null,
+        punch: punches.get(e.id),
+        address: addresses.value.get(punches.get(e.id)?.punchId || e.id),
       }))
     : []
 })
@@ -872,6 +899,7 @@ async function load() {
   paint++
   stop()
   track.value = null
+  addresses.value = new Map()
   loading.value = false
   cases.value = []
   caseError.value = ''
@@ -913,6 +941,11 @@ async function load() {
     const r = await fieldworkTrack(props.person.salesProfileId, props.date, signal)
     if (request !== id) return
     track.value = r
+    if (r.punches.some(p => p.punchId && p.longitude != null)) {
+      void punchAddresses(props.person.salesProfileId, props.date, signal).then(rows => {
+        if (id === request) addresses.value = new Map(rows.filter(row => row.status === 'RESOLVED').map(row => [row.key, row.address]))
+      }).catch(() => { /* The recorded coordinates remain available when address lookup fails. */ })
+    }
     await nextTick()
     await refreshMap()
   } catch (e) {
@@ -1568,6 +1601,9 @@ onBeforeUnmount(() => {
   border-radius: 5px;
   font-weight: 500;
 }
+.punch-evidence { display: flex; gap: 10px; align-items: center; padding: 0 12px 10px; }
+.punch-evidence small { display: block; color: var(--el-text-color-secondary); font-size: 12px; }
+.punch-location { text-align: left; white-space: normal; }
 .workbench-day .punch-row:not(.leg) {
   grid-template-columns: 26px auto 1fr;
   min-height: 40px;

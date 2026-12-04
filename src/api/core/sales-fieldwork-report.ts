@@ -51,7 +51,7 @@ export interface ReportEmployee extends Omit<FieldPersonDay, 'checkedInAt' | 'ch
   contactsThrough: string | null
   contactTimes: string[]
   periods: { start: string; end: string | null }[]
-  punches: { type: string; at: string | null; received: string }[]
+  punches: { type: string; at: string | null; received: string; punchId?: string }[]
   visits: ReportVisit[]
   issues: { id: string; visitId: string | null; kind: string; title: string; status: string }[]
 }
@@ -282,7 +282,7 @@ export function reportEvents(row: ReportEmployee) {
   const lastOut = row.punches.map((p) => p.type).lastIndexOf('CHECK_OUT')
   return [
     ...row.punches.map((p, i) => ({
-      id: p.type + '@' + String(Date.parse(p.received)),
+      id: p.punchId || p.type + '@' + String(Date.parse(p.received)),
       kind: 'punch',
       title:
         p.type === 'CHECK_IN'
@@ -292,7 +292,7 @@ export function reportEvents(row: ReportEmployee) {
           : i === lastOut && row.status === 'FINISHED'
             ? '工作签退'
             : '分段签退',
-      at: p.at || p.received,
+      at: p.received,
       ordinal: 0,
       tail: '',
       visit: null as ReportVisit | null,

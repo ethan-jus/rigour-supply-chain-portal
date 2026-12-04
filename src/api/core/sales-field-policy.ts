@@ -22,7 +22,13 @@ export interface FieldPolicy {
   publish: boolean
   expectedVersion: number
 }
+export interface PunchPhotoRule {
+  checkInRequired: boolean
+  checkOutRequired: boolean
+  revision: number
+}
 export interface FieldPolicyVersion {
+  punchPhotos?: PunchPhotoRule
   id: string
   versionNo: number
   publishStatus: string
@@ -33,6 +39,8 @@ export interface FieldPolicyVersion {
 export const salesFieldPolicyApi = {
   list: () => apiClient.get<FieldPolicyVersion[]>('/sales/admin/field-policies', { stayOnUnauthorized: true, errorFeedback: 'inline' }),
   teams: () => apiClient.get<{ id: string; name: string }[]>('/sales/admin/field-policies/teams', { stayOnUnauthorized: true, errorFeedback: 'inline' }),
+  savePunchPhotos: (code: string, rule: PunchPhotoRule) => apiClient.put<PunchPhotoRule>(
+    '/sales/admin/field-policies/' + encodeURIComponent(code) + '/punch-photos', rule, { stayOnUnauthorized: true, errorFeedback: 'inline' }),
   publish: (policy: FieldPolicy) => apiClient.put<VisitPolicyPublication>(
     '/sales/admin/field-policies', { ...policy, publish: true },
     { stayOnUnauthorized: true, errorFeedback: 'inline' },
