@@ -1,11 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { loadReleases, scanLink } from '@/utils/sales-downloads'
+import published from '../public/downloads/sales/releases.json'
 
 const android = { version: '0.2.18', url: '/downloads/sales/app.apk' }
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+})
+
+it('shows the version name and native build number for each published download', () => {
+  for (const release of Object.values(published)) {
+    if (release) expect(release.version).toMatch(/^\d+(?:\.\d+)+ \([1-9]\d*\)$/)
+  }
 })
 
 it('offers published platforms and keeps the QR independent of the package version', async () => {
