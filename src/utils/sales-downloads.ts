@@ -30,6 +30,14 @@ export async function loadReleases(platform?: PlatformId): Promise<Releases> {
       continue
     }
     if (id === 'harmony') {
+      if (
+        target.origin === 'https://appgallery.huawei.com' &&
+        target.pathname === '/app/detail' &&
+        target.searchParams.get('id') === 'com.rigour.workbench'
+      ) {
+        releases[id] = { version: item.version, url: target.href }
+        continue
+      }
       if (target.protocol !== 'https:' || !target.pathname.endsWith('.json5')) {
         throw new Error('鸿蒙安装描述文件地址无效')
       }

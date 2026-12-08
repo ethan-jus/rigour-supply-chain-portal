@@ -23,7 +23,7 @@ it('列表区分四次拜访、三家门店、一次有效及两种里程；未�
  expect(cells[3].text()).toBe('4拜访中'); expect(cells[4].text()).toBe('3'); expect(cells[5].text()).toBe('1')
  expect(cells[7].text()).toBe('1小时2分钟')
  expect(cells[8].text()).toBe('5.8 km'); expect(cells[9].text()).toBe('444 m')
- for (const [label,key] of Object.entries({业务员:'person',部门:'department',停留时长:'stay',轨迹里程:'track',门店里程:'storeDistance'})) {
+ for (const [label,key] of Object.entries({业务员:'person',部门:'department',签到时间:'checkIn',拜访数:'visitCount',门店数:'storeCount',有效数:'effectiveVisits',停留时长:'stay',轨迹里程:'track',门店里程:'storeDistance'})) {
    await page.get('button[aria-label="按'+label+'排序"]').trigger('click')
    expect(page.emitted('sort')?.at(-1)).toEqual([key])
  }
@@ -31,6 +31,20 @@ it('列表区分四次拜访、三家门店、一次有效及两种里程；未�
  expect(page.get('th[aria-sort="ascending"]').text()).toBe('停留时长')
  expect(page.findAll('tbody tr')[1].text()).toContain('计算中'); expect(page.text()).toContain('坐标不足')
  await page.findAll('.trip-link')[0].trigger('click'); expect(page.emitted('choose')?.[0][0]).toEqual({...employee, staySeconds: 3750})
+ page.unmount()
+})
+it('没有路段时仍可查看设备报告、接收时间和待上传数量', async () => {
+ const heartbeat = { observedAt: '2026-12-02T02:13:00Z', receivedAt: '2026-12-02T02:15:00Z', sampledAt: null, pendingPoints: 4 }
+ get.mockImplementation((url: string) => Promise.resolve(url.endsWith('/track') ? {
+   ...track, points: [], legs: [], gaps: [], heartbeat, heartbeatOverdue: true
+ } : []))
+ const page = mount(SalesFieldworkDay, { shallow: true, props: {
+   person: { ...employee, checkedInAt: employee.punches[0].at, checkedOutAt: null }, daily: employee, date: '2026-12-02', workbench: true
+ } })
+ await flushPromises()
+ await page.get('.timeline-tabs button:nth-of-type(2)').trigger('click')
+ const details = page.get('.sampling-gaps').text()
+ for (const text of ['设备状态上报超时', '原因待确认', '设备报告时间', '服务器收到状态', '尚未采到', '4 个点']) expect(details).toContain(text)
  page.unmount()
 })
 it('行程显示相邻门店直线距离并与全天轨迹里程分别汇总；无GPS时仍能显示门店里程', async () => {

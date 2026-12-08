@@ -30,12 +30,13 @@
 
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { crmStoreApi } from '@/api/core/crm-store'
 import { punchPhotoBlob } from '@/api/core/sales-fieldwork'
 import { ApiError } from '@/api/core/error'
 import { evidenceBlob, visitPhotos } from '@/api/core/sales-fieldwork-review'
 import { loadBackgroundMedia, useWorkspaceMediaVisibility } from '@/utils/background-media'
 
-const props = defineProps<{ label: string; source: { visitId: string } | { profileId: string; punchId: string } }>()
+const props = defineProps<{ label: string; source: { visitId: string } | { profileId: string; punchId: string } | { leadId: string; review: boolean } }>()
 const cell = ref<HTMLElement>()
 const url = ref('')
 const preview = ref(false)
@@ -56,6 +57,7 @@ async function load() {
   try {
     const blob = await loadBackgroundMedia(current.signal, async () => {
       const source = props.source
+      if ('leadId' in source) return crmStoreApi.storefrontPhoto(source.leadId, source.review, current.signal)
       if ('punchId' in source) return punchPhotoBlob(source.profileId, source.punchId, current.signal)
       if (!evidenceId) {
         const { photos } = await visitPhotos(source.visitId, current.signal)

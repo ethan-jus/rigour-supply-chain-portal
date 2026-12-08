@@ -29,6 +29,8 @@ export interface FieldPunch {
   hasPhoto?: boolean
 }
 export interface FieldTrack {
+  heartbeat?: { observedAt: string; receivedAt: string; sampledAt: string | null; pendingPoints: number | null } | null
+  heartbeatOverdue?: boolean
   cancelledVisits?: TrackVisit[]; lastReportAt?: string | null; reportOverdue?: boolean
   workDayId: string; businessDate: string; status: string; distanceAvailable: boolean; totalDistanceMeters: number; trackedDurationMinutes: number
   references?: Array<{ points: TrackPoint[] }>

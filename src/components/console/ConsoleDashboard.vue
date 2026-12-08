@@ -33,7 +33,7 @@
               <Refresh /></button
             ><router-link v-if="biEntry" :to="biEntry.path">经营总览<TopRight /></router-link
             ><button
-              v-if="canReadSummary"
+              v-if="biEntry"
               type="button"
               class="icon-action"
               aria-label="打开经营总览大屏"
@@ -224,7 +224,7 @@
       </div>
     </template>
     <BiMeetingPresentation
-      v-if="meetingOpen && canReadSummary"
+      v-if="meetingOpen && biEntry"
       :query="query"
       :scope-label="scopeLabel"
       @close="meetingOpen = false"
@@ -369,7 +369,7 @@ watch(
   { immediate: true },
 )
 const meetingOpen = ref(false)
-watch(canReadSummary, (allowed) => {
+watch(biEntry, (allowed) => {
   if (!allowed) meetingOpen.value = false
 })
 const number = (value: number | null | undefined) =>

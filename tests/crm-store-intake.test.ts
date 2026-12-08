@@ -18,6 +18,7 @@ vi.mock('@/api/core/crm-store', () => ({
     submit: vi.fn(),
     resubmit: vi.fn(),
     businessStatus: vi.fn(),
+    storefrontPhoto: vi.fn(),
     reviewLookup: vi.fn(),
     review: vi.fn(),
   },
@@ -287,6 +288,40 @@ describe('operating status and submission review', () => {
     await input('经营状态核实依据', '核验')
     await button('确认并留痕')
     expect(crmStoreApi.businessStatus).not.toHaveBeenCalled()
+  })
+  it('loads the submitted storefront image in the review dialog and opens the original', async () => {
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly callback: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() { this.callback([{ isIntersecting: true }]) }
+      disconnect() {}
+    })
+    const original = URL.createObjectURL
+    const revoke = URL.revokeObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:storefront-original')
+    URL.revokeObjectURL = vi.fn()
+    try {
+      vi.mocked(crmStoreApi.storefrontPhoto).mockResolvedValue(new Blob(['photo'], { type: 'image/png' }))
+      wrapper = mount(CrmStoreLeadReview, {
+        attachTo: document.body,
+        props: { lead: { ...lead, hasStorefrontPhoto: true }, reviewMode: true, approve: true, areas: [], statuses, storeTypes },
+        global: { plugins: [ElementPlus] },
+      })
+      await flushPromises()
+      expect(crmStoreApi.storefrontPhoto).toHaveBeenCalledWith(lead.id, true, expect.any(AbortSignal))
+      const thumb = document.querySelector<HTMLButtonElement>('button[aria-label="放大提报球馆门头照片"]')!
+      expect(thumb.querySelector('img')?.getAttribute('src')).toBe('blob:storefront-original')
+      thumb.click()
+      await flushPromises()
+      expect(document.querySelector('.el-image-viewer__img')?.getAttribute('src')).toBe('blob:storefront-original')
+      await wrapper.setProps({ lead: { ...lead, hasStorefrontPhoto: false } })
+      await flushPromises()
+      expect(document.body.textContent).toContain('未上传')
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:storefront-original')
+    } finally {
+      URL.createObjectURL = original
+      URL.revokeObjectURL = revoke
+      vi.unstubAllGlobals()
+    }
   })
   it('uses reviewer lookup and links a reviewed proposal without copying store history', async () => {
     vi.mocked(crmStoreApi.review).mockRejectedValueOnce(new Error('网络中断，请重试'))

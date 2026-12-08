@@ -51,7 +51,7 @@
               :aria-sort="sortKeys[label] === sort ? (ascending ? 'ascending' : 'descending') : undefined"
             >
               <button v-if="sortKeys[label]" type="button" class="roster-sort"
-                :aria-label="'按' + label + '排序'" @click="emit('sort', sortKeys[label]!)">
+                :aria-label="'按' + (label === '签到 / 签退' ? '签到时间' : label) + '排序'" @click="emit('sort', sortKeys[label]!)">
                 {{ label }}
                 <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true">
                   <path class="up" d="M1 6 5 1 9 6Z" />
@@ -94,7 +94,7 @@
             </td>
             <td class="number" :title="columnHints['停留时长']">{{ formatStay(person.staySeconds) }}</td>
             <td class="number" :title="columnHints['轨迹里程']">
-              {{ person.summaryPending ? '计算中' : person.distanceMeters == null ? '无轨迹' : fieldDistance(person.distanceMeters, true) }}
+              {{ person.summaryPending ? '计算中' : person.distanceMeters == null ? (person.workDayId ? '暂无可计里程' : '—') : fieldDistance(person.distanceMeters, true) }}
             </td>
             <td class="number" :title="columnHints['门店里程']">
               {{ person.storeDistanceMeters == null ? '坐标不足' : fieldDistance(person.storeDistanceMeters, true) }}
@@ -113,13 +113,12 @@
       </table>
     </div>
     <p v-if="!rows.length" class="field-empty">当前筛选没有匹配的业务员</p>
-    <footer v-if="report.total <= size" class="team-footer">共 {{ report.total }} 人</footer>
-    <ListTableFooter v-else
+    <ListTableFooter
       ><CompactPagination
         :total="report.total"
         :current-page="page"
         :page-size="size"
-        :page-sizes="[20, 50, 100]"
+        :page-sizes="[10, 20, 50, 100]"
         @current-change="emit('page', $event)"
         @size-change="emit('size', $event)"
     /></ListTableFooter>
@@ -151,7 +150,9 @@ const emit = defineEmits<{
   size: [size: number]
 }>()
 const sortKeys: Partial<Record<string, string>> = {
-  业务员: 'person', 部门: 'department', 停留时长: 'stay', 轨迹里程: 'track', 门店里程: 'storeDistance',
+  业务员: 'person', 部门: 'department', '签到 / 签退': 'checkIn',
+  拜访数: 'visitCount', 门店数: 'storeCount', 有效数: 'effectiveVisits',
+  停留时长: 'stay', 轨迹里程: 'track', 门店里程: 'storeDistance',
 }
 function formatStay(seconds?: number) {
   if (seconds == null) return '—'
@@ -162,6 +163,7 @@ function formatStay(seconds?: number) {
   return Math.floor(minutes / 60) + '小时' + (remainder ? remainder + '分钟' : '')
 }
 const columnHints: Record<string, string> = {
+  '签到 / 签退': '按所选工作日首次签到时间排序，未签到排在最后',
   拜访数: '当日已开始的拜访次数，包含进行中的拜访',
   门店数: '当日已到访门店去重数',
   有效数: '达到有效标准的拜访次数',
@@ -286,7 +288,17 @@ const metrics = computed(() => {
   letter-spacing: -1px;
 }
 .team-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
   overflow: hidden;
+}
+.team-list .field-table-wrap {
+  min-height: 0;
+  overflow: auto;
+}
+.team-list > :not(.field-table-wrap) {
+  flex-shrink: 0;
 }
 .team-list header {
   padding: 12px 19px;
@@ -350,6 +362,9 @@ th[aria-sort="ascending"] .up, th[aria-sort="descending"] .down { fill: var(--el
   padding-right: 20px;
 }
 .team-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   color: #566a7d;
   background: #f5f7fa;
   font-size: 13px;
@@ -426,13 +441,6 @@ th[aria-sort="ascending"] .up, th[aria-sort="descending"] .down { fill: var(--el
   font-size: 11px;
   color: #2562a2;
   font-weight: 550;
-}
-.team-footer {
-  padding: 12px 20px;
-  border-top: 1px solid #dfe5ea;
-  color: #667888;
-  text-align: right;
-  font-size: 12px;
 }
 @media (min-width: 1600px) {
   .team-table :is(th, td) {

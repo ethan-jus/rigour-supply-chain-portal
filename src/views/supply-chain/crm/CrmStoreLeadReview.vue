@@ -23,6 +23,15 @@
       <el-descriptions-item label="公开电话">{{
         lead.publicPhone || '未提供'
       }}</el-descriptions-item>
+      <el-descriptions-item label="门头照片">
+        <FieldPhotoThumbnail
+          v-if="lead.hasStorefrontPhoto"
+          :key="[lead.id, lead.revision, reviewMode].join('-')"
+          :label="lead.name + '门头照片'"
+          :source="{ leadId: lead.id, review: !!reviewMode }"
+        />
+        <span v-else>未上传</span>
+      </el-descriptions-item>
       <el-descriptions-item label="门店位置"
         ><span>{{ lead.longitude }}, {{ lead.latitude }} · {{ lead.coordinateSystem }}</span
         ><a v-if="mapUrl" :href="mapUrl" target="_blank" rel="noopener noreferrer" class="map-link"
@@ -125,6 +134,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import FieldPhotoThumbnail from '../sales/FieldPhotoThumbnail.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { crmStoreApi, type StoreLead, type StoreMatch, type AdminArea } from '@/api/core/crm-store'
 import type { DictItemView } from '@/api/core/business-settings'
@@ -134,6 +144,7 @@ import { storeClassificationCatalog } from '@/utils/crm-store-classification'
 const props = defineProps<{
   lead: StoreLead
   approve: boolean
+  reviewMode?: boolean
   readOnly?: boolean
   canViewResult?: boolean
   areas: AdminArea[]

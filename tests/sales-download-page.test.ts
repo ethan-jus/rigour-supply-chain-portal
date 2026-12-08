@@ -63,3 +63,14 @@ it('opens a forwarded Harmony link with no session or login request', async () =
   expect(document.querySelector('form')).toBeNull()
   expect(fetch.mock.calls).toEqual([['/downloads/sales/releases.json', { cache: 'no-store' }]])
 })
+
+it('opens the Huawei market listing from the shared Harmony QR without a sales login', async () => {
+  const url = 'https://appgallery.huawei.com/app/detail?id=com.rigour.workbench'
+  const fetch = vi.fn().mockResolvedValue(Response.json({ harmony: { version: '0.2.26 (235)', url } }))
+  vi.stubGlobal('fetch', fetch)
+  await openPage('harmony')
+  const link = document.querySelector<HTMLAnchorElement>('#download')!
+  await vi.waitFor(() => expect(link.hidden).toBe(false))
+  expect(link.href).toBe(url)
+  expect(fetch.mock.calls).toEqual([['/downloads/sales/releases.json', { cache: 'no-store' }]])
+})

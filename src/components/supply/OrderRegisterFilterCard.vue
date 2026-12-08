@@ -64,6 +64,7 @@ const hasOverflow = ref(false)
 const rowHeight = ref(34)
 const collapsed = computed(() => hasOverflow.value && !expanded.value)
 let observer: ResizeObserver | null = null
+let measureFrame: number | undefined
 
 /** 条件按宽度自然换行；超过一行时默认收起，展开后完整展示，按钮始终与第一行对齐。 */
 function measure() {
@@ -95,7 +96,13 @@ onMounted(async () => {
   await nextTick()
   measure()
   if (typeof ResizeObserver !== 'undefined' && fieldsRef.value) {
-    observer = new ResizeObserver(() => measure())
+    observer = new ResizeObserver(() => {
+      if (measureFrame !== undefined) return
+      measureFrame = requestAnimationFrame(() => {
+        measureFrame = undefined
+        measure()
+      })
+    })
     observer.observe(fieldsRef.value)
   }
 })

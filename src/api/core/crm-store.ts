@@ -110,6 +110,7 @@ export interface StoreMapResult {
   level: 'PROVINCE' | 'PREFECTURE' | 'COUNTY' | 'STORE'
 }
 export interface StoreLead {
+  hasStorefrontPhoto?: boolean
   id: string
   name: string
   address: string
@@ -230,6 +231,10 @@ export const crmStoreApi = {
     apiClient.get<StoreMatch[]>(`${base}/intake/lookup`, {
       ...options,
       params: { keyword, areaCode },
+    }),
+  storefrontPhoto: (id: string, review: boolean, signal: AbortSignal) =>
+    apiClient.get<Blob>(`${base}/leads/${encodeURIComponent(id)}/storefront-photo`, {
+      ...options, params: { review }, responseType: 'blob', signal, cacheBypass: true, errorFeedback: 'inline',
     }),
   reviewLookup: (keyword: string, areaCode: string) =>
     apiClient.get<StoreMatch[]>(`${base}/leads/lookup`, {

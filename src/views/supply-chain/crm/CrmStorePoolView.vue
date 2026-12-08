@@ -1040,6 +1040,7 @@
     <CrmStoreLeadReview
       v-if="reviewing"
       :lead="reviewing.lead"
+      :review-mode="reviewMode"
       :approve="reviewing.approve"
       :read-only="reviewing.readOnly"
       :can-view-result="canViewResult"

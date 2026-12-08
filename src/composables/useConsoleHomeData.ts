@@ -65,7 +65,12 @@ export function useConsoleHomeData(entries: Ref<ConsoleEntry[]>) {
     unpaid: { count: null, rows: [], loading: false, error: '' },
   })
   const has = (path: string) => entries.value.some((entry) => entry.path === path)
-  const canReadSummary = computed(() => has('/supply-chain/bi'))
+  const summaryBoard = computed(() => {
+    if (has('/supply-chain/bi')) return 'overview'
+    if (has('/supply-chain/bi/city-operating')) return 'city'
+    return null
+  })
+  const canReadSummary = computed(() => summaryBoard.value !== null)
   const availableTasks = computed<HomeTask[]>(() => [
     ...(has('/supply-chain/order/sales-orders') ? ['shipment' as const] : []),
     ...(has('/supply-chain/order/sales-payments') ? ['payment' as const] : []),
@@ -82,9 +87,10 @@ export function useConsoleHomeData(entries: Ref<ConsoleEntry[]>) {
         return
       }
       scopeLabel.value = scope.accessLevel === 'TENANT' ? '企业经营数据' : '授权数据范围'
+      const city = summaryBoard.value === 'city'
       const [data, retention] = await Promise.allSettled([
-        getSupplyDashboardOverview(query.value, inlineFeedback),
-        getSupplyDashboardOperatingAnalysis(query.value, inlineFeedback),
+        getSupplyDashboardOverview(query.value, inlineFeedback, city ? 'CITY' : undefined),
+        getSupplyDashboardOperatingAnalysis(query.value, inlineFeedback, city),
       ])
       if (version !== generation) return
       if (data.status === 'rejected') throw data.reason
@@ -158,7 +164,7 @@ export function useConsoleHomeData(entries: Ref<ConsoleEntry[]>) {
   }
   watch(
     () =>
-      `${auth.user?.tenantId || ''}:${auth.user?.id || ''}:${canReadSummary.value}:${availableTasks.value.join(',')}`,
+      `${auth.user?.tenantId || ''}:${auth.user?.id || ''}:${summaryBoard.value}:${availableTasks.value.join(',')}`,
     refresh,
     { immediate: true },
   )

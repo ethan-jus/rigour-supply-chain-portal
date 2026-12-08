@@ -161,7 +161,7 @@
         <div
           v-if="
             !workbench ||
-            (canLocation && (track?.legs.length || track?.gaps.length || track?.points.length))
+            (canLocation && (track?.legs.length || track?.gaps.length || track?.points.length || track?.heartbeat || track?.reportOverdue))
           "
           class="timeline-tabs"
           role="group"
@@ -238,6 +238,16 @@
           </p>
         </div>
         <div v-else class="timeline-body legs">
+          <section v-if="track?.heartbeat" class="sampling-gaps">
+            <h3>{{ track.heartbeatOverdue ? '设备状态上报超时 · 原因待确认' : '设备最近一次状态' }}</h3>
+            <ul>
+              <li><span>设备报告时间</span><time>{{ fieldClock(track.heartbeat.observedAt) }}</time></li>
+              <li><span>服务器收到状态</span><time>{{ fieldClock(track.heartbeat.receivedAt) }}</time></li>
+              <li><span>最近定位采样</span><time>{{ track.heartbeat.sampledAt ? fieldClock(track.heartbeat.sampledAt) : '尚未采到' }}</time></li>
+              <li><span>当时待上传</span><span>{{ track.heartbeat.pendingPoints ?? '—' }} 个点</span></li>
+            </ul>
+          </section>
+          <p v-else-if="track" class="timeline-empty">尚无设备状态报告，采样缺口原因待确认</p>
           <button
             v-for="(leg, i) in track?.legs"
             :key="i"

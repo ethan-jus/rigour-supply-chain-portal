@@ -92,6 +92,9 @@ export interface DailyReport {
   people: ReportOption[]
 }
 export interface ReportFilters {
+  checkInFrom?: string
+  checkInTo?: string
+  visitResult?: string
   date: string
   city?: string
   departmentId?: string
