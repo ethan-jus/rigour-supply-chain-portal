@@ -57,7 +57,12 @@
         label="城市"
         width="92"
       />
-      <el-table-column prop="title" label="待核事实" min-width="170" /><el-table-column
+      <el-table-column label="待核事实" min-width="170">
+        <template #default="{ row }">
+          <el-tag v-if="deviceRisk(row.kind)" :type="row.kind === 'DEVICE_UNUSUAL' ? 'warning' : 'danger'" size="small">{{ row.title }}</el-tag>
+          <span v-else>{{ row.title }}</span>
+        </template>
+      </el-table-column><el-table-column
         label="进度"
         width="100"
         ><template #default="{ row }">{{ caseStatus(row.status) }}</template></el-table-column
@@ -97,6 +102,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useNavigationStore } from '@/stores/navigation'
 import { businessDate } from '@/utils/business-date'
 import { readFieldReport, cityName, type DailyReport } from '@/api/core/sales-fieldwork-report'
+import { deviceRisk } from '@/api/core/sales-fieldwork-evidence'
 import { caseStatus, dayCases, type FieldworkCase } from '@/api/core/sales-fieldwork-review'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
@@ -107,6 +113,7 @@ interface QueueRow {
   profile: string
   day: string
   visitId: string | null
+  kind: string
   title: string
   status: string
 }

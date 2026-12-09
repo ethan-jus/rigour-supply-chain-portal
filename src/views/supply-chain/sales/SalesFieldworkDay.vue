@@ -14,7 +14,7 @@
           }}</span>
           <time :datetime="date">{{ date.slice(5) }}</time>
         </template>
-        <el-dropdown v-if="daily || (canRisk && inspectorDayId)" trigger="click" @command="inspect">
+        <el-dropdown v-if="daily || canRisk" trigger="click" @command="inspect">
           <button type="button" class="day-link day-more" aria-label="更多行程操作">
             <el-icon><MoreFilled /></el-icon>
           </button>
@@ -24,8 +24,8 @@
               <el-dropdown-item v-if="daily && navLedger" command="ledger"
                 >看拜访记录</el-dropdown-item
               >
-              <template v-if="canRisk && inspectorDayId">
-                <el-dropdown-item command="cases">核查事项 {{ cases.length }}</el-dropdown-item>
+              <template v-if="canRisk">
+                <el-dropdown-item v-if="inspectorDayId" command="cases">核查事项 {{ cases.length }}</el-dropdown-item>
                 <el-dropdown-item command="DEVICE">设备核查</el-dropdown-item>
                 <el-dropdown-item v-if="canLocation" command="LOCATION" :disabled="!track"
                   >地点核查</el-dropdown-item
@@ -369,11 +369,11 @@
     >
       <el-alert v-if="caseError" :title="caseError" type="error" />
       <SalesFieldworkInspector
-        v-if="inspectorReady && inspectorDayId && !caseError"
+        v-if="inspectorReady && (inspectorKind === 'DEVICE' || inspectorDayId) && !caseError"
         :kind="inspectorKind"
         :person="person"
         :date="date"
-        :work-day-id="inspectorDayId"
+        :work-day-id="inspectorDayId || ''"
         :track="track"
         :cases="cases"
         @changed="updateCase"
