@@ -3,7 +3,7 @@ import type { PayrollSummary } from './payroll/models/PayrollSummary'
 import type { PayrollSchemeSnapshotView } from './payroll-scheme/models/PayrollSchemeSnapshotView'
 import type { PayrollDeterminationCommand } from './payroll/models/PayrollDeterminationCommand'
 import type { PayrollDeterminationView } from './payroll/models/PayrollDeterminationView'
-import type { PayrollCommissionTraceView } from './payroll-scheme/models/PayrollCommissionTraceView'
+import type { PayrollCommissionDiagnostic, PayrollCommissionTraceView } from './payroll-scheme/models/PayrollCommissionTraceView'
 import { apiClient } from './client'
 import { ApiError } from './error'
 import type { CostEmployee, CostAudit } from './cost'
@@ -326,8 +326,14 @@ export interface PayrollCommissionReview {
     previewAmount: number | null
     ruleName: string | null
     basis: string | null
+    diagnostic?: PayrollCommissionDiagnostic | null
   }[]
   issues: string[]
+  orderIssues?: {
+    orderNo?: string | null
+    diagnostic: PayrollCommissionDiagnostic
+    basis: string
+  }[]
 }
 export interface PayrollPage<T> {
   total: number
@@ -551,8 +557,25 @@ export async function exportPayroll(params: PayrollQuery, signal?: AbortSignal):
     return read()
   }
 }
-export const exportPayrollPerformance = (params: PayrollQuery, signal?: AbortSignal) =>
-  apiClient.post<PayrollPerformanceExport[]>(`${base}/performance-export`, params, {
+export interface PayrollReportExport {
+  records: PayrollRecord[]
+  facts: PayrollPerformanceExport[]
+}
+
+export interface PayrollCommissionReportExport {
+  records: PayrollRecord[]
+  facts: PayrollCommissionReview[]
+}
+
+export const exportPayrollReport = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.post<PayrollReportExport>(`${base}/report-export`, params, {
+    ...options,
+    signal,
+    timeout: 180000,
+    errorFeedback: 'inline',
+  })
+export const exportPayrollCommissionReport = (params: PayrollQuery, signal?: AbortSignal) =>
+  apiClient.post<PayrollCommissionReportExport>(`${base}/commission-review-report`, params, {
     ...options,
     signal,
     timeout: 180000,

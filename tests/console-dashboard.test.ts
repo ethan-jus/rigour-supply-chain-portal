@@ -63,6 +63,7 @@ const payments = node(
   '/supply-chain/order/sales-payments',
 )
 const bi = node('supply.bi.overview', '经营总览', '/supply-chain/bi')
+const city = node('supply.bi.city', '城市经营', '/supply-chain/bi/city-operating')
 const wrappers: ReturnType<typeof mount>[] = []
 async function render(nodes: NavigationNode[] | null = [home, order, payments, bi]) {
   const pinia = createPinia()
@@ -126,6 +127,7 @@ describe('供应链工作台', () => {
         to: expect.stringMatching(/T23:59:59\.999999\+08:00$/),
       }),
       { errorFeedback: 'inline' },
+      undefined,
     )
     expect(mocks.orders).toHaveBeenCalledWith(
       expect.objectContaining({ orderStatusCode: 'SUBMITTED', step: 5 }),
@@ -141,6 +143,28 @@ describe('供应链工作台', () => {
     )
     await wrapper.get('#home-task-unpaid').trigger('click')
     expect(wrapper.get('.task-footer a').attributes('href')).toContain('homeTask=unpaid')
+  })
+  it('loads all four home metrics from the city board for a department-only manager', async () => {
+    mocks.scope.mockResolvedValue({ accessLevel: 'SCOPED' })
+    const { wrapper, navigation } = await render([home, city])
+    const dateRange = expect.objectContaining({ from: expect.any(String), to: expect.any(String) })
+    expect(mocks.overview).toHaveBeenCalledWith(dateRange, { errorFeedback: 'inline' }, 'CITY')
+    expect(mocks.analysis).toHaveBeenCalledWith(dateRange, { errorFeedback: 'inline' }, true)
+    expect(wrapper.get('.summary-metric--sales strong').text()).not.toBe('—')
+    expect(wrapper.get('.summary-metric--receipts strong').text()).toBe('¥106.2万')
+    expect(wrapper.findAll('.summary-metric strong')[2]?.text()).toBe('486家')
+    expect(wrapper.get('.summary-metric--retention strong').text()).toBe('44.9%')
+    expect(wrapper.find('[aria-label="打开经营总览大屏"]').exists()).toBe(false)
+    navigation.navigationByApplication.SUPPLY_CHAIN = [home, bi]
+    await flushPromises()
+    expect(mocks.overview.mock.lastCall).toEqual([dateRange, { errorFeedback: 'inline' }, undefined])
+  })
+  it('shows a denied city response without falling back to enterprise data', async () => {
+    mocks.overview.mockRejectedValueOnce(new ApiError({ code: 'FORBIDDEN' }, 403))
+    const { wrapper } = await render([home, city])
+    expect(mocks.overview).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('当前账号暂无经营数据访问权限')
+    expect(wrapper.get('.summary-metric--sales strong').text()).toBe('—')
   })
   it('does not request unauthorized data or promote descendants of hidden menu groups', async () => {
     const hidden = node('hidden', '隐藏业务', null, [order, payments, bi], false)
@@ -301,6 +325,21 @@ describe('供应链工作台', () => {
     await router.push(order.routePath!)
     await flushPromises()
     expect(sidebar.classes()).toContain('is-collapsed')
+  })
+  it.each(['auto', 'pinned'] as const)('%s 模式点选已打开的二级页面也遵循收起设置', async (mode) => {
+    const nodes = [home, node('supply.order.menu', '订单管理', null, [order, payments])]
+    const { global, workspace, router } = await render(nodes)
+    workspace.setNavigationMode(mode)
+    await router.push(order.routePath!)
+    const sidebar = mount(ConsoleSidebar, { props: { nodes }, global })
+    wrappers.push(sidebar)
+    const trigger = sidebar.get('button[aria-label="订单管理"]')
+    await trigger.trigger('click')
+    const link = sidebar.get(`a.secondary-link[href="${order.routePath}"] span`)
+    await link.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe(String(mode === 'pinned'))
+    await trigger.trigger('click')
+    expect(trigger.attributes('aria-expanded')).toBe('true')
   })
   it('悬停其他模块只预览菜单，移开收起后仍选中当前页面所属模块', async () => {
     localStorage.setItem('scdp.display-preferences.v1', JSON.stringify({secondaryMenuMode:'auto'}))

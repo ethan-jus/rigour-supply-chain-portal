@@ -1,4 +1,9 @@
 import type { PayrollCommissionReview, PayrollRecord } from '@/api/core/payroll'
+import {
+  commissionDiagnosticFields,
+  commissionDiagnosticValue,
+  commissionOrderTimeField,
+} from './payroll-commission-detail'
 import { loadPayrollProductUnits, payrollUnitName } from './payroll-dictionaries'
 import { payrollStatusLabel } from './payroll-workflow'
 
@@ -41,6 +46,7 @@ export async function buildCommissionReviewWorkbook(
   ])
   for (const record of records) {
     const r = byId.get(record.id)!
+    const hasIssues = r.issues.length > 0 || !!r.orderIssues?.length
     summary.addRow([
       r.month,
       r.employeeCode,
@@ -50,10 +56,15 @@ export async function buildCommissionReviewWorkbook(
       r.previewCommission ?? '-',
       r.difference ?? '-',
       r.resolvedSubtotal,
-      r.issues.length ? '仍需核定' : '只读试算，未保存工资',
-      r.issues.join('；') || '原提成缺失时差额不按零计算；人工调整已包含在试算中',
+      hasIssues ? '仍需核定' : '只读试算，未保存工资',
+      r.issues.join('；') ||
+        (hasIssues ? '详见订单级待核对' : '原提成缺失时差额不按零计算；人工调整已包含在试算中'),
     ])
   }
+  const detailFields = reviews.some((r) => r.lines.some((line) => line.diagnostic))
+    ? commissionDiagnosticFields
+    : []
+  const lineTimes = reviews.some((r) => r.lines.some((line) => line.diagnostic?.orderAtUtc))
   const lines = book.addWorksheet('逐订单商品差异')
   lines.addRow([
     '月份',
@@ -69,6 +80,8 @@ export async function buildCommissionReviewWorkbook(
     '试算金额',
     '采用规则',
     '试算依据',
+    ...detailFields.map(({ label }) => label),
+    ...(lineTimes ? [commissionOrderTimeField.label] : []),
   ])
   for (const r of reviews)
     for (const line of r.lines)
@@ -86,10 +99,46 @@ export async function buildCommissionReviewWorkbook(
         line.previewAmount ?? '-',
         line.ruleName || '-',
         line.basis || '-',
+        ...detailFields.map(({ key }) => commissionDiagnosticValue(line.diagnostic, key)),
+        ...(lineTimes ? [commissionDiagnosticValue(line.diagnostic, commissionOrderTimeField.key)] : []),
       ])
+  if (reviews.some((r) => r.orderIssues?.length)) {
+    const orderTimes = reviews.some((r) => r.orderIssues?.some((issue) => issue.diagnostic.orderAtUtc))
+    const orderIssues = book.addWorksheet('订单级待核对')
+    orderIssues.addRow([
+      '月份',
+      '员工编号',
+      '姓名',
+      '订单号',
+      ...commissionDiagnosticFields.map(({ label }) => label),
+      '试算依据',
+      ...(orderTimes ? [commissionOrderTimeField.label] : []),
+    ])
+    for (const r of reviews)
+      for (const issue of r.orderIssues ?? [])
+        orderIssues.addRow([
+          r.month,
+          r.employeeCode,
+          r.employeeName,
+          issue.orderNo || '-',
+          ...commissionDiagnosticFields.map(({ key }) =>
+            commissionDiagnosticValue(issue.diagnostic, key),
+          ),
+          issue.basis,
+          ...(orderTimes ? [commissionDiagnosticValue(issue.diagnostic, commissionOrderTimeField.key)] : []),
+        ])
+  }
   for (const sheet of book.worksheets) {
     sheet.columns.forEach((c, i) => {
-      c.width = i === sheet.columnCount - 1 ? 80 : i === 1 || i === 3 ? 28 : 20
+      const label = sheet.getRow(1).getCell(i + 1).value
+      c.width =
+        label === '试算依据' || label === '核对原因'
+          ? 80
+          : label === '提成核对原因'
+            ? 44
+            : i === 1 || i === 3 || label === commissionOrderTimeField.label
+              ? 28
+              : 20
     })
     sheet.getRow(1).font = { bold: true }
     sheet.getRow(1).height = 36

@@ -85,7 +85,7 @@ export function cityMeetingRows(snapshot: MeetingSnapshot | null) {
       salesTarget,
       receiptTarget,
       salesRate: rate(sales, salesTarget),
-      receiptRate: rate(received, receiptTarget),
+      receiptRate: receiptsReady ? rate(targets.find((row) => row.dimensionCode === code && row.metricCode === 'RECEIPT_AMOUNT')?.actualValue ?? null, receiptTarget) : null,
       selectable: !['UNKNOWN', 'MULTI', 'OUTSIDE_CITY', ''].includes(code.trim().toUpperCase()),
     }
   })
@@ -125,9 +125,11 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
     ? meetingMetric(snapshot.previous, 'receipt_amount') != null &&
       snapshot.previousAnalysis?.salesReceipts != null
     : meetingMetric(snapshot.previous, 'sales_amount') != null
+  const earnings = new Map((snapshot.personalGoals?.people || []).map((p) => [p.code, p]))
   const targets = snapshot.current.salesTargetCompletions || []
   const codes = new Set([
     ...people.keys(),
+    ...earnings.keys(),
     ...previousSales.keys(),
     ...previousReceipts.keys(),
     ...sales.keys(),
@@ -142,14 +144,14 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
       const configured = targets.find(
         (row) =>
           row.dimensionCode === code &&
-          row.metricCode === (receipt ? 'RECEIPT_AMOUNT' : 'SALES_AMOUNT'),
+          row.metricCode === 'RECEIPT_AMOUNT',
       )
       const configuredValue = finite(configured?.targetValue)
       const effective = snapshot.personalGoals
         ? personalGoal(
             snapshot.personalGoals,
             code,
-            receipt ? 'RECEIPT_AMOUNT' : 'SALES_AMOUNT',
+            'RECEIPT_AMOUNT',
             annual
               ? null
               : Number(businessDate(snapshot.query.from || snapshot.current.from).slice(5, 7)),
@@ -169,11 +171,13 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
           order?.dimensionName ||
           cash?.ownerStaffName ||
           people.get(code)?.ownerStaffName ||
+          earnings.get(code)?.name ||
           configured?.dimensionName ||
           previousSales.get(code)?.dimensionName ||
           previousReceipts.get(code)?.ownerStaffName ||
           code,
-        employmentStatus: people.get(code)?.employmentStatus,
+        employmentStatus: earnings.get(code)?.employmentStatus ?? people.get(code)?.employmentStatus,
+        settledPerformance: snapshot.personalGoals === undefined ? configured?.actualValue ?? null : earnings.get(code)?.settledPerformance ?? null,
         amount: receipt
           ? cashReady
             ? cash
@@ -194,7 +198,7 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
         target,
       }
     })
-    .filter((row) => !(row.employmentStatus === 'LEFT' && row.amount === 0))
+    .filter((row) => !(row.employmentStatus === 'LEFT' && row.amount === 0 && !row.settledPerformance))
     .sort(
       (a, b) => (b.amount ?? -Infinity) - (a.amount ?? -Infinity) || a.code.localeCompare(b.code),
     )

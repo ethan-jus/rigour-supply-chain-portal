@@ -4,7 +4,7 @@
     <el-form ref="formRef" class="pool-layout" :model="form" :rules="rules" label-position="top" :disabled="saving || loading || !canManage" @submit.prevent="review">
       <div class="rule-column">
         <section class="protection-sheet" aria-labelledby="protection-heading">
-          <header class="sheet-heading"><div><h2 id="protection-heading">客户保护周期</h2><p>从认领到合作，按有效拜访和成交延续保护。</p></div><span class="effect-label">新认领生效</span></header>
+          <header class="sheet-heading"><div><h2 id="protection-heading">客户保护周期</h2><p>从认领到合作，按完成拜访和成交延续保护。</p></div><span class="effect-label">新认领生效</span></header>
           <div class="protection-journey">
             <div v-for="(field, index) in fields" :key="field.key" class="rule-row" :class="{ 'cooldown-row': index === 3 }">
               <div class="stage-mark" aria-hidden="true"><el-icon><component :is="stageIcons[index]" /></el-icon></div>
@@ -63,9 +63,9 @@ const formRef = ref<FormInstance>(), requestId = ref(''), historyOpen = ref(fals
 const stageIcons = [UserFilled, Connection, Check, RefreshLeft]
 const form = reactive<{ [K in keyof PoolPolicyValues]: number | null } & { description: string }>({ firstVisitHours: null, followupDays: null, cooperatingDays: null, returnCooldownHours: null, activityDays: null, dueSoonHours: null, description: '' })
 const fields: { key: keyof PoolPolicyValues; label: string; unit: string; note: string }[] = [
-  { key: 'firstVisitHours', label: '认领后首访期限', unit: '小时', note: '认领后需完成有效首访或有效成交' },
-  { key: 'followupDays', label: '未合作客户跟进保护', unit: '天', note: '从最近一次有效拜访起算' },
-  { key: 'cooperatingDays', label: '合作客户保护', unit: '天', note: '本轮归属成交后，从最近有效拜访或订单起算' },
+  { key: 'firstVisitHours', label: '认领后首访期限', unit: '小时', note: '认领后需完成首访或有效成交；录音不足不影响拜访保护' },
+  { key: 'followupDays', label: '未合作客户跟进保护', unit: '天', note: '从最近一次完成的拜访起算，不要求达到有效标准' },
+  { key: 'cooperatingDays', label: '合作客户保护', unit: '天', note: '本轮归属成交后，从最近完成的拜访或有效订单起算' },
   { key: 'returnCooldownHours', label: '回公海后认领冷却', unit: '小时', note: '仅限制原归属人再次认领' },
 ]
 const allFields = [...fields, { key: 'dueSoonHours' as const, label: '到期提前提醒', unit: '小时' }, { key: 'activityDays' as const, label: '长期未购判定', unit: '天' }]

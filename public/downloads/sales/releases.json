@@ -1,8 +1,11 @@
 {
-  "android": { "version": "0.2.20", "url": "/downloads/sales/rigour-sales-0.2.20.apk" },
+  "android": {
+    "version": "0.2.27 (236)",
+    "url": "/downloads/sales/rigour-sales-0.2.27.apk"
+  },
   "ios": {
-    "version": "0.2.20 (225)",
-    "url": "https://scm.wpbsaedu.cn/downloads/ios-test/225-15a9d51c57bf/manifest.plist"
+    "version": "0.2.26 (235)",
+    "url": "https://testflight.apple.com/join/CzhJjTG8"
   },
   "harmony": null
 }

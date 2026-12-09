@@ -97,7 +97,9 @@
                 :key="value"
                 :label="label"
                 :value="value"
-              />
+              >
+                <VisitStatusBadge :status="value" />
+              </el-option>
             </el-select>
           </div>
         </div>
@@ -122,7 +124,7 @@
     <el-card shadow="never" class="list-card" v-loading="busy" aria-labelledby="visit-ledger-title">
       <header class="field-panel-header ledger-panel-header">
         <h2 id="visit-ledger-title">
-          {{ assessment ? assessmentNames[assessment] + '拜访' : '拜访明细' }}
+          {{ assessment ? assessmentNames[assessment] + ' · 拜访明细' : '拜访明细' }}
           <span v-if="data" class="field-count">{{ data.total }}</span>
         </h2>
         <span v-if="data" class="field-muted ledger-result-count">
@@ -250,22 +252,24 @@
                   @activate="activeRecording = row.id"
                 />
                 <span v-else>{{ row.files ? '无权限' : '—' }}</span>
+                <small v-if="row.silentDurationMs && row.silentDurationMs > 0" class="recording-risk" :class="{cleared:row.recordingRiskReview==='RISK_CLEARED'}">
+                  <span>{{ riskLabel(row.recordingRiskReview) }}</span>
+                  <span>静音 {{ row.silentDurationMs < 1000 ? '不足 1 秒' : audioClock(row.silentDurationMs) }}</span>
+                </small>
               </td>
               <td class="storefront-cell">
-                <VisitStorefrontThumbnail
+                <FieldPhotoThumbnail
                   v-if="canPhotos && (row.hasStorefrontPhoto ?? row.photos > 0)"
                   :key="owner + row.id"
-                  :visit-id="row.id"
-                  :store-name="storeName(row)"
+                  :source="{ visitId: row.id }"
+                  :label="storeName(row) + '的门头照'"
                 />
                 <span v-else :title="canPhotos ? '无门头照' : undefined">{{
                   canPhotos ? '—' : '无权限'
                 }}</span>
               </td>
               <td>
-                <span class="field-status" :data-status="row.assessment">{{
-                  assessmentNames[row.assessment] || '待核'
-                }}</span>
+                <VisitStatusBadge :status="row.assessment" />
                 <small
                   v-if="row.assessment !== 'VALID' && visitAssessmentReason(row)"
                   :title="visitAssessmentReason(row)"
@@ -343,8 +347,11 @@ import {
 import { useNavigationStore } from '@/stores/navigation'
 import { useAuthStore } from '@/stores/auth'
 import VisitRecordingPlayer from './VisitRecordingPlayer.vue'
-import VisitStorefrontThumbnail from './VisitStorefrontThumbnail.vue'
+import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
+import FieldPhotoThumbnail from './FieldPhotoThumbnail.vue'
 import { fieldClock } from '@/api/core/sales-fieldwork'
+import { audioClock } from '@/api/core/sales-fieldwork-review'
+import { recordingRiskLabel as riskLabel } from '@/api/core/visit-verification'
 import {
   readVisitLedger,
   assessmentNames,
@@ -738,8 +745,8 @@ watch(
   white-space: nowrap;
 }
 .visit-outcome.contacted {
-  color: #2e60aa;
-  background: #eaf1ff;
+  color: #704099;
+  background: #f3edfa;
 }
 .visit-audio-col {
   width: clamp(116px, 8.6cqw, 214px);
@@ -815,36 +822,6 @@ th[aria-sort='descending'] .sort-carets::after {
 .visit-table tbody tr:first-child > * {
   border-top: 0;
 }
-.visit-table .field-status {
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: #f0f2f4;
-  color: #586572;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 18px;
-}
-.visit-table .field-status::before {
-  width: 5px;
-  height: 5px;
-}
-.visit-table [data-status='VALID'] {
-  background: #e8f4ee;
-  color: #267355;
-}
-.visit-table [data-status='PENDING'] {
-  background: #fff3dc;
-  color: #88520d;
-}
-.visit-table [data-status='INVALID'] {
-  background: #fbecee;
-  color: #a13545;
-}
-.visit-table [data-status='IN_PROGRESS'] {
-  background: #eaf1ff;
-  color: #285caf;
-}
 .visit-table .clipped-cell {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -867,6 +844,16 @@ th[aria-sort='descending'] .sort-carets::after {
   font-size: var(--app-font-size-caption, 12px);
   font-weight: 400;
 }
+.visit-table .recording-risk {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: normal;
+  overflow: visible;
+  color: #894414;
+  line-height: 1.4;
+}
+.visit-table .recording-risk.cleared { color: #466471; }
 .visit-store button {
   text-align: left;
 }

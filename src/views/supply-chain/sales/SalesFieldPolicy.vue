@@ -9,6 +9,12 @@
       <div class="day-preview"><div><span>每天开始</span><strong>{{ form.businessDayCutoff.slice(0, 5) }}</strong></div><p>签到、签退共用一个作业日</p><div><span>{{ form.businessDayCutoff.slice(0, 5) === '00:00' ? '当天结束' : '次日结束' }}</span><strong>{{ endTime }}</strong></div></div>
       <div class="policy-columns">
         <div><section class="rule-section"><h2>作业日与打卡</h2><p>签到开始作业，签退结束当前时段。</p><div class="setting"><div><label>每日开始时间</label><small>结束时间自动顺延一天</small></div><el-time-picker v-model="form.businessDayCutoff" format="HH:mm" value-format="HH:mm:ss" :clearable="false" aria-label="每日开始时间" /></div><div class="setting"><div><label>允许签退后恢复作业</label><small>必须填写原因，保留每次签退记录</small></div><el-switch v-model="form.allowResume" aria-label="允许签退后恢复作业" /></div></section>
+          <section v-if="photoRule" class="rule-section">
+            <h2>打卡拍照</h2><p>每次现场拍一张，风控可在团队外勤的当日行程查看。</p>
+            <div class="setting"><label>签到必拍（含恢复作业）</label><el-switch v-model="photoRule.checkInRequired" aria-label="签到必拍（含恢复作业）" /></div>
+            <div class="setting"><label>签退必拍</label><el-switch v-model="photoRule.checkOutRequired" aria-label="签退必拍" /></div>
+            <div class="setting"><small>保存后，从下一次打卡立即生效。</small><el-button :disabled="!photoDirty || saving" :loading="savingPhoto" @click="savePhotoRule">保存拍照要求</el-button></div>
+          </section>
           <section class="rule-section"><div class="section-heading"><h2>工作时长核验</h2><el-switch v-model="form.workHoursEnabled" aria-label="工作时长核验" /></div><p>只累计实际作业时段，休息时间不计入。</p><div class="setting"><label>标准工作时长</label><div class="unit-input"><el-input-number v-model="form.standardWorkMinutes" :min="1" :max="1440" :precision="0" :disabled="!form.workHoursEnabled" aria-label="标准工作时长" /><span>分钟</span></div></div><div class="setting"><label>最低工作时长</label><div class="unit-input"><el-input-number v-model="form.minimumWorkMinutes" :min="0" :max="1440" :precision="0" :disabled="!form.workHoursEnabled" aria-label="最低工作时长" /><span>分钟</span></div></div><small>不足最低时长标记待核查，不阻止正常签退。</small></section>
           <section class="rule-section"><h2>跨日处理</h2><p>新作业日开始后，停止上一日采集；未签退标记为缺签退，已有记录保留。</p></section></div>
         <div><section class="rule-section"><div class="section-heading"><h2>连续轨迹记录</h2><el-switch v-model="form.locationEnabled" aria-label="连续轨迹记录" /></div><p>仅在签到或恢复作业后采集，签退即停止。</p><div class="setting"><div><label>移动采样间隔</label><small>建议 5 秒，静止时自动降频</small></div><div class="unit-input"><el-input-number v-model="form.locationSampleIntervalSeconds" :min="5" :max="86400" :precision="0" :disabled="!form.locationEnabled" aria-label="移动采样间隔" /><span>秒</span></div></div>
@@ -21,7 +27,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { salesFieldPolicyApi, type FieldPolicy, type FieldPolicyVersion } from '@/api/core/sales-field-policy'
+import { salesFieldPolicyApi, type FieldPolicy, type FieldPolicyVersion, type PunchPhotoRule } from '@/api/core/sales-field-policy'
 import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const rows = ref<FieldPolicyVersion[]>([]), selectedCode = ref(''), form = ref<FieldPolicy | null>(null)
@@ -29,6 +35,10 @@ const teams = ref<{ id: string; name: string }[]>([])
 const loading = ref(false), saving = ref(false), error = ref(''), notice = ref('')
 const choices = computed(() => { const latest = new Map<string, FieldPolicyVersion>(); for (const row of rows.value) if ((latest.get(row.policy.policyCode)?.versionNo ?? 0) < row.versionNo) latest.set(row.policy.policyCode, row); return [...latest.values()] })
 const selected = computed(() => choices.value.find(row => row.policy.policyCode === selectedCode.value))
+const photoRule = ref<PunchPhotoRule | null>(null)
+const savingPhoto = ref(false)
+const photoDirty = computed(() => !!photoRule.value && (photoRule.value.checkInRequired !== selected.value?.punchPhotos?.checkInRequired
+  || photoRule.value.checkOutRequired !== selected.value?.punchPhotos?.checkOutRequired))
 const scheduled = computed(() => !!selected.value?.effectiveFrom && Date.parse(selected.value.effectiveFrom) > Date.now())
 const originalScope = computed(() => ['EMPLOYEE', 'CITY'].includes(selected.value?.policy.scopeType ?? '') ? selected.value!.policy.scopeType : '')
 const originalScopeLabel = computed(() => originalScope.value === 'EMPLOYEE' ? '指定员工（保留原范围）' : '指定城市（保留原范围）')
@@ -45,13 +55,25 @@ function initialPolicy(): FieldPolicy {
     adjustmentDeadlineHours: 24, locationEnabled: true, locationSampleIntervalSeconds: 5, locationUploadIntervalSeconds: 60, minimumLocationAccuracyMeters: 100,
     offlineUploadDeadlineMinutes: 120, scopeType: 'ALL', scopeId: null, publish: true, expectedVersion: 0 }
 }
-function resetForm() { form.value = selected.value ? { ...selected.value.policy } : rows.value.length === 0 && canPublish.value ? initialPolicy() : null; error.value = ''; notice.value = '' }
+function resetForm() { photoRule.value = selected.value?.punchPhotos ? { ...selected.value.punchPhotos } : null; form.value = selected.value ? { ...selected.value.policy } : rows.value.length === 0 && canPublish.value ? initialPolicy() : null; error.value = ''; notice.value = '' }
 function changeScope() { if (form.value) form.value.scopeId = form.value.scopeType === originalScope.value ? selected.value!.policy.scopeId : null }
 async function reload() {
   loading.value = true; error.value = ''
   try { const [policies, options] = await Promise.all([salesFieldPolicyApi.list(), salesFieldPolicyApi.teams()]); rows.value = policies; teams.value = options; if (!choices.value.some(row => row.policy.policyCode === selectedCode.value)) selectedCode.value = choices.value[0]?.policy.policyCode ?? ''; resetForm() }
   catch (cause) { error.value = cause instanceof Error ? cause.message : '规则加载失败，请重试' }
   finally { loading.value = false }
+}
+async function savePhotoRule() {
+  if (!selected.value || !photoRule.value || !canPublish.value || !photoDirty.value || saving.value) return
+  saving.value = true; savingPhoto.value = true; error.value = ''; notice.value = ''
+  const code = selected.value.policy.policyCode
+  try {
+    const rule = await salesFieldPolicyApi.savePunchPhotos(code, { ...photoRule.value })
+    rows.value.filter(row => row.policy.policyCode === code).forEach(row => { row.punchPhotos = rule })
+    photoRule.value = { ...rule }
+    notice.value = '拍照要求已保存，将用于下一次打卡。'
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : '拍照要求保存失败，请重试' }
+  finally { saving.value = false; savingPhoto.value = false }
 }
 async function publish() {
   if (!form.value || !canPublish.value || !dirty.value || !valid.value || ambiguousScope.value || saving.value) return

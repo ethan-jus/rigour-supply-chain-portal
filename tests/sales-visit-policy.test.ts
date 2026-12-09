@@ -66,6 +66,19 @@ describe('拜访规则编辑与发布', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('请填写 0–480 分钟的录音时长'))
     expect(mocks.publish).toHaveBeenCalledTimes(1)
   })
+  it('中断上限从正数设为 0 时显示不限中断，并将数值 0 提交给服务端', async () => {
+    await start()
+    const gap = wrapper.get('input[aria-label="录音中断上限"]')
+    await gap.setValue('0')
+    await gap.trigger('blur')
+    await flushPromises()
+    await openReview()
+    const change = document.querySelector('.change-list li')!
+    expect(change.querySelector('.previous-value')?.textContent).toBe('30 秒')
+    expect(change.querySelector('strong')?.textContent).toBe('不限中断（0 秒）')
+    await button('发布新版本')
+    expect(mocks.publish.mock.calls[0]![3].maximumClipGapSeconds).toBe(0)
+  })
   it('先校验和确认，再提交正确版本、范围与完整材料来源；提交成功后不再有未发布修改', async () => {
     await start(); await editRadius(); await openReview()
     expect(mocks.publish).not.toHaveBeenCalled()
@@ -204,7 +217,7 @@ it('首次配置通过相同发布接口创建 v1，并展示完整规则供核�
   await openReview(1)
   expect(document.querySelector('.change-list')?.textContent).toContain('未配置')
   await button('发布新版本')
-  expect(mocks.publish).toHaveBeenCalledWith(0, 'VISIT-DEFAULT', '默认拜访规则', expect.objectContaining({ radiusMeters: 800, minimumRecordingSeconds: 600 }), 'ALL', null)
+  expect(mocks.publish).toHaveBeenCalledWith(0, 'VISIT-DEFAULT', '默认拜访规则', expect.objectContaining({ radiusMeters: 800, minimumRecordingSeconds: 600, maximumClipGapSeconds: 0 }), 'ALL', null)
   expect(wrapper.text()).toContain('生效中 v1')
 })
 it('空环境中只读账号不能创建规则', async () => {

@@ -54,7 +54,7 @@
   }
   button,
   select,
-  input {
+  input:not(.el-select__input) {
     font: inherit;
     color: inherit;
   }
@@ -79,7 +79,7 @@
   }
   button:focus-visible,
   select:focus-visible,
-  input:focus-visible {
+  input:not(.el-select__input):focus-visible {
     outline: 2px solid #55aaff;
     outline-offset: 3px;
   }
@@ -89,7 +89,7 @@
     flex-shrink: 0;
   }
   select,
-  input {
+  input:not(.el-select__input) {
     background: #102b3b;
     border: 1px solid #345468;
     border-radius: 4px;
@@ -98,6 +98,10 @@
   }
   select option {
     background: #102b3b;
+  }
+  .supply-report-table .performance-value {
+    color: var(--sales-mint, #50e3b3);
+    font-weight: 700;
   }
   .blue {
     color: #479bff;
@@ -207,7 +211,7 @@
   }
   .sales-kpis {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
     padding: 12px 24px 20px;
     border-bottom: 1px solid var(--sales-line);
     scroll-margin-top: 60px;
@@ -713,10 +717,10 @@
       grid-template-columns: 1fr 1fr;
       gap: 25px;
     }
-    .sales-kpis article:nth-child(3) {
+    .sales-kpis article:nth-child(odd) {
       padding-left: 0;
     }
-    .sales-kpis article:nth-child(2) {
+    .sales-kpis article:nth-child(even) {
       border: 0;
     }
     .sales-collection-grid {

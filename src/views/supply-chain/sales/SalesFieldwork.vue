@@ -3,10 +3,11 @@
     class="field-page field-report"
     :class="{
       'team-workspace': tab === 'overview' || tab === 'day',
+      'overview-workspace': tab === 'overview',
       'day-workspace': tab === 'day',
     }"
   >
-    <div v-if="tab === 'overview' || tab === 'day'" class="team-crumb">
+    <div v-if="tab === 'day'" class="team-crumb">
       销售管理 <el-icon><ArrowRight /></el-icon> 团队外勤
       <template v-if="tab === 'day' && selected"
         ><el-icon><ArrowRight /></el-icon>{{ selected.employeeName }}</template
@@ -26,13 +27,12 @@
         }}
       </a>
     </div>
-    <header class="field-heading">
+    <header v-if="tab !== 'overview'" class="field-heading">
       <div>
         <div class="field-title">
           <h1 v-if="tab === 'day'" class="day-heading">
             {{ dayEmployeeName ? dayEmployeeName + '的工作日' : '个人工作日' }}
           </h1>
-          <h1 v-else-if="tab === 'overview'">团队外勤</h1>
           <SupplyPageTitle v-else>{{ route.meta.title }}</SupplyPageTitle>
           <FieldworkDatePicker
             v-if="tab === 'day'"
@@ -52,7 +52,7 @@
         </p>
       </div>
       <div v-if="tab !== 'day'" class="field-heading-tools">
-        <div v-if="tab !== 'overview'" class="field-tabbar" role="group" aria-label="团队外勤视图">
+        <div class="field-tabbar" role="group" aria-label="团队外勤视图">
           <button
             class="field-tab"
             type="button"
@@ -82,22 +82,7 @@
         <span v-if="report" class="data-asof"
           ><el-icon><Clock /></el-icon> 数据截至 {{ asOf }}</span
         >
-        <el-dropdown v-if="tab === 'overview'" trigger="click">
-          <button type="button" class="view-more" aria-label="更多团队外勤功能">
-            <el-icon><MoreFilled /></el-icon>
-          </button>
-          <template #dropdown
-            ><el-dropdown-menu>
-              <el-dropdown-item @click="selectTab('report')">人员日报</el-dropdown-item>
-              <el-dropdown-item v-if="canMap" @click="selectTab('compare')"
-                >轨迹对比</el-dropdown-item
-              >
-              <el-dropdown-item @click="methodOpen = true">指标口径</el-dropdown-item>
-            </el-dropdown-menu></template
-          >
-        </el-dropdown>
         <button
-          v-if="tab !== 'overview'"
           type="button"
           class="field-link"
           @click="methodOpen = true"
@@ -107,80 +92,114 @@
       </div>
     </header>
 
-    <form
+    <OrderRegisterFilterCard
       v-if="tab === 'overview'"
-      class="team-filters"
+      class="team-filters order-register-filter--compact"
       aria-label="团队总览筛选"
-      @submit.prevent="search"
+      @search="search"
+      @reset="reset"
+      :loading="busy"
     >
-      <div class="team-filter-group">
-        <label for="team-workdate">工作日</label>
-        <FieldworkDatePicker id="team-workdate" :date="filter.date" :max="today" @change="pickDate" />
-      </div>
-      <div class="team-filter-group">
-        <label for="team-department">部门</label>
-        <div class="list-filter-field list-filter-field--select">
+      <template #primary>
+        <div class="team-filter-group">
+          <label for="team-workdate">工作日</label>
+          <FieldworkDatePicker id="team-workdate" :date="filter.date" :max="today" @change="pickDate" />
+        </div>
+        <div class="team-filter-group">
+          <div class="list-filter-field list-filter-field--select">
+            <el-select
+              id="team-department"
+              v-model="filter.departmentId"
+              clearable
+              filterable
+              aria-label="部门"
+              placeholder="全部部门"
+              @change="changeDept"
+            >
+              <el-option
+                v-for="item in options.departments"
+                :key="item.id"
+                :label="item.name"
+                :value="item.id"
+              />
+            </el-select>
+          </div>
+          <el-checkbox
+            v-if="filter.departmentId"
+            v-model="filter.includeDescendants"
+            @change="changeDept"
+            >含子部门</el-checkbox
+          >
+        </div>
+        <div class="list-filter-field list-filter-field--person">
           <el-select
-            id="team-department"
-            v-model="filter.departmentId"
+            v-model="filter.person"
             clearable
             filterable
-            aria-label="部门"
-            placeholder="全部部门"
-            @change="changeDept"
+            aria-label="搜索业务员"
+            placeholder="搜索业务员"
+            @change="search"
           >
+            <template #prefix
+              ><el-icon><Search /></el-icon
+            ></template>
             <el-option
-              v-for="item in options.departments"
+              v-for="item in options.people"
               :key="item.id"
               :label="item.name"
               :value="item.id"
             />
           </el-select>
         </div>
-        <el-checkbox
-          v-if="filter.departmentId"
-          v-model="filter.includeDescendants"
-          @change="changeDept"
-          >含子部门</el-checkbox
-        >
-      </div>
-      <div class="list-filter-field">
-        <el-select
-          v-model="filter.person"
-          clearable
-          filterable
-          aria-label="搜索业务员"
-          placeholder="搜索业务员"
-          @change="search"
-        >
-          <template #prefix
-            ><el-icon><Search /></el-icon
-          ></template>
-          <el-option
-            v-for="item in options.people"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id"
+        <div class="list-filter-field list-filter-field--date-range" title="按当天首次签到时间筛选">
+          <el-time-picker
+            :id="['team-check-in-from', 'team-check-in-to']"
+            :model-value="checkInRange"
+            is-range
+            format="HH:mm"
+            value-format="HH:mm"
+            range-separator="至"
+            start-placeholder="签到开始时间"
+            end-placeholder="签到结束时间"
+            @update:model-value="changeCheckInRange"
           />
-        </el-select>
-      </div>
-      <el-tag v-if="filter.city" closable @close="pickCity('')">{{ cityName(filter.city) }}</el-tag>
-      <button
-        v-if="
-          filter.date !== today ||
-          filter.departmentId ||
-          filter.person ||
-          filter.city ||
-          filter.status ||
-          filter.pendingOnly
-        "
-        type="button"
-        class="field-link"
-        @click="reset"
-      >
-        重置
-      </button>
-    </form>
+        </div>
+        <div class="list-filter-field list-filter-field--select">
+          <el-select
+            id="team-visit-result"
+            :model-value="q('visitResult')"
+            clearable
+            aria-label="拜访结果"
+            placeholder="全部拜访结果"
+            @update:model-value="updateQuery({ visitResult: $event || undefined, page: undefined })"
+          >
+            <el-option label="无" value="NONE" />
+            <el-option label="无有效" value="NO_EFFECTIVE" />
+            <el-option label="有效" value="EFFECTIVE" />
+          </el-select>
+        </div>
+        <el-tag v-if="filter.city" closable @close="pickCity('')">{{ cityName(filter.city) }}</el-tag>
+      </template>
+      <template #actions>
+        <div class="team-filter-tools">
+          <span class="data-asof"><el-icon><Clock /></el-icon> 数据截至 {{ asOf || '—' }}</span>
+          <el-dropdown trigger="click">
+            <button type="button" class="view-more" aria-label="更多团队外勤功能">
+              <el-icon><MoreFilled /></el-icon>
+            </button>
+            <template #dropdown
+              ><el-dropdown-menu>
+                <el-dropdown-item @click="selectTab('report')">人员日报</el-dropdown-item>
+                <el-dropdown-item v-if="canMap" @click="selectTab('compare')"
+                  >轨迹对比</el-dropdown-item
+                >
+                <el-dropdown-item @click="methodOpen = true">指标口径</el-dropdown-item>
+              </el-dropdown-menu></template
+            >
+          </el-dropdown>
+        </div>
+      </template>
+    </OrderRegisterFilterCard>
     <OrderRegisterFilterCard
       v-else-if="tab !== 'day'"
       class="order-register-filter--compact"
@@ -322,6 +341,9 @@
       v-if="tab === 'overview' && report"
       :report="report"
       :avatar-style="avatarStyle"
+      :sort="rosterSort"
+      :ascending="rosterAscending"
+      @sort="sortRoster"
       :page="page"
       :size="size"
       :status="reportFilters.status"
@@ -615,7 +637,11 @@ function rememberSummary(event: Event) {
   summaryOpen.value = (event.currentTarget as HTMLDetailsElement).open
 }
 const page = computed(() => Math.max(1, Math.min(100000, Math.floor(Number(q('page'))) || 1)))
-const size = computed(() => ([20, 50, 100].includes(Number(q('size'))) ? Number(q('size')) : 20))
+const size = computed(() => {
+  const requested = Number(q('size'))
+  const sizes = tab.value === 'overview' ? [10, 20, 50, 100] : [20, 50, 100]
+  return sizes.includes(requested) ? requested : 20
+})
 const focused = computed(() => q('selected') || q('person'))
 const focusVisit = computed(() => q('visit'))
 const comparisonMode = computed(() => (q('compareMode') === 'person' ? 'person' : 'day'))
@@ -640,7 +666,26 @@ const reportFilters = computed(() => ({
   page: tab.value === 'day' ? 1 : page.value,
   size: tab.value === 'day' ? 1 : size.value,
 }))
-const reportKey = computed(() => JSON.stringify(reportFilters.value))
+const checkInRange = computed<[string, string] | undefined>(() =>
+  q('checkInFrom') && q('checkInTo') ? [q('checkInFrom'), q('checkInTo')] : undefined,
+)
+function changeCheckInRange(range: string[] | null) {
+  void updateQuery({ checkInFrom: range?.[0], checkInTo: range?.[1], page: undefined })
+}
+const rosterSort = computed(() => q('rosterSort') || 'created')
+const rosterAscending = computed(() => q('rosterAscending') === '1')
+const requestFilters = computed(() => tab.value === 'overview'
+  ? {
+      ...reportFilters.value, sort: rosterSort.value, ascending: rosterAscending.value,
+      checkInFrom: q('checkInFrom') || undefined, checkInTo: q('checkInTo') || undefined,
+      visitResult: q('visitResult') || undefined,
+    }
+  : reportFilters.value)
+const reportKey = computed(() => JSON.stringify(requestFilters.value))
+function sortRoster(key: string) {
+  const ascending = key === rosterSort.value ? !rosterAscending.value : ['person', 'department'].includes(key)
+  void updateQuery({ rosterSort: key, rosterAscending: ascending ? '1' : undefined, page: undefined })
+}
 const owner = computed(() =>
   JSON.stringify([auth.user?.tenantId, auth.user?.id, auth.user?.permissions]),
 )
@@ -755,7 +800,7 @@ async function load() {
   try {
     const data = await readFieldReport(
       {
-        ...reportFilters.value,
+        ...requestFilters.value,
         person: reportFilters.value.person || undefined,
       },
       token.signal,
@@ -781,9 +826,13 @@ async function load() {
   }
 }
 function search() {
+  applySearch({})
+}
+function applySearch(extra: Record<string, string | undefined>) {
   const f = filter.value
   if (!f.date) return
   void updateQuery({
+    ...extra,
     date: f.date,
     city: f.city || undefined,
     departmentId: f.departmentId || undefined,
@@ -841,7 +890,7 @@ function pickDate(v: string) {
 }
 function reset() {
   filter.value = defaults()
-  search()
+  applySearch(tab.value === 'overview' ? { checkInFrom: undefined, checkInTo: undefined, visitResult: undefined } : {})
 }
 function toLedger(visit?: string, openDetail = false) {
   if (!selected.value) return
@@ -935,6 +984,7 @@ onBeforeUnmount(() => {
     sans-serif;
   font-synthesis: none;
 }
+.field-report.overview-workspace,
 .field-report.day-workspace {
   display: flex;
   flex-direction: column;
@@ -988,15 +1038,19 @@ onBeforeUnmount(() => {
   cursor: pointer;
   color: #526679;
 }
-.team-filters {
+.team-filter-tools {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  padding: 14px 19px;
-  border: 1px solid #dfe5ea;
-  border-radius: 8px;
-  background: white;
+  gap: 8px;
+  margin-inline-start: auto;
+  color: var(--field-muted);
+  font-size: 12px;
+}
+.team-filter-tools .data-asof {
+  min-width: 150px;
+}
+.overview-workspace > :deep(.team-totals), .overview-workspace > .team-filters {
+  flex: none;
 }
 .team-filter-group {
   gap: 9px;
@@ -1029,9 +1083,8 @@ onBeforeUnmount(() => {
     padding-inline: 0;
     gap: 12px;
   }
-  .team-filters {
-    gap: 10px 13px;
-    padding: 10px;
+  .team-filter-tools .data-asof {
+    display: none;
   }
 }
 .field-report .list-filter-field :deep(.el-date-editor.el-input) {

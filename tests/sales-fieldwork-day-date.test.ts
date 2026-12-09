@@ -48,3 +48,57 @@ it('当天禁用后一日，清空日期恢复当前值', async () => {
   expect(picker.emitted('change')).toBeUndefined()
   picker.unmount()
 })
+
+it('团队成员默认读取最新档案，点击表头重置分页并切换全量排序方向', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/team', name: 'SupplySalesDashboard', component: Fieldwork },
+      { path: '/visits', name: 'SupplySalesVisitsRecords', component: { template: '<div />' } }],
+  })
+  await router.push({ path: '/team', query: { date: '2026-12-02', page: '2', status: 'ACTIVE' } })
+  const { report } = await import('./fixtures/fieldwork-mileage')
+  get.mockResolvedValue({ ...report, total: 30 })
+  const page = mount(Fieldwork, { shallow: true, global: { plugins: [router] } })
+  await flushPromises()
+  const params = () => get.mock.lastCall?.[1].params
+  expect(params()).toMatchObject({ sort: 'created', ascending: false, page: 2 })
+  for (const ascending of [false, true]) {
+    page.getComponent({ name: 'FieldTeamRoster' }).vm.$emit('sort', 'stay')
+    await flushPromises()
+    expect(params()).toMatchObject({ sort: 'stay', ascending, page: 1, status: 'ACTIVE', date: '2026-12-02' })
+  }
+  page.unmount()
+})
+
+it('总览组合筛选重置页码，保留排序，重置后恢复全部成员', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/team', name: 'SupplySalesDashboard', component: Fieldwork },
+      { path: '/visits', name: 'SupplySalesVisitsRecords', component: { template: '<div />' } }],
+  })
+  await router.push('/team?page=2&rosterSort=visitCount')
+  const { report } = await import('./fixtures/fieldwork-mileage')
+  get.mockResolvedValue({ ...report, total: 30 })
+  const page = mount(Fieldwork, { shallow: true, global: { plugins: [router], stubs: {
+    OrderRegisterFilterCard: { name: 'OrderRegisterFilterCard', template: '<div><slot name="primary" /></div>' },
+    ElTimePicker: { name: 'ElTimePicker', template: '<input />' },
+    ElSelect: { name: 'ElSelect', template: '<select />' },
+  } } })
+  await flushPromises()
+  expect(page.find('.team-crumb').exists()).toBe(false)
+  expect(page.find('.field-heading').exists()).toBe(false)
+  page.getComponent({ name: 'ElTimePicker' }).vm.$emit('update:modelValue', ['08:30', '09:15'])
+  await flushPromises()
+  const result = page.findAllComponents({ name: 'ElSelect' }).find(s => s.attributes('id') === 'team-visit-result')!
+  result.vm.$emit('update:modelValue', 'NO_EFFECTIVE')
+  await flushPromises()
+  const params = () => get.mock.lastCall?.[1].params
+  expect(params()).toMatchObject({ checkInFrom: '08:30', checkInTo: '09:15', visitResult: 'NO_EFFECTIVE', page: 1, sort: 'visitCount' })
+  page.getComponent({ name: 'FieldTeamRoster' }).vm.$emit('page', 2)
+  await flushPromises()
+  expect(params()).toMatchObject({ page: 2, checkInFrom: '08:30', visitResult: 'NO_EFFECTIVE' })
+  page.getComponent({ name: 'OrderRegisterFilterCard' }).vm.$emit('reset')
+  await flushPromises()
+  expect(params()).toMatchObject({ page: 1, checkInFrom: undefined, checkInTo: undefined, visitResult: undefined })
+  page.unmount()
+})

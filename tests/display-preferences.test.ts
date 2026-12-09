@@ -14,9 +14,10 @@ beforeEach(() => {
   document.documentElement.removeAttribute('style')
 })
 describe('统一显示设置', () => {
-  it('默认常驻，保留用户选择自动收起的偏好', () => {
-    expect(normalizeDisplay({ font: 'serif' }).secondaryMenuMode).toBe('pinned')
-    expect(normalizeDisplay({ secondaryMenuMode: 'unknown' }).secondaryMenuMode).toBe('pinned')
+  it('首次访问及旧设置默认自动收起，保留明确选择的常驻模式', () => {
+    expect(readDisplay().secondaryMenuMode).toBe('auto')
+    expect(normalizeDisplay({ font: 'serif' }).secondaryMenuMode).toBe('auto')
+    expect(normalizeDisplay({ secondaryMenuMode: 'unknown' }).secondaryMenuMode).toBe('auto')
     expect(normalizeDisplay({ secondaryMenuMode: 'auto' }).secondaryMenuMode).toBe('auto')
     saveDisplay({ ...DEFAULT_DISPLAY, secondaryMenuMode: 'pinned' })
     expect(readDisplay().secondaryMenuMode).toBe('pinned')

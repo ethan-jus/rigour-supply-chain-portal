@@ -2,7 +2,7 @@
   <el-button v-if="canPhoto || canAudio" link type="primary" @click="openEvidence"
     >查看采集证据</el-button
   >
-  <el-dialog v-model="open" title="拜访采集证据" width="640px" append-to-body @closed="clear">
+  <el-dialog v-model="open" title="拜访采集证据" width="640px" :fullscreen="expanded" append-to-body @closed="clear">
 
     <p v-if="loading">正在读取证据…</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -14,7 +14,7 @@
       <p v-if="!photos.photos.length">尚未上传门头照片</p>
       <div v-for="photo in photos.photos" :key="photo.evidenceId" class="evidence-item">
         <p>
-          {{ time(photo.capturedAt) }} · 距门店 {{ photo.distanceToTargetMeters ?? '未知' }} 米 ·
+          {{ time(photo.capturedAt) }} · <template v-if="photo.distanceToTargetMeters != null">拍摄点距门店 {{ photo.distanceToTargetMeters }} 米 · </template>
           {{ photo.evidenceStatus === 'TECHNICALLY_VERIFIED' ? '技术校验通过' : '待校验' }}
         </p>
         <el-button
@@ -27,29 +27,37 @@
       </div>
     </section>
     <section v-if="canAudio && recordings">
-      <h4>录音 · {{ recordings.clipCount }} 段</h4>
+      <h4>拜访录音<span v-if="playback"> · {{ audioClock(playback.durationMs) }}</span></h4>
       <p v-if="!recordings.clips.length">尚未上传录音</p>
-      <div v-for="clip in recordings.clips" :key="clip.clipId" class="evidence-item">
-        <p>第 {{ clip.clipIndex }} 段 · {{ time(clip.createdAt) }}</p>
-        <el-button
-          v-if="!urls[clip.clipId]"
-          :loading="loadingMedia === clip.clipId"
-          @click="loadMedia(clip.clipId, 'audio')"
-          >读取录音</el-button
-        >
-        <audio v-else :src="urls[clip.clipId]" controls preload="metadata" />
-        <div v-for="line in analysis?.clips.find(item=>item.clipId===clip.clipId)?.segments||[]" :key="`${line.startMs}-${line.endMs}`" class="transcript-line"><time>{{ audioClock(line.startMs) }}</time><strong v-if="line.speakerId!=null">{{ recordingSpeaker(line.speakerId,analysis?.speakers||[]) }}：</strong><span>{{ line.text }}</span></div>
+      <RecordingSilenceRisk v-else :signal="recordings.silence">
+        <template v-if="audioReviewRequired" #period="{ period }">
+          <el-button v-if="riskRanges.some(range => range.period === period.from)" link type="primary"
+            :disabled="!!loadingMedia" @click="playPeriod(period.from)">试听此处</el-button>
+        </template>
+      </RecordingSilenceRisk>
+      <div v-if="playback" class="evidence-item">
+        <el-button v-if="!urls[playback.version]" :loading="loadingMedia === playback.version"
+          @click="loadMedia(playback.version, 'audio')">读取完整录音</el-button>
+        <audio v-else ref="player" :src="urls[playback.version]" controls preload="metadata"
+          @loadedmetadata="startAtPeriod" @timeupdate="reportListening" @ended="reportListening" />
+        <el-button v-if="lines.length" link @click="expanded = !expanded">{{ expanded ? '收起全文' : '展开全文' }}</el-button>
+        <div v-for="(line, index) in lines" :key="index" class="transcript-line">
+          <time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId, analysis?.speakers || []) }}：</strong><span>{{ line.text }}</span>
+        </div>
       </div>
     </section>
   </el-dialog>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { visitAnalysis,audioClock,recordingSpeaker,type VisitAnalysis } from '@/api/core/sales-fieldwork-review'
+import { visitAnalysis, visitRecordings, prepareRecording, recordingBlob, recordingTranscript, audioClock,
+  recordingSpeaker, silentPlaybackRanges, type VisitAnalysis, type VisitRecordings, type RecordingPlayback } from '@/api/core/sales-fieldwork-review'
 import { apiClient } from '@/api/core/client'
+import RecordingSilenceRisk from '../sales/RecordingSilenceRisk.vue'
 import { useWorkspaceMediaVisibility } from '@/utils/background-media'
-const props = defineProps<{ captureId: string; permissions: string[] }>()
+const props = defineProps<{ captureId: string; permissions: string[]; audioReviewRequired?: boolean }>()
+const emit = defineEmits<{ listened: [version: string] }>()
 interface Photos {
   requiredStorefrontPhotoCount: number
   verifiedStorefrontPhotoCount: number
@@ -59,10 +67,6 @@ interface Photos {
     distanceToTargetMeters: number | null
     evidenceStatus: string
   }[]
-}
-interface Recordings {
-  clipCount: number
-  clips: { clipId: string; clipIndex: number; createdAt: string }[]
 }
 const allowed = (permission: string) =>
   props.permissions.includes(permission) || props.permissions.includes('*:*:*')
@@ -74,7 +78,14 @@ const open = ref(false),
   loadingMedia = ref(''),
   error = ref('')
 const photos = ref<Photos | null>(null),
-  recordings = ref<Recordings | null>(null)
+  recordings = ref<VisitRecordings | null>(null)
+const playback = ref<RecordingPlayback | null>(null)
+const player = ref<HTMLAudioElement | null>(null)
+const riskRanges = computed(() => recordings.value && playback.value ? silentPlaybackRanges(recordings.value, playback.value) : [])
+let seekMs: number | null = null
+let heardVersion = ''
+const lines = computed(() => recordingTranscript(analysis.value, playback.value))
+const expanded = ref(false)
 const urls = ref<Record<string, string>>({})
 let generation = 0
 let evidenceRequest: AbortController | undefined
@@ -83,6 +94,8 @@ const time = (value: string) => new Date(value).toLocaleString('zh-CN', { hour12
 const message = (e: unknown) => (e instanceof Error ? e.message : '证据读取失败，请重试')
 function clear() {
   generation++
+  seekMs = null
+  heardVersion = ''
   evidenceRequest?.abort()
   evidenceRequest = undefined
   Object.values(urls.value).forEach((url) => URL.revokeObjectURL(url))
@@ -90,6 +103,8 @@ function clear() {
   analysis.value = null
   photos.value = null
   recordings.value = null
+  playback.value = null
+  expanded.value = false
   loadingMedia.value = ''
   loading.value = false
 }
@@ -110,8 +125,13 @@ async function openEvidence() {
     )
   if (canAudio.value)
     jobs.push(
-      apiClient.get<Recordings>(`${base()}/recordings`, { signal, stayOnUnauthorized: true }).then((v) => {
-        if (current === generation) recordings.value = v
+      visitRecordings(props.captureId, signal).then(async (value) => {
+        if (current !== generation) return
+        recordings.value = value
+        if (value.clips.length) {
+          const audio = await prepareRecording(props.captureId, signal)
+          if (current === generation) playback.value = audio
+        }
       }),
     )
   if(canAudio.value) jobs.push(visitAnalysis(props.captureId, signal).then(value=>{if(current===generation)analysis.value=value}))
@@ -129,17 +149,43 @@ async function loadMedia(id: string, kind: 'photo' | 'audio') {
   loadingMedia.value = id
   error.value = ''
   try {
-    const path = kind === 'photo' ? 'evidence/photos' : 'recordings/clips'
-    const blob = await apiClient.get<Blob>(`${base()}/${path}/${encodeURIComponent(id)}`, {
-      responseType: 'blob',
-      signal: evidenceRequest?.signal,
-      stayOnUnauthorized: true,
-    })
+    const blob = kind === 'audio'
+      ? await recordingBlob(props.captureId, id, evidenceRequest?.signal)
+      : await apiClient.get<Blob>(`${base()}/evidence/photos/${encodeURIComponent(id)}`, {
+          responseType: 'blob', signal: evidenceRequest?.signal, stayOnUnauthorized: true,
+        })
     if (current === generation) urls.value[id] = URL.createObjectURL(blob)
   } catch (e) {
     if (current === generation) error.value = message(e)
   } finally {
     if (current === generation) loadingMedia.value = ''
+  }
+}
+async function playPeriod(from: string) {
+  const range = riskRanges.value.find(item => item.period === from)
+  if (!range || !playback.value || !canAudio.value || loadingMedia.value) return
+  const current = generation
+  seekMs = range.start
+  if (!urls.value[playback.value.version]) await loadMedia(playback.value.version, 'audio')
+  await nextTick()
+  if (current === generation && player.value && player.value.readyState >= 1) startAtPeriod()
+}
+function startAtPeriod() {
+  if (seekMs == null || !player.value) return
+  player.value.currentTime = seekMs / 1000
+  seekMs = null
+  void player.value.play().catch(() => { error.value = '已定位到静音时段，可点播放试听。' })
+}
+function reportListening() {
+  const audio = player.value, version = playback.value?.version
+  if (!props.audioReviewRequired || !audio || !version || heardVersion === version) return
+  for (let i = 0; i < audio.played.length; i++) {
+    const start = audio.played.start(i) * 1000, end = audio.played.end(i) * 1000
+    if (end > start && riskRanges.value.some(range => start < range.end && end > range.start)) {
+      heardVersion = version
+      emit('listened', version)
+      return
+    }
   }
 }
 function closeEvidence() {

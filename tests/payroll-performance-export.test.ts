@@ -130,6 +130,30 @@ describe('项目业绩汇总主表', () => {
     expect(restored.worksheets[0]!.getCell('Z4').numFmt).toBe('0.00%')
     expect(restored.worksheets[0]!.getCell('J4').value).toBe(120)
     expect(restored.worksheets[0]!.getCell('K4').value).toBe(35)
+    expect(restored.worksheets[0]!.getCell('M3').value).toBe('付清回款额')
+    expect(restored.worksheets[0]!.getCell('Y3').value).toBe('整单付清业绩')
+  })
+
+  it('Excel 将下单销售与结清回款和销售提成按各自员工写入', async () => {
+    const seller = { ...record, employeeName: '订单销售' }
+    const payer = { ...record, id: 'P2', employeeCode: 'E2', employeeName: '结清回款人' }
+    const noodle = { code: 'NOODLES', name: '方便面' }
+    const book = new Workbook()
+    appendPayrollPerformance(book, [seller, payer], [report({
+      employeeName: seller.employeeName, salesAmount: 936, collectionAmount: 0, commission: 0,
+      categories: [{ ...noodle, salesAmount: 936, collectionAmount: 0, commission: 0 }],
+    }), report({
+      payrollId: payer.id, employeeCode: payer.employeeCode, employeeName: payer.employeeName,
+      salesAmount: 0, collectionAmount: 936, commission: 37.44,
+      categories: [{ ...noodle, salesAmount: 0, collectionAmount: 936, commission: 37.44 }],
+    })])
+    const restored = new Workbook()
+    await restored.xlsx.load(await book.xlsx.writeBuffer())
+    const data = restored.getWorksheet('项目业绩汇总')!
+    const values = new Map([4, 5].map((row) => [data.getCell(`C${row}`).value,
+      ['L', 'M', 'N', 'Y'].map((column) => data.getCell(`${column}${row}`).value)]))
+    expect(values.get(seller.employeeName)).toEqual([936, 0, 0, 0])
+    expect(values.get(payer.employeeName)).toEqual([0, 936, 37.44, 936])
   })
   it('两种扣款独立展示，区分旧快照缺值和实际零元', () => {
     const legacy = report()

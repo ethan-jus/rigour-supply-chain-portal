@@ -40,6 +40,10 @@ export function personalGoal(
   }
   return { value: total }
 }
+export function settledTotal(people: { settledPerformance?: number | null }[] | undefined) {
+  if (!people?.length || people.some((p) => p.settledPerformance == null)) return null
+  return people.reduce((sum, p) => sum + Math.round(p.settledPerformance! * 1e6), 0) / 1e6
+}
 export function salesDashboardRows(
   snapshot: SalesDashboardSnapshot | null,
   receipt: boolean,
@@ -64,12 +68,13 @@ export function salesDashboardRows(
       const goal = personalGoal(
         snapshot.sales,
         person.code,
-        receipt ? 'RECEIPT_AMOUNT' : 'SALES_AMOUNT',
+        'RECEIPT_AMOUNT',
         month,
       )
       return {
         ...person,
         amount,
+        settledPerformance: now?.settledPerformance ?? null,
         previous: prior,
         paid,
         collectionRate: rate(paid, now?.sales ?? 0),
@@ -77,7 +82,7 @@ export function salesDashboardRows(
         target: goal.value,
       }
     })
-    .filter((p) => search.trim() || !(p.employmentStatus === 'LEFT' && p.amount === 0))
+    .filter((p) => search.trim() || !(p.employmentStatus === 'LEFT' && p.amount === 0 && !p.settledPerformance && !p.pendingAmount))
     .sort(
       (a, b) => (b.amount ?? -Infinity) - (a.amount ?? -Infinity) || a.code.localeCompare(b.code),
     )

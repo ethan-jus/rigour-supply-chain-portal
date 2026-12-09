@@ -1,6 +1,9 @@
 import { payrollOptionLabel, commissionMethodOptions } from './payroll-rule-options'
 import {
   commissionCategories,
+  commissionDiagnosticFields,
+  commissionDiagnosticValue,
+  commissionOrderTimeField,
   commissionRole,
   commissionCountExplanation,
   payrollAppliedRules,
@@ -35,7 +38,15 @@ function exportReviewIssues(row: PayrollRecord): string[] {
 }
 
 /** Export persisted server evidence for the complete authorized result, never browser calculations. */
-export async function buildPayrollWorkbook(records: PayrollRecord[], performance?: PayrollPerformanceExport[]) {
+export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], performance?: PayrollPerformanceExport[]) {
+  const records = savedRecords.map((row) => {
+    const { calculation } = row
+    if (calculation.details != null && calculation.issues != null) return row
+    return {
+      ...row,
+      calculation: { ...calculation, details: calculation.details ?? [], issues: calculation.issues ?? [] },
+    }
+  })
   await loadPayrollProductUnits()
   const excel = await import('exceljs')
   const { Workbook } = excel.default || excel
@@ -150,6 +161,16 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
       ]),
     ),
   )
+  const snapshotDiagnosticFields = records.some((row) =>
+    row.calculation.details.some((line) => line.trace?.diagnostic),
+  )
+    ? commissionDiagnosticFields.filter(({ key }) =>
+        key !== 'orderDate' && key !== 'fullyPaidDate' && key !== 'skuCode' && key !== 'ruleCode',
+      )
+    : []
+  const snapshotOrderTimes = records.some((row) =>
+    row.calculation.details.some((line) => line.trace?.diagnostic?.orderAtUtc),
+  )
   sheet(
     '商品提成明细',
     [
@@ -177,6 +198,8 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
       '截至核算日累计回款（元）',
       '截至核算日退款（元）',
       '回款依据截止日期',
+      ...snapshotDiagnosticFields.map(({ label }) => label),
+      ...(snapshotOrderTimes ? [commissionOrderTimeField.label] : []),
     ],
     records.flatMap((row) =>
       row.calculation.details.map((d) => [
@@ -192,19 +215,25 @@ export async function buildPayrollWorkbook(records: PayrollRecord[], performance
         d.trace?.rate,
         d.trace?.method === 'PERCENT' ? '%' : `元/${payrollUnitName(d.unitCode)}`,
         payrollOptionLabel(d.trace?.method, commissionMethodOptions),
-        d.trace?.fullyPaidDate,
+        d.trace?.fullyPaidDate ?? d.trace?.diagnostic?.fullyPaidDate,
         d.accrued,
         d.released,
         d.ruleName,
         d.message,
         d.trace?.product?.categoryPath,
-        d.trace?.product?.variantCode,
-        d.trace?.appliedRule?.ruleCode,
-        d.trace?.orderDate,
+        d.trace?.product?.variantCode ?? d.trace?.diagnostic?.skuCode,
+        d.trace?.appliedRule?.ruleCode ?? d.trace?.diagnostic?.ruleCode,
+        d.trace?.orderDate ?? d.trace?.diagnostic?.orderDate,
         d.trace?.settlement?.orderAmount ?? '—',
         d.trace?.settlement?.paidAmount ?? '—',
         d.trace?.settlement?.refundedAmount ?? '—',
         d.trace?.settlement?.through ?? '—',
+        ...snapshotDiagnosticFields.map(({ key }) =>
+          commissionDiagnosticValue(d.trace?.diagnostic, key),
+        ),
+        ...(snapshotOrderTimes
+          ? [commissionDiagnosticValue(d.trace?.diagnostic, commissionOrderTimeField.key)]
+          : []),
       ]),
     ),
   )

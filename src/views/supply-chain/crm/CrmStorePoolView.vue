@@ -944,12 +944,8 @@
                 :key="item.id"
                 :timestamp="dateTime(item.visitedAt)"
               >
-                <strong>{{
-                  item.storeVisitNo
-                    ? `${item.visitType === 'INITIAL' ? '初访' : '复访'} · 第 ${item.storeVisitNo} 次`
-                    : (visitLabels[item.status] ?? item.status)
-                }}</strong>
-                <p>员工 {{ item.salespersonId }} · {{ visitLabels[item.status] ?? item.status }}</p>
+                <strong v-if="item.storeVisitNo">{{ item.visitType === 'INITIAL' ? '初访' : '复访' }} · 第 {{ item.storeVisitNo }} 次</strong>
+                <p>员工 {{ item.salespersonId }} · <VisitStatusBadge :status="item.status" :label="visitLabels[item.status] ?? item.status" /></p>
                 <p>{{ item.resultSummary || '尚未提交拜访结果' }}</p>
                 <p v-if="item.reviewReason">核验依据：{{ visitReviewReason(item.reviewReason) }}</p>
                 <el-button v-if="item.status === 'EFFECTIVE' && can('crm:store:visit-review')" link type="danger" :disabled="invalidatingVisit !== ''" @click="invalidateVisit(item)">标记无效</el-button>
@@ -1040,6 +1036,7 @@
     <CrmStoreLeadReview
       v-if="reviewing"
       :lead="reviewing.lead"
+      :review-mode="reviewMode"
       :approve="reviewing.approve"
       :read-only="reviewing.readOnly"
       :can-view-result="canViewResult"
@@ -1090,6 +1087,7 @@ import {
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import CrmStoreMap from './CrmStoreMap.vue'
 import CrmVisitEvidence from './CrmVisitEvidence.vue'
+import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import CrmStoreEditor from './CrmStoreEditor.vue'
 import CrmStoreContacts from './CrmStoreContacts.vue'
 import CrmWecomOverview from './CrmWecomOverview.vue'
@@ -1275,9 +1273,9 @@ const recordStatusLabels: Record<string, string> = {
   MERGED: '已合并',
 }
 const phaseGuidance: Record<string, string> = {
-  FIRST_VISIT: '本轮认领后 24 小时内完成有效首访；历史合作不会自动获得 60 天保护。',
-  FOLLOW_UP: '有效拜访后延续 7 天跟进期；本轮有效成交后进入 60 天合作维护。',
-  COOPERATING: '60 天内有效拜访或复购可延长归属；拜访不改变交易活跃度。',
+  FIRST_VISIT: '本轮认领后 24 小时内完成首访；历史合作不会自动获得 60 天保护。',
+  FOLLOW_UP: '完成拜访后延续 7 天跟进期；本轮有效成交后进入 60 天合作维护。',
+  COOPERATING: '60 天内完成拜访或复购可延长归属；拜访不改变交易活跃度。',
 }
 const leadLabels: Record<string, string> = {
   PENDING_REVIEW: '待审核',
@@ -1339,6 +1337,9 @@ const visitLabels: Record<string, string> = {
   IN_PROGRESS: '拜访中',
   SUBMITTED: '待核验',
   EFFECTIVE: '有效',
+  VISITED: '拜访',
+  COMMUNICATED: '沟通',
+  CANCELLED: '已取消',
   INVALID: '无效',
   VOID: '已撤销',
 }

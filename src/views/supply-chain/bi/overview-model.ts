@@ -142,6 +142,13 @@ export function overviewLine(
   } as EChartsCoreOption
 }
 
+export const dashboardIndicators = [
+  { metric: 'SALES_AMOUNT', key: 'sales', label: '销售额', unit: '元', note: '按下单日期汇总有效订单的销售额' },
+  { metric: 'RECEIPT_AMOUNT', key: 'receipt', label: '绩效回款', unit: '元', note: '按订单结清时的回款日期计入，各回款人按实际贡献分摊' },
+  { metric: 'YANGZHANGGUI_SALES_AMOUNT', key: 'yangzhangguiSales', label: '杨掌柜销售额', unit: '元', note: '本期杨掌柜品牌商品的销售额' },
+  { metric: 'ORDERED_STORE_COUNT', key: 'orderedStore', label: '合作门店数', unit: '家', note: '本期有有效订单的去重门店数' },
+] as const
+
 export function aggregateGoals(
   analysis: Pick<SupplyDashboardOperatingAnalysis, 'cityMonthlyGoals'> | null | undefined,
   month: number | null,
@@ -152,7 +159,6 @@ export function aggregateGoals(
   const totals = {
     sales: 0,
     receipt: 0,
-    contactedStore: 0,
     orderedStore: 0,
     yangzhangguiSales: 0,
     configuredCount: 0,
@@ -160,7 +166,6 @@ export function aggregateGoals(
   for (const row of rows) {
     totals.sales += row.salesTarget
     totals.receipt += row.receiptTarget
-    totals.contactedStore += row.contactedStoreTarget
     totals.orderedStore += row.orderedStoreTarget
     totals.yangzhangguiSales += row.yangzhangguiSalesTarget
     totals.configuredCount += row.configuredCount

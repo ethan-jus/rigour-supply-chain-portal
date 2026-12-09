@@ -39,7 +39,7 @@ function createFilters() {
   const department = computed(() =>
     typeof route.query.regionCode === 'string'
       ? route.query.regionCode
-      : options.value?.defaultDepartmentCode || '',
+      : '',
   )
   const customerRegion = computed(() => String(route.query.customerRegionCode || ''))
   function select(

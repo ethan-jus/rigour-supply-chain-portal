@@ -90,15 +90,20 @@
         <footer class="map-foot">
           <div class="map-key" aria-label="地图图例">
             <span><img :src="checkInIcon" alt="" />签到</span>
-            <span><i>1</i>拜访顺序</span>
+            <span><i>1</i>门店</span>
+            <span><b class="action-key arrival">到</b>开始拜访</span>
+            <span><b class="action-key departure">离</b>结束拜访</span>
             <span><img :src="checkOutIcon" alt="" />签退</span>
+            <span><em class="route-solid"></em>实采轨迹</span>
+            <span v-if="referencePaths.length"><em class="route-dashed"></em>参考连线（不计里程）</span>
           </div>
+          <small v-if="track?.reportOverdue" role="status">设备暂无轨迹上报 · {{ track.lastReportAt ? '最近收到 ' + fieldClock(track.lastReportAt) : '本次签到后尚未收到轨迹' }} · 原因待确认</small>
           <small v-if="routeNotice" role="status">{{ routeNotice }}</small>
           <span v-if="track?.distanceAvailable"
-            >已记录里程 <strong>{{ fieldDistance(track.totalDistanceMeters, true) }}</strong></span
+            >轨迹里程 <strong>{{ fieldDistance(track.totalDistanceMeters, true) }}</strong></span
           >
           <span
-            >拜访总里程 <strong>{{ mileageSummary }}</strong></span
+            >门店里程 <strong>{{ mileageSummary }}</strong></span
           >
           <button
             v-if="playbackPoints.length > 1"
@@ -109,6 +114,14 @@
             {{ playing ? '暂停' : '回放' }}
           </button>
         </footer>
+        <section v-if="selectedStop && canLocation" class="visit-action-details" aria-label="拜访动作位置">
+          <strong>{{ selectedStop.status === 'CANCELLED' ? '已取消' : '第 ' + selectedStop.sequence + ' 站' }} · {{ selectedStop.storeName }}</strong>
+          <template v-for="type in displayedActionTypes(selectedStop)" :key="type">
+            <button v-if="actionAt(selectedStop, type)" type="button" class="day-link"
+              @click="focusAction(selectedStop, actionAt(selectedStop, type)!)">{{ actionDescription(actionAt(selectedStop, type)!) }}</button>
+            <span v-else>{{ actionNames[type] }} · {{ type === 'CHECK_OUT' && !selectedStop.checkedOutAt && selectedStop.status === 'CHECKED_IN' ? '进行中' : '未取得动作定位' }}</span>
+          </template>
+        </section>
       </section>
       <section v-else class="day-summary">
         <header><strong>作业摘要</strong><small>暂无精确轨迹查看权限</small></header>
@@ -148,7 +161,7 @@
         <div
           v-if="
             !workbench ||
-            (canLocation && (track?.legs.length || track?.gaps.length || track?.points.length))
+            (canLocation && (track?.legs.length || track?.gaps.length || track?.points.length || track?.heartbeat || track?.reportOverdue))
           "
           class="timeline-tabs"
           role="group"
@@ -172,9 +185,8 @@
           }}</small>
         </div>
         <div v-if="traceTab === 'events'" ref="timelineBody" class="timeline-body">
+          <template v-for="event in events" :key="event.id">
           <button
-            v-for="event in events"
-            :key="event.id"
             type="button"
             class="event"
             :class="{ 'punch-row': event.kind === 'punch' }"
@@ -196,7 +208,7 @@
             }}</small>
             <small v-if="workbench && event.kind === 'visit'" class="visit-measures">
               <span v-if="canLocation" :title="event.segmentLabel"
-                >本段里程 {{ event.distance }}</span
+                >{{ event.segmentLabel ? event.segmentLabel + ' · 直线 ' + event.distance : event.distance }}</span
               >
               <span>{{ event.subtitle === '进行中' ? '停留中' : '停留 ' + event.subtitle }}</span>
             </small>
@@ -205,11 +217,37 @@
               ><ArrowRight
             /></el-icon>
           </button>
+          <div v-if="canLocation && event.punch" class="punch-evidence">
+            <FieldPhotoThumbnail v-if="event.punch.hasPhoto && event.punch.punchId"
+              :key="person.salesProfileId + event.punch.punchId"
+              :source="{ profileId: person.salesProfileId, punchId: event.punch.punchId }"
+              :label="person.employeeName + '的' + event.title + '照片'" />
+            <div>
+              <button v-if="event.position" type="button" class="day-link punch-location" @click="selectEvent(event)">
+                {{ event.address || event.position.map(n => n.toFixed(5)).join('，') }}
+                <span v-if="event.punch.accuracyMeters != null"> · 精度约 {{ Math.round(event.punch.accuracyMeters) }} 米</span>
+              </button>
+              <small v-else>未取得打卡位置</small>
+              <small v-if="event.punch.hasPhoto">拍照确认 {{ punchTime(event.punch.clientOccurredAt) }} · 服务端收到 {{ punchTime(event.punch.serverReceivedAt) }}</small>
+              <small v-else>{{ event.punch.photoRequired == null ? '历史未采集照片' : event.punch.photoRequired ? '未收到照片' : '本次未要求拍照' }}</small>
+            </div>
+          </div>
+          </template>
           <p v-if="!events.length" class="timeline-empty">
             {{ loading ? '正在读取' : '当天暂无已收事件' }}
           </p>
         </div>
         <div v-else class="timeline-body legs">
+          <section v-if="track?.heartbeat" class="sampling-gaps">
+            <h3>{{ track.heartbeatOverdue ? '设备状态上报超时 · 原因待确认' : '设备最近一次状态' }}</h3>
+            <ul>
+              <li><span>设备报告时间</span><time>{{ fieldClock(track.heartbeat.observedAt) }}</time></li>
+              <li><span>服务器收到状态</span><time>{{ fieldClock(track.heartbeat.receivedAt) }}</time></li>
+              <li><span>最近定位采样</span><time>{{ track.heartbeat.sampledAt ? fieldClock(track.heartbeat.sampledAt) : '尚未采到' }}</time></li>
+              <li><span>当时待上传</span><span>{{ track.heartbeat.pendingPoints ?? '—' }} 个点</span></li>
+            </ul>
+          </section>
+          <p v-else-if="track" class="timeline-empty">尚无设备状态报告，采样缺口原因待确认</p>
           <button
             v-for="(leg, i) in track?.legs"
             :key="i"
@@ -280,7 +318,7 @@
           </button>
           <span v-if="!workbench"
             >{{ fieldClock(currentVisit.arrived) }}–{{
-              currentVisit.departed ? fieldClock(currentVisit.departed) : '进行中'
+              visitDepartureText(currentVisit)
             }}</span
           >
         </footer>
@@ -367,21 +405,28 @@ import {
   fieldClock,
   fieldDistance,
   fieldMapPaths,
+  fieldReferencePaths,
   fieldworkTrack,
+  punchAddresses,
+  type FieldPunch,
   type FieldPersonDay,
   type FieldTrack,
   type TrackPoint,
+  type TrackVisit,
+  type TrackVisitAction,
 } from '@/api/core/sales-fieldwork'
 import {
   cityName,
   recordings,
   reportEvents,
+  visitDepartureText,
   visitAssessmentReason,
   workNames,
   type ReportEmployee,
   type ReportVisit,
 } from '@/api/core/sales-fieldwork-report'
 import { dayCases, type FieldworkCase } from '@/api/core/sales-fieldwork-review'
+import FieldPhotoThumbnail from './FieldPhotoThumbnail.vue'
 import FieldDayMetrics from './FieldDayMetrics.vue'
 import FieldVisitDetails from './FieldVisitDetails.vue'
 import SalesVisitDetailDialog from './SalesVisitDetailDialog.vue'
@@ -412,9 +457,11 @@ const selectedEvent = ref(''),
   detail = ref<ReportVisit | null>(null),
   legIndex = ref(0)
 const activeLeg = computed(() => track.value?.legs[legIndex.value])
+const referencePaths = computed(() => track.value ? fieldReferencePaths(track.value) : [])
 const routeNotice = computed(() => {
   const data = track.value
   if (!data || !data.points.length) return ''
+  if (referencePaths.value.length) return '虚线连接采样空档，仅表示两点间方向，不代表实际路线'
   if (!data.distanceAvailable) return '有效定位不足，尚未形成轨迹'
   return data.gaps.length || data.rejectedPointCount ? '部分定位缺失，里程仅含已记录路段' : ''
 })
@@ -440,7 +487,12 @@ function updateCase(item: FieldworkCase) {
   emit('changed')
 }
 type Coord = [number, number]
+const addresses = ref(new Map<string, string>())
+const punchDateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+function punchTime(value: string | null) { return value && Number.isFinite(Date.parse(value)) ? punchDateFormat.format(new Date(value)) : '—' }
 interface DisplayEvent {
+  punch?: FieldPunch
+  address?: string
   id: string
   kind: string
   mark: string
@@ -463,49 +515,31 @@ function coord(lon: number | null | undefined, lat: number | null | undefined): 
     ? [lon, lat]
     : null
 }
-const measuredDistances = computed(
-  () =>
-    new Map(
-      track.value?.segments
-        .filter((s) => s.distanceSource === 'OBSERVED_ESTIMATE')
-        .map((s) => [s.toVisitId, s.distanceMeters]),
-    ),
-)
+const storeSegments = computed(() => track.value?.segments.filter((s) => s.fromSequence > 0) ?? [])
+const storeDistances = computed(() => new Map(storeSegments.value.map((s) => [s.toVisitId, s.straightDistanceMeters])))
 const mileageSummary = computed(() => {
   const data = track.value
   if (!data) return loading.value ? '读取中' : '暂无数据'
-  if (!data.points.length) return '未收到轨迹采样'
-  const visits = props.daily?.visits.map((v) => v.id) ?? data.visits.map((v) => v.visitId)
-  if (!visits.length) return '暂无拜访'
-  const measured = visits.flatMap((id) =>
-    measuredDistances.value.has(id) ? [measuredDistances.value.get(id)!] : [],
-  )
-  if (!measured.length) return '采样不足'
-  const distance = fieldDistance(
-    measured.reduce((sum, meters) => sum + meters, 0),
-    true,
-  )
-  return measured.length === visits.length
-    ? distance
-    : distance + '（已记录 ' + measured.length + '/' + visits.length + ' 段）'
+  if (data.visits.length < 2) return '0 m'
+  if (storeSegments.value.length !== data.visits.length - 1 || storeSegments.value.some((s) => s.straightDistanceMeters == null)) return '门店坐标不足'
+  return fieldDistance(storeSegments.value.reduce((sum, s) => sum + s.straightDistanceMeters!, 0), true)
 })
 const events = computed<DisplayEvent[]>(() => {
   const data = track.value,
     positions = new Map<string, Coord | null>()
-  data?.punches.forEach((p) =>
-    positions.set(
-      p.eventType + '@' + String(Date.parse(p.serverReceivedAt)),
-      coord(p.longitude, p.latitude),
-    ),
-  )
+  const punches = new Map<string, FieldPunch>()
+  data?.punches.forEach(p => {
+    const legacyKey = p.eventType + '@' + String(Date.parse(p.serverReceivedAt))
+    for (const key of p.punchId ? [p.punchId, legacyKey] : [legacyKey]) {
+      positions.set(key, coord(p.longitude, p.latitude))
+      punches.set(key, p)
+    }
+  })
   data?.visits.forEach((v) => positions.set(v.visitId, coord(v.longitude, v.latitude)))
   const origins = new Map(
-    data?.segments.map((s) => [
+    data?.segments.filter((s) => s.fromSequence > 0).map((s) => [
       s.toVisitId,
-      (s.fromSequence === 0 ? '签到' : '第 ' + s.fromSequence + ' 站离店') +
-        ' → 第 ' +
-        s.toSequence +
-        ' 站到店',
+      '第 ' + s.fromSequence + ' 家 → 第 ' + s.toSequence + ' 家',
     ]),
   )
   const visitTypes = new Map(data?.visits.map((v) => [v.visitId, v.visitType]))
@@ -518,28 +552,48 @@ const events = computed<DisplayEvent[]>(() => {
           e.visit && props.workbench
             ? fieldClock(e.at) +
               ' – ' +
-              (e.visit.departed ? fieldClock(e.visit.departed) : '拜访中')
+              (visitDepartureText(e.visit))
             : fieldClock(e.at),
         title: e.title,
         visitType: ({ FIRST_VISIT: '初访', REVISIT: '回访' } as Record<string, string>)[
           visitTypes.get(e.id) ?? ''
         ],
         segmentLabel: origins.get(e.id),
-        distance: measuredDistances.value.has(e.id)
-          ? fieldDistance(measuredDistances.value.get(e.id), true)
-          : !data
-            ? loading.value
-              ? '读取中'
-              : '暂无数据'
-            : data.points.length
-              ? '采样不足'
-              : '无采样',
+        distance: e.id === data?.visits[0]?.visitId ? '首家门店' : storeDistances.value.get(e.id) != null
+          ? fieldDistance(storeDistances.value.get(e.id), true)
+          : !data ? (loading.value ? '读取中' : '暂无数据') : '门店坐标不足',
         subtitle: e.tail,
         reason: e.visit && e.visit.assessment !== 'VALID' ? visitAssessmentReason(e.visit) : '',
         position: positions.get(e.id) ?? null,
+        punch: punches.get(e.id),
+        address: addresses.value.get(punches.get(e.id)?.punchId || e.id),
       }))
     : []
 })
+const mapStops = computed(() => track.value ? [...track.value.visits, ...(track.value.cancelledVisits ?? [])] : [])
+const selectedStop = computed(() => mapStops.value.find(v => v.visitId === selectedEvent.value))
+const actionNames = { CHECK_IN: '开始拜访', CHECK_OUT: '结束拜访', CANCEL: '取消拜访', INTERRUPT: '异常结束' }
+function displayedActionTypes(visit: TrackVisit): TrackVisitAction['type'][] {
+  const terminal = visit.status === 'CANCELLED' ? 'CANCEL' : visit.endReason === 'PERMISSION_LOST' ? 'INTERRUPT' : 'CHECK_OUT'
+  return terminal !== 'CHECK_OUT' && visit.actions?.some(a => a.type === 'CHECK_OUT')
+    ? ['CHECK_IN', 'CHECK_OUT', terminal] : ['CHECK_IN', terminal]
+}
+function actionAt(visit: TrackVisit, type: TrackVisitAction['type']) {
+  return visit.actions?.find(action => action.type === type && coord(action.longitude, action.latitude))
+}
+function actionDescription(action: TrackVisitAction) {
+  const name = actionNames[action.type]
+  const distance = action.distanceMeters == null ? '距店未知' : '距店 ' + Math.round(action.distanceMeters) + ' 米'
+  const accuracy = action.accuracyMeters == null ? '' : ' · 定位精度约 ' + Math.round(action.accuracyMeters) + ' 米'
+  return name + ' ' + fieldClock(action.occurredAt ?? action.receivedAt) + ' · ' + distance + accuracy
+}
+function focusAction(visit: TrackVisit, action: TrackVisitAction) {
+  selectedEvent.value = visit.visitId
+  choices.value = []
+  selectPin()
+  const position = coord(action.longitude, action.latitude)
+  if (position) map?.setZoomAndCenter(18, position)
+}
 const punchCount = computed(() => props.daily?.punchCount ?? track.value?.punches.length ?? 0)
 const visitCount = computed(() => props.daily?.visits.length ?? track.value?.visits.length ?? 0)
 const choices = ref<DisplayEvent[]>([]),
@@ -656,8 +710,9 @@ async function refreshMap() {
   const paths = fieldMapPaths(data.legs)
   if (
     !paths.length &&
+    !referencePaths.value.length &&
     !activeLeg.value?.points.length &&
-    !events.value.some((event) => event.position)
+    !events.value.some((event) => event.position) && !mapStops.value.some(v => v.actions?.some(a => coord(a.longitude, a.latitude)))
   ) {
     mapMessage.value = '当天暂无可用位置'
     return
@@ -683,6 +738,9 @@ async function refreshMap() {
     }
     map.clearMap()
     const overlays: Overlay[] = []
+    for (const path of referencePaths.value)
+      overlays.push(new sdk.Polyline({ path, strokeColor: '#7a8998', strokeWeight: 3,
+        strokeStyle: 'dashed', strokeDasharray: [6, 6], showDir: false, zIndex: 60 }))
     const routeStyle = {
       showDir: true,
       dirColor: '#ffffff',
@@ -725,6 +783,34 @@ async function refreshMap() {
         })
         overlays.push(m)
       }
+    // Co-located actions share one marker so each remains selectable.
+    const actionGroups = new Map<string, { stop: TrackVisit; action: TrackVisitAction }[]>()
+    for (const stop of mapStops.value) for (const action of stop.actions ?? []) {
+      const position = coord(action.longitude, action.latitude)
+      if (!position) continue
+      const key = position.join(',')
+      const group = actionGroups.get(key) ?? []
+      group.push({ stop, action })
+      actionGroups.set(key, group)
+    }
+    for (const group of actionGroups.values()) {
+      const node = document.createElement('div')
+      node.className = 'scdp-visit-actions'
+      for (const { stop, action } of group) {
+        const pin = document.createElement('button')
+        pin.type = 'button'
+        pin.className = action.type === 'CHECK_IN' ? 'arrival' : 'departure'
+        const mark = { CHECK_IN: '到', CHECK_OUT: '离', CANCEL: '取消', INTERRUPT: '异常离' }[action.type]
+        pin.textContent = stop.status === 'CANCELLED' ? (action.type === 'CANCEL' ? '取消' : mark + '·取消') : mark + stop.sequence
+        pin.title = stop.storeName + ' · ' + actionDescription(action)
+        pin.setAttribute('aria-label', pin.title)
+        pin.addEventListener('click', () => focusAction(stop, action))
+        node.append(pin)
+      }
+      const first = group[0]!.action
+      overlays.push(new sdk.Marker({ position: [first.longitude, first.latitude], content: node,
+        anchor: 'bottom-center', offset: new sdk.Pixel(0, -9), zIndex: 155 }))
+    }
     const punches = events.value.filter((e) => e.kind === 'punch')
     const start = punches.find((e) => e.mark === '签')
     const end = punches.at(-1)?.mark === '退' ? punches.at(-1) : undefined
@@ -823,6 +909,7 @@ async function load() {
   paint++
   stop()
   track.value = null
+  addresses.value = new Map()
   loading.value = false
   cases.value = []
   caseError.value = ''
@@ -864,6 +951,11 @@ async function load() {
     const r = await fieldworkTrack(props.person.salesProfileId, props.date, signal)
     if (request !== id) return
     track.value = r
+    if (r.punches.some(p => p.punchId && p.longitude != null)) {
+      void punchAddresses(props.person.salesProfileId, props.date, signal).then(rows => {
+        if (id === request) addresses.value = new Map(rows.filter(row => row.status === 'RESOLVED').map(row => [row.key, row.address]))
+      }).catch(() => { /* The recorded coordinates remain available when address lookup fails. */ })
+    }
     await nextTick()
     await refreshMap()
   } catch (e) {
@@ -1273,6 +1365,12 @@ onBeforeUnmount(() => {
   outline: 2px solid #286899;
   outline-offset: -2px;
 }
+.visit-action-details { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; border-top: 1px solid var(--map-line); font-size: 12px; }
+:global(.scdp-visit-actions) { display: flex; gap: 2px; }
+:global(.scdp-visit-actions button), .action-key { border: 1px solid white; border-radius: 4px; padding: 2px 5px; color: white; white-space: nowrap; font-weight: 600; }
+:global(.scdp-visit-actions button) { cursor: pointer; }
+:global(.scdp-visit-actions .arrival), .action-key.arrival { background: #126950; }
+:global(.scdp-visit-actions .departure), .action-key.departure { background: #954600; }
 :global(.scdp-route-marker) {
   display: flex;
   gap: 1px;
@@ -1513,6 +1611,9 @@ onBeforeUnmount(() => {
   border-radius: 5px;
   font-weight: 500;
 }
+.punch-evidence { display: flex; gap: 10px; align-items: center; padding: 0 12px 10px; }
+.punch-evidence small { display: block; color: var(--el-text-color-secondary); font-size: 12px; }
+.punch-location { text-align: left; white-space: normal; }
 .workbench-day .punch-row:not(.leg) {
   grid-template-columns: 26px auto 1fr;
   min-height: 40px;
@@ -1548,4 +1649,9 @@ onBeforeUnmount(() => {
     min-height: max(320px, 52dvh);
   }
 }
+</style>
+
+<style scoped>
+.route-solid, .route-dashed { width: 20px; border-top: 3px solid #d32638; }
+.route-dashed { border-top: 3px dashed #7a8998; }
 </style>

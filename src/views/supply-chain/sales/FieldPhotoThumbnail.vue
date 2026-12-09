@@ -3,10 +3,10 @@
     <button
       v-if="url"
       type="button"
-      :aria-label="'查看' + storeName + '的门头照'"
+      :aria-label="'放大' + label"
       @click="preview = true"
     >
-      <img :src="url" alt="门头照" decoding="async" />
+      <img :src="url" :alt="label" decoding="async" />
     </button>
     <button
       v-else-if="failed"
@@ -17,7 +17,7 @@
     >
       {{ failedLabel }}
     </button>
-    <span v-else :title="message === '—' ? '无门头照' : undefined">{{ message }}</span>
+    <span v-else :title="message === '—' ? '未采集照片' : undefined">{{ message }}</span>
     <el-image-viewer
       v-if="preview && url"
       :url-list="[url]"
@@ -30,11 +30,13 @@
 
 <script setup lang="ts">
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { crmStoreApi } from '@/api/core/crm-store'
+import { punchPhotoBlob } from '@/api/core/sales-fieldwork'
 import { ApiError } from '@/api/core/error'
 import { evidenceBlob, visitPhotos } from '@/api/core/sales-fieldwork-review'
 import { loadBackgroundMedia, useWorkspaceMediaVisibility } from '@/utils/background-media'
 
-const props = defineProps<{ visitId: string; storeName: string }>()
+const props = defineProps<{ label: string; source: { visitId: string } | { profileId: string; punchId: string } | { leadId: string; review: boolean } }>()
 const cell = ref<HTMLElement>()
 const url = ref('')
 const preview = ref(false)
@@ -54,14 +56,17 @@ async function load() {
   failed.value = false
   try {
     const blob = await loadBackgroundMedia(current.signal, async () => {
+      const source = props.source
+      if ('leadId' in source) return crmStoreApi.storefrontPhoto(source.leadId, source.review, current.signal)
+      if ('punchId' in source) return punchPhotoBlob(source.profileId, source.punchId, current.signal)
       if (!evidenceId) {
-        const { photos } = await visitPhotos(props.visitId, current.signal)
+        const { photos } = await visitPhotos(source.visitId, current.signal)
         evidenceId = (photos.find((item) => item.evidenceStatus === 'TECHNICALLY_VERIFIED') ??
           photos[0])?.evidenceId
       }
       current.signal.throwIfAborted()
       return evidenceId
-        ? evidenceBlob(props.visitId, 'evidence/photos', evidenceId, current.signal)
+        ? evidenceBlob(source.visitId, 'evidence/photos', evidenceId, current.signal)
         : null
     })
     if (current.signal.aborted) return
@@ -74,7 +79,7 @@ async function load() {
     if (current.signal.aborted) return
     if (error instanceof ApiError && error.status === 403) message.value = '无权限'
     else {
-      failureReason.value = error instanceof Error ? error.message : '门头照读取失败'
+      failureReason.value = error instanceof Error ? error.message : '照片读取失败'
       if (error instanceof ApiError) failureReason.value += '（' + error.code + '）'
       failedLabel.value =
         error instanceof ApiError && error.code === 'SALES_EVIDENCE_STORAGE_FAILED'

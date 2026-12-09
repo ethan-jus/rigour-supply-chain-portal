@@ -42,6 +42,23 @@
           <li v-for="issue in result.issues" :key="issue">{{ issue }}</li>
         </ul>
         <PayrollSchemeResult :row="record(result)" readonly />
+        <template v-if="result.calculation.details?.length">
+          <el-button
+            link
+            type="primary"
+            :aria-expanded="expandedCommission === result.employeeCode"
+            @click="
+              expandedCommission = expandedCommission === result.employeeCode ? null : result.employeeCode
+            "
+            >{{
+              expandedCommission === result.employeeCode ? '收起订单提成明细' : '查看订单提成明细'
+            }}</el-button
+          >
+          <PayrollCommissionOrderTable
+            v-if="expandedCommission === result.employeeCode"
+            :lines="result.calculation.details"
+          />
+        </template>
       </el-collapse-item>
     </el-collapse>
   </section>
@@ -49,9 +66,12 @@
 <script setup lang="ts">
 import { displayCell, displayAmount as payrollMoney } from '@/utils/business-display'
 import type { PayrollPreview, PayrollRecord, PayrollCalculation } from '@/api/core/payroll'
+import { ref } from 'vue'
 
+import PayrollCommissionOrderTable from './PayrollCommissionOrderTable.vue'
 import PayrollSchemeResult from './PayrollSchemeResult.vue'
 const props = defineProps<{ results: PayrollPreview[]; month: string }>()
+const expandedCommission = ref<string | null>(null)
 const fields: [keyof PayrollCalculation, string][] = [
   ['baseSalary', '底薪'],
   ['performance', '绩效'],

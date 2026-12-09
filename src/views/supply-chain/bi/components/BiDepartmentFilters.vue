@@ -1,7 +1,6 @@
 <template>
   <template v-if="scope">
     <div class="bi-scope-field" :class="{ 'bi-scope-dark': !light }">
-      <span>销售部门</span>
       <el-tree-select
         :model-value="(selection ? selection.regionCode : scope.department.value) || undefined"
         :data="departments"
@@ -16,13 +15,12 @@
         clearable
         :render-after-expand="false"
         aria-label="销售部门"
-        placeholder="全部授权部门"
+        placeholder="全部部门"
         class="bi-scope-select"
         @update:model-value="select('regionCode', $event || '')"
       />
     </div>
     <div class="bi-scope-field" :class="{ 'bi-scope-dark': !light }">
-      <span>客户归属地区</span>
       <el-tree-select
         :model-value="(selection ? selection.customerRegionCode : scope.customerRegion.value) || undefined"
         :data="regions"

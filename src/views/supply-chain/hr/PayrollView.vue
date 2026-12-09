@@ -1016,10 +1016,8 @@ import { departmentTree } from '@/utils/hr-department-tree'
 import type { CostAudit } from '@/api/core/cost'
 import {
   calculatePayroll,
-  exportPayroll,
-  exportPayrollPerformance,
-  getPayrollExportSelection,
-  previewPayrollCommission,
+  exportPayrollReport,
+  exportPayrollCommissionReport,
   getPayrollDetail,
   cancelPayrollCorrection,
   type PayrollCorrection,
@@ -1033,10 +1031,8 @@ import {
   type PayrollCalculation,
   type PayrollInput,
   type PayrollDepartment,
-  type PayrollExportReference,
   type PayrollListRecord,
   type PayrollPage,
-  type PayrollQuery,
   type PayrollRecord,
   type PayrollPayment,
 } from '@/api/core/payroll'
@@ -1044,7 +1040,7 @@ import {
 import { payrollUnitName } from '@/utils/payroll-dictionaries'
 import { exportPayrollRecords, exportPayrollDetails } from '@/utils/payroll-detail-export'
 import { exportCommissionReviewWorkbook } from '@/utils/payroll-commission-review-export'
-import { readPayrollReportBatches } from '@/utils/payroll-report-batch'
+import { matchPayrollReport, retryPayrollReportRead } from '@/utils/payroll-report-batch'
 import { loadBusinessDictionaries } from '@/utils/business-dictionary'
 import { auditLabel } from '../cost/cost-audit'
 import { displayRecordDateTime } from '@/utils/business-display'
@@ -1599,82 +1595,42 @@ async function exportReport(kind: 'performance' | 'commission') {
   if (exporting.value || reviewExporting.value) return
   const busy = kind === 'commission' ? reviewExporting : exporting
   const filters = payrollFilters()
-  const selected = new Set(selection.value.map((row) => row.id))
+  const selectedRows = [...selection.value]
+  const payrollIds = selectedRows.map((row) => row.id)
   reportController = new AbortController()
   const signal = reportController.signal
   busy.value = true
   reportProgress.value = '正在读取工资单'
   try {
-    const query = { ...filters, begin: 0, step: 20 }
-    let references: PayrollExportReference[] | undefined
-    let readRecords = exportPayroll
-    let verifySelection = !legacyWorkspace
-    if (!legacyWorkspace) {
-      if (selected.size) {
-        references = page.value.items.filter((row) => selected.has(row.id))
-        if (references.length !== selected.size)
-          throw new Error('部分勾选工资单已变更或无访问权限，请刷新列表后重新选择')
-      } else {
-        try {
-          references = await getPayrollExportSelection(query, signal)
-        } catch (error) {
-          // The HR service can roll out after the Portal.
-          if (!(error instanceof ApiError) || error.status !== 404) throw error
-        }
+    const query = { ...filters, begin: 0, step: 20, ...(payrollIds.length ? { payrollIds } : {}) }
+    if (kind === 'performance') {
+      reportProgress.value = '正在读取工资和业绩数据'
+      const response = await exportPayrollReport(query, signal)
+      signal.throwIfAborted()
+      const { records, facts } = matchPayrollReport(response, filters.month, selectedRows)
+      if (records.length === 0) {
+        ElMessage.info('当前筛选下暂无工资数据')
+        return
       }
+      reportProgress.value = '正在生成 Excel'
+      await exportPayrollRecords(records, `项目业绩汇总_${filters.month}${payrollIds.length ? `_已选${payrollIds.length}人` : ''}`, facts)
+      return
     }
-    if (!references) {
-      verifySelection = false
-      const results = await exportPayroll({
-        ...query,
-        ...(selected.size ? { payrollIds: [...selected] } : {}),
-      }, signal)
-      const rows = selected.size ? results.filter((row) => selected.has(row.id)) : results
-      if (selected.size && (rows.length !== selected.size || (kind === 'commission' && rows.length !== results.length)))
-        throw new Error('部分勾选工资单已变更或无访问权限，请刷新列表后重新选择')
-      references = rows
-      const byId = new Map(rows.map((row) => [row.id, row]))
-      readRecords = async (batch: PayrollQuery) => batch.payrollIds!.map((id) => byId.get(id)!)
-    }
+    reportProgress.value = '正在核对工资和提成数据'
+    const response = await retryPayrollReportRead(
+      () => exportPayrollCommissionReport(query, signal),
+      () => { reportProgress.value = '正在重试提成试算' },
+      signal,
+    )
     signal.throwIfAborted()
-    const original = references
-    const total = original.length
-    if (total === 0) {
+    const { records, facts } = matchPayrollReport(response, filters.month, selectedRows)
+    if (records.length === 0) {
       ElMessage.info('当前筛选下暂无工资数据')
       return
     }
-    const progress = (completed: number, retrying: boolean) => {
-      reportProgress.value = `${retrying ? '正在重试当前批次，' : ''}已读取 ${completed} / ${total} 人`
-    }
-    const prepareWorkbook = async () => {
-      if (verifySelection) {
-        reportProgress.value = '正在核对导出范围'
-        const latest = await getPayrollExportSelection({
-          ...query,
-          ...(selected.size ? { payrollIds: [...selected] } : {}),
-        }, signal)
-        const byId = new Map(latest.map((row) => [row.id, row]))
-        if (latest.length !== total || byId.size !== total || original.some((row) => {
-          const current = byId.get(row.id)
-          return !current || current.revision !== row.revision ||
-            current.month !== row.month || current.employeeCode !== row.employeeCode
-        })) throw new Error('导出范围或工资单版本已变更，请刷新列表后重新导出')
-      }
-      signal.throwIfAborted()
-      reportProgress.value = '正在生成 Excel'
-    }
-    progress(0, false)
-    if (kind === 'commission') {
-      const { records, facts } = await readPayrollReportBatches(original, filters, readRecords, previewPayrollCommission, progress, signal)
-      await prepareWorkbook()
-      await exportCommissionReviewWorkbook(records, facts)
-      ElMessage.success('提成试算差异已导出，正式工资未修改')
-    } else {
-      const { records, facts } = await readPayrollReportBatches(original, filters, readRecords, exportPayrollPerformance, progress, signal)
-      const name = `项目业绩汇总_${filters.month}${selected.size ? `_已选${selected.size}人` : ''}`
-      await prepareWorkbook()
-      await exportPayrollRecords(records, name, facts)
-    }
+    reportProgress.value = '正在生成 Excel'
+    await exportCommissionReviewWorkbook(records, facts)
+    ElMessage.success('提成试算差异已导出，正式工资未修改')
   } catch (error) {
     if (!signal.aborted) ElMessage.error(errorMessage(error, kind === 'commission' ? '提成试算失败' : '整月导出失败'))
   } finally {

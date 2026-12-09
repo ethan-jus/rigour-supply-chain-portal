@@ -1,5 +1,5 @@
 import { apiClient } from './client'
-import type { FieldPersonDay, TrackVisit } from './sales-fieldwork'
+import { fieldClock, type FieldPersonDay, type TrackVisit } from './sales-fieldwork'
 import { verificationReason } from './visit-verification'
 
 export interface ReportVisit {
@@ -25,6 +25,8 @@ export interface ReportVisit {
   minimumMinutes: number | null
   objective: string | null
   playbackMillis?: number | null
+  silentDurationMs?: number | null
+  recordingRiskReview?: string | null
   hasStorefrontPhoto?: boolean
   photos: number
   files: number
@@ -38,6 +40,8 @@ export interface ReportEmployee extends Omit<FieldPersonDay, 'checkedInAt' | 'ch
   city: string | null
   punchCount: number
   storeCount: number
+  staySeconds?: number
+  storeDistanceMeters?: number | null
   effectiveVisits: number
   planned: number
   completedPlans: number
@@ -49,7 +53,7 @@ export interface ReportEmployee extends Omit<FieldPersonDay, 'checkedInAt' | 'ch
   contactsThrough: string | null
   contactTimes: string[]
   periods: { start: string; end: string | null }[]
-  punches: { type: string; at: string | null; received: string }[]
+  punches: { type: string; at: string | null; received: string; punchId?: string }[]
   visits: ReportVisit[]
   issues: { id: string; visitId: string | null; kind: string; title: string; status: string }[]
 }
@@ -90,6 +94,9 @@ export interface DailyReport {
   people: ReportOption[]
 }
 export interface ReportFilters {
+  checkInFrom?: string
+  checkInTo?: string
+  visitResult?: string
   date: string
   city?: string
   departmentId?: string
@@ -100,6 +107,7 @@ export interface ReportFilters {
   pendingOnly?: boolean
   riskQueue?: boolean
   sort?: string
+  ascending?: boolean
   page?: number
   size?: number
 }
@@ -178,6 +186,9 @@ export function readVisitLedger(params: LedgerFilters, signal?: AbortSignal) {
 }
 export const assessmentNames: Record<string, string> = {
   VALID: '有效',
+  VISITED: '拜访',
+  COMMUNICATED: '沟通',
+  CANCELLED: '已取消',
   INVALID: '无效',
   PENDING: '待核',
   IN_PROGRESS: '进行中',
@@ -218,6 +229,9 @@ export function toTrackVisit(v: ReportVisit): TrackVisit {
     visitType: '',
     reviewStatus: v.assessment,
   }
+}
+export function visitDepartureText(visit: ReportVisit) {
+  return visit.departed ? fieldClock(visit.departed) : visit.status === 'CHECKED_IN' ? '拜访中' : '未记录'
 }
 export function visitDwellMinutes(visit: ReportVisit) {
   if (!visit.departed) return null
@@ -273,7 +287,7 @@ export function reportEvents(row: ReportEmployee) {
   const lastOut = row.punches.map((p) => p.type).lastIndexOf('CHECK_OUT')
   return [
     ...row.punches.map((p, i) => ({
-      id: p.type + '@' + String(Date.parse(p.received)),
+      id: p.punchId || p.type + '@' + String(Date.parse(p.received)),
       kind: 'punch',
       title:
         p.type === 'CHECK_IN'
@@ -283,7 +297,7 @@ export function reportEvents(row: ReportEmployee) {
           : i === lastOut && row.status === 'FINISHED'
             ? '工作签退'
             : '分段签退',
-      at: p.at || p.received,
+      at: p.received,
       ordinal: 0,
       tail: '',
       visit: null as ReportVisit | null,
@@ -294,7 +308,7 @@ export function reportEvents(row: ReportEmployee) {
       title: v.store || v.customer || '门店待关联',
       at: v.arrived,
       ordinal: v.sequence,
-      tail: v.departed ? (visitDwellMinutes(v) ?? '—') + ' 分' : '进行中',
+      tail: v.departed ? (visitDwellMinutes(v) ?? '—') + ' 分' : visitDepartureText(v),
       visit: v,
     })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

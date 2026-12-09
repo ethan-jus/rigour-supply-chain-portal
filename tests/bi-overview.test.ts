@@ -21,6 +21,42 @@ beforeEach(() => loadRanking.mockReset().mockResolvedValue([]))
 afterEach(() => vi.unstubAllGlobals())
 
 describe('连续经营总览：年/月、真实聚合和目标口径', () => {
+  it('经营总览的月度和年度指标按指定顺序展示，切换排名不改变绩效达成率', async () => {
+    const snapshot = meetingFixture()
+    const department = snapshot.current.citySalesRanking[0]!
+    const receipt = snapshot.current.cityTargetCompletions.find((item) =>
+      item.metricCode === 'RECEIPT_AMOUNT' && item.dimensionCode === department.dimensionCode)!
+    snapshot.current.cityTargetCompletions = [{ ...receipt, actualValue: 1000 }]
+    const scope = { regionCode: department.dimensionCode, regionName: department.dimensionName }
+    snapshot.current.operatingDetails = {
+      customerRetention: null,
+      cityReceipts: [{ ...scope, receiptAmount: 700 }],
+      cityMonthlyGoals: [{ ...scope, month: 9, receiptTarget: 4000, salesTarget: 8000,
+        orderedStoreTarget: 10, contactedStoreTarget: 0, yangzhangguiSalesTarget: 0, configuredCount: 1 }],
+    }
+    const wrapper = mount(BiOverviewBoard, {
+      props: {
+        snapshot, year: 2026, selectedMonth: 9, scopeLabel: '测试范围', loading: false, error: '',
+      },
+      global: { stubs: { EchartsChart: true, ElDialog: true } },
+    })
+    for (const month of [9, null]) {
+      await wrapper.setProps({ selectedMonth: month })
+      expect(wrapper.get('.overview-goals h2').text()).toBe(month ? '本月指标达成' : '年度指标达成')
+      expect(wrapper.findAll('.goal-grid h3').map((heading) => heading.text())).toEqual([
+        '销售额', '绩效回款', '杨掌柜销售额', '合作门店数',
+      ])
+      expect(wrapper.findAll('.overview-kpis h2').map(el => el.text()).slice(0, 3)).toEqual(['本期交易额', '本期到账', '绩效回款'])
+      expect(wrapper.findAll('.overview-kpis article')[2]!.text()).toContain('0.10万元')
+      expect(wrapper.get('#overview-cities').text()).toContain('绩效达成率')
+      expect(wrapper.get('.goal-grid [aria-label^="绩效回款"]').attributes('aria-label')).toContain('25.0%')
+      for (const tab of wrapper.findAll('#overview-cities .segmented button')) {
+        await tab.trigger('click')
+        expect(wrapper.get('.city-completion b').text()).toBe('25.0%')
+      }
+    }
+    wrapper.unmount()
+  })
   it('进入商品区才读取当前排名，切换品类单独查询，切回复用结果', async () => {
     let enterViewport!: () => void
     vi.stubGlobal('IntersectionObserver', class {
@@ -132,13 +168,11 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
       sales: 350000,
       receipt: 200000,
       cityCount: 2,
-      contactedStore: 400,
       orderedStore: 200,
     })
     expect(aggregateGoals(analysis, null)).toMatchObject({
       sales: 2550000,
       receipt: 2400000,
-      contactedStore: 4800,
       orderedStore: 2400,
     })
     expect(aggregateGoals(null, 9)).toBeNull()
@@ -270,7 +304,7 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
     await payments.trigger('click')
     expect(table().text()).toContain('本期到账')
     expect(table().text()).not.toContain('本期回款率')
-    expect(table().find('tbody tr').text()).toContain('0.01') // 50 yuan in wan, rounded.
+    expect(table().find('tbody tr').text()).toContain('50.00')
     wrapper.unmount()
   })
   it('年/月和到账排名可切换，全年复购使用全年去重字段', async () => {

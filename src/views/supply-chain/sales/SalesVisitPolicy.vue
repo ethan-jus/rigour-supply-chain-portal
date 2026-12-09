@@ -26,11 +26,17 @@
             <section class="rule-section location-section" aria-labelledby="location-title">
               <div class="section-heading"><span class="section-icon"><el-icon><Location /></el-icon></span><h2 id="location-title">定位与到店</h2><span class="section-caption">以客户门店位置为准</span></div>
               <div class="number-grid">
-                <el-form-item label="到店范围" prop="policy.radiusMeters"><div class="number-field"><el-input-number v-model="form.radiusMeters" :min="1" :max="5000" :controls="false" aria-label="到店范围" /><span>米</span></div><p class="field-note">范围内允许开始拜访</p></el-form-item>
-                <el-form-item label="定位误差上限" prop="policy.captureRules.maximumLocationAccuracyMeters"><div class="number-field"><el-input-number v-model="form.captureRules.maximumLocationAccuracyMeters" :min="1" :max="1000" :controls="false" placeholder="不限制" aria-label="定位误差上限" /><span>米</span></div><p class="field-note" title="按设备报告的精度校验；不代表实际定位没有误差。">留空则不限制</p></el-form-item>
-                <el-form-item label="最低停留" prop="policy.minimumDwellMinutes"><div class="number-field"><el-input-number v-model="form.minimumDwellMinutes" :min="0" :max="480" :controls="false" aria-label="最低停留" /><span>分钟</span></div><p class="field-note">0 表示不设门槛</p></el-form-item>
+                <el-form-item label="到店范围" prop="policy.radiusMeters"><div class="number-field"><el-input-number v-model="form.radiusMeters" :min="1" :max="5000" :controls="false" aria-label="到店范围" /><span>米</span></div><p class="field-note">手机定位点到门店的直线距离须在此范围内。</p></el-form-item>
+                <el-form-item label="定位误差上限" prop="policy.captureRules.maximumLocationAccuracyMeters"><div class="number-field"><el-input-number v-model="form.captureRules.maximumLocationAccuracyMeters" :min="1" :max="1000" :controls="false" placeholder="不限制" aria-label="定位误差上限" /><span>米</span></div><p class="field-note">手机估算的误差超过此值时须重新定位。误差不会加到到店范围。留空表示不限误差。</p></el-form-item>
+                <el-form-item label="最低停留" prop="policy.minimumDwellMinutes"><div class="number-field"><el-input-number v-model="form.minimumDwellMinutes" :min="0" :max="480" :controls="false" aria-label="最低停留" /><span>分钟</span></div><p class="field-note">到店至离店的最低时长，仅用于有效拜访核验；不足也可完成拜访、延续保护。0 表示不设门槛。</p></el-form-item>
               </div>
-              <div class="toggle-row"><div><label for="visit-auto-checkout">离店自动结束拜访</label><p>超过 {{ form.captureRules.automaticCheckoutRadiusMeters ?? form.radiusMeters ?? '—' }} 米、计入定位误差并连续确认后，自动结束。</p></div><el-switch id="visit-auto-checkout" v-model="form.captureRules.automaticCheckout" aria-label="离店自动结束拜访" /></div>
+              <div class="toggle-row"><div><label for="voice-enrollment">作业前登记本人声音</label><p>发布后，下次签到、复工、开始拜访及正常签退时检查。</p></div>
+                <el-select id="voice-enrollment" aria-label="作业前登记本人声音" :model-value="form.captureRules.requireVoiceEnrollment == null ? 'inherit' : form.captureRules.requireVoiceEnrollment ? 'required' : 'optional'"
+                  @update:model-value="v => form.captureRules.requireVoiceEnrollment = v === 'inherit' ? null : v === 'required'">
+                  <el-option label="沿用公司设置" value="inherit" /><el-option label="必须登记" value="required" /><el-option label="可选登记" value="optional" />
+                </el-select>
+              </div>
+              <div class="toggle-row"><div><label for="visit-auto-checkout">离店自动结束拜访</label><p>距店距离扣除定位误差后，仍连续超过 {{ form.captureRules.automaticCheckoutRadiusMeters ?? form.radiusMeters ?? '—' }} 米，自动结束。</p></div><el-switch id="visit-auto-checkout" v-model="form.captureRules.automaticCheckout" aria-label="离店自动结束拜访" /></div>
               <el-form-item v-if="form.captureRules.automaticCheckout" label="自动离店距离" prop="policy.captureRules.automaticCheckoutRadiusMeters"><div class="number-field"><el-input-number v-model="form.captureRules.automaticCheckoutRadiusMeters" :min="form.radiusMeters" :max="5000" :controls="false" aria-label="自动离店距离" /><span>米</span></div><p class="field-note">不得小于到店范围</p></el-form-item>
               <p class="section-note"><el-icon><InfoFilled /></el-icon><span>签到、开始/结束拜访、拍照时强制定位，启动 APP 时不申请。</span></p>
             </section>
@@ -50,10 +56,10 @@
               <div class="toggle-row"><div><label for="visit-auto-recording">自动开始与停止</label><p>开始拜访即录音，完成或自动离店时停止。</p></div><el-switch id="visit-auto-recording" v-model="form.captureRules.automaticRecording" :disabled="!form.recordingEnabled" aria-label="自动开始与停止录音" /></div>
               <el-form-item label="录音来源" class="audio-source"><el-radio-group v-model="form.captureRules.allowRecordingImport" class="audio-sources" aria-label="录音来源"><el-radio-button :value="false">仅 APP 现场录音</el-radio-button><el-radio-button :value="true">允许导入录音</el-radio-button></el-radio-group></el-form-item>
               <div class="number-grid two-columns">
-                <el-form-item label="有效拜访最低录音时长" prop="policy.minimumRecordingSeconds"><div class="number-field"><el-input-number v-model="minimumRecordingMinutes" :min="0" :max="480" :controls="false" :disabled="!form.recordingEnabled" aria-label="有效拜访最低录音时长" /><span>分钟</span></div><p class="field-note">按服务端核验后的累计录音计算，与停留时长分别判定；0 表示不设门槛。</p></el-form-item>
-                <el-form-item label="片段间隔上限" prop="policy.maximumClipGapSeconds"><div class="number-field"><el-input-number v-model="form.maximumClipGapSeconds" :min="0" :max="3600" :controls="false" aria-label="片段间隔上限" /><span>秒</span></div><p class="field-note">两段录音之间允许的间隔</p></el-form-item>
+                <el-form-item label="有效拜访最低录音时长" prop="policy.minimumRecordingSeconds"><div class="number-field"><el-input-number v-model="minimumRecordingMinutes" :min="0" :max="480" :controls="false" :disabled="!form.recordingEnabled" aria-label="有效拜访最低录音时长" /><span>分钟</span></div><p class="field-note">累计本次拜访核实录到的时间，中断期间不计时。0 表示不设时长门槛。</p></el-form-item>
+                <el-form-item label="录音中断上限" prop="policy.maximumClipGapSeconds"><div class="number-field"><el-input-number v-model="form.maximumClipGapSeconds" :min="0" :max="3600" :controls="false" :disabled="!form.recordingEnabled" aria-label="录音中断上限" /><span>秒</span></div><p class="field-note">0 表示不限中断时长。大于 0 时，单次中断超过所设秒数需复核。恢复后录音继续累计。</p></el-form-item>
               </div>
-              <p class="clip-note"><el-icon><Microphone /></el-icon><span>不足 <strong>30 秒</strong>的片段丢弃；长录音自动分段，停止后异步上传，累计录音不设上限。</span></p>
+              <p class="clip-note"><el-icon><Microphone /></el-icon><span>现场录音自动保存并支持断网补传，短录音也会保留；每次拜访展示一份完整录音。</span></p>
             </section>
             <section class="rule-section validation-section" aria-labelledby="validation-title">
               <div class="section-heading"><span class="section-icon"><el-icon><CircleCheck /></el-icon></span><h2 id="validation-title">有效性核验</h2><span class="section-caption">拜访结束后执行</span></div>
@@ -114,7 +120,7 @@ const policyCode = ref('VISIT-DEFAULT'), version = ref(0), scopeType = ref('ALL'
 const history = ref<VisitPolicyVersion[]>([]), baseline = ref<VisitPolicyVersion | null>(null), detail = ref<VisitPolicyVersion | null>(null)
 const activeTab = ref('settings'), reviewOpen = ref(false), formRef = ref<FormInstance>(), scrollArea = ref<HTMLElement>()
 const renameOpen = ref(false), nameDraft = ref(''), nameError = ref('')
-const form = reactive<VisitPolicy>({ id: '', radiusMeters: 500, minimumDwellMinutes: 10, requiredPhotoCount: 1, recordingEnabled: true, minimumRecordingSeconds: 600, maximumClipGapSeconds: 30, aiAsrEnabled: true, aiRelevanceEnabled: true, aiDuplicateEnabled: true, aiAutoConfirmThreshold: null, captureRules: { requireLocationOnOpen: false, maximumLocationAccuracyMeters: 100, automaticRecording: true, allowPhotoImport: false, allowRecordingImport: false, automaticCheckout: true, automaticCheckoutRadiusMeters: 500 } })
+const form = reactive<VisitPolicy>({ id: '', radiusMeters: 200, minimumDwellMinutes: 10, requiredPhotoCount: 1, recordingEnabled: true, minimumRecordingSeconds: 600, maximumClipGapSeconds: 0, aiAsrEnabled: true, aiRelevanceEnabled: true, aiDuplicateEnabled: true, aiAutoConfirmThreshold: null, captureRules: { requireLocationOnOpen: false, maximumLocationAccuracyMeters: 50, requireVoiceEnrollment: true, automaticRecording: true, allowPhotoImport: false, allowRecordingImport: false, automaticCheckout: true, automaticCheckoutRadiusMeters: 500 } })
 const initialPolicy = copyVisitPolicy(form)
 const minimumRecordingMinutes = computed({
   get: () => Number.isFinite(form.minimumRecordingSeconds) ? form.minimumRecordingSeconds / 60 : undefined,

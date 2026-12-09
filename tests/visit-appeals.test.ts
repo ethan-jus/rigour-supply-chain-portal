@@ -20,3 +20,15 @@ it('仅处理已提交的申诉，必填依据并防止重复提交',async()=>{
  expect(api.post).toHaveBeenCalledWith('/crm/stores/1/visits/2/review',{revision:7,decision:'EFFECTIVE',reason:'核对原录音确认符合要求'},expect.anything())
  finish({});await pending;w.unmount()
 })
+
+it('静音申诉必须先试听，复核结论与录音版本一同提交',async()=>{
+ permissions.add('crm:store:visit-review')
+ const w=render();await flushPromises()
+ const risk={...row,captureRef:'capture',appeal:{...row.appeal,originalState:'PASSED',originalReason:'RECORDING_SILENCE',recordingReviewRequired:true}}
+ const state=w.vm as unknown as {select:(r:typeof risk)=>Promise<void>;submit:()=>Promise<void>;decision:string;note:string;detailError:string;reviewedVersion:string}
+ await state.select(risk);state.decision='RISK_CLEARED'; state.note='已试听并核对现场资料'
+ await state.submit();expect(api.post).not.toHaveBeenCalled();expect(state.detailError).toContain('先试听')
+ const version='a'.repeat(64);state.reviewedVersion=version;await state.submit()
+ expect(api.post).toHaveBeenCalledWith('/crm/stores/1/visits/2/review',{revision:7,decision:'RISK_CLEARED',reason:'已试听并核对现场资料',reviewedRecordingVersion:version},expect.anything())
+ await state.select(risk);expect(state.reviewedVersion).toBe('');w.unmount()
+})

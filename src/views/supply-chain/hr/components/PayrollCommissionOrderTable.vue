@@ -92,13 +92,15 @@
     <el-table-column prop="message" label="计算说明" min-width="260" :formatter="displayCell" />
     <el-table-column label="来源依据" width="110" fixed="right">
       <template #default="{ row }">
-        <el-button link type="primary" @click="selected = row as PayrollDetail">回款依据</el-button>
+        <el-button link type="primary" @click="selected = row as PayrollDetail">{{
+          row.trace?.diagnostic ? '查看依据' : '回款依据'
+        }}</el-button>
       </template>
     </el-table-column>
   </el-table>
   <el-dialog
     :model-value="!!selected"
-    title="整单回款依据"
+    :title="selected?.trace?.diagnostic ? '提成与回款依据' : '整单回款依据'"
     class="business-detail-panel"
     width="800px"
     append-to-body
@@ -120,11 +122,27 @@
           payrollMoney(selected.trace?.settlement?.refundedAmount)
         }}</el-descriptions-item>
         <el-descriptions-item label="首次整单付清日期">{{
-          selected.trace?.fullyPaidDate || '尚未付清'
+          selected.trace?.fullyPaidDate ||
+          selected.trace?.diagnostic?.fullyPaidDate ||
+          (selected.trace?.diagnostic ? '待核对' : '尚未付清')
         }}</el-descriptions-item>
       </el-descriptions>
+      <template v-if="diagnosticRows.length">
+        <el-divider content-position="left">提成核对</el-divider>
+        <el-descriptions border :column="2">
+          <el-descriptions-item
+            v-for="{ label, value } in diagnosticRows"
+            :key="label"
+            :label="label"
+            >{{ value }}</el-descriptions-item
+          >
+          <el-descriptions-item v-if="selected.message" label="计算说明" :span="2">{{
+            selected.message
+          }}</el-descriptions-item>
+        </el-descriptions>
+      </template>
       <p class="field-hint">
-        以上金额为本次工资核算保存的快照。回款单列表展示订单服务当前记录，后续退款或更正不会覆盖此快照。
+        以上金额取自本次工资核算的回款依据。回款单列表展示订单服务当前记录，后续退款或更正保留在订单记录中。
       </p>
       <el-button v-if="can('order:read')" type="primary" @click="openReceipts"
         >查看此订单回款单</el-button
@@ -135,16 +153,30 @@
 </template>
 <script setup lang="ts">
 import { displayCell, displayAmount as payrollMoney } from '@/utils/business-display'
-import { commissionCollections } from '@/utils/payroll-commission-detail'
-import { onMounted, ref } from 'vue'
+import {
+  commissionCollections,
+  commissionDiagnosticFields,
+  commissionDiagnosticValue,
+  commissionOrderTimeField,
+  commissionRole,
+} from '@/utils/payroll-commission-detail'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { PayrollDetail } from '@/api/core/payroll'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 
-import { commissionRole } from '@/utils/payroll-commission-detail'
 import { loadPayrollProductUnits, payrollUnitName } from '@/utils/payroll-dictionaries'
 defineProps<{ lines: PayrollDetail[] }>()
 const selected = ref<PayrollDetail | null>(null)
+const diagnosticRows = computed(() =>
+  [...commissionDiagnosticFields, commissionOrderTimeField]
+    .filter(({ key }) => key !== 'fullyPaidDate')
+    .map(({ key, label }) => ({
+      label,
+      value: commissionDiagnosticValue(selected.value?.trace?.diagnostic, key),
+    }))
+    .filter(({ value }) => value !== '-'),
+)
 const router = useRouter()
 const { can } = useSupplyPermissions()
 function openReceipts() {

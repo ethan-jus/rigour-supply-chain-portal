@@ -65,7 +65,7 @@ async function renderMap(version:number){
   const sdk=await loadAmapJsApi() as unknown as {Map:new(e:HTMLElement,o:Record<string,unknown>)=>NonNullable<typeof map>;Marker:new(o:Record<string,unknown>)=>unknown}
   if(version!==generation||!mapElement.value)return
   map=new sdk.Map(mapElement.value,{zoom:14,viewMode:'2D'})
-  const located=punches.value.filter(p=>p.longitude!=null&&p.latitude!=null)
+  const located=punches.value.filter((p): p is typeof p & {longitude:number;latitude:number}=>p.longitude!=null&&p.latitude!=null)
   map.add(located.map(p=>new sdk.Marker({position:[p.longitude,p.latitude],title:`${fieldClock(p.clientOccurredAt||p.serverReceivedAt)} ${p.eventType==='CHECK_IN'?'签到':'签退'}`})))
   if(!located.length)mapMessage.value='暂无可靠打卡位置'
   else if(located.every(p=>p.longitude===located[0]!.longitude&&p.latitude===located[0]!.latitude))map.setZoomAndCenter(14,[located[0]!.longitude,located[0]!.latitude])

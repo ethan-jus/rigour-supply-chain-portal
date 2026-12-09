@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { PayrollPerformanceExport, PayrollRecord } from '@/api/core/payroll'
 import { buildPayrollWorkbook } from '@/utils/payroll-detail-export'
-import { readPayrollReportBatches } from '@/utils/payroll-report-batch'
+import { matchPayrollReport } from '@/utils/payroll-report-batch'
 import { newPayrollScheme } from '@/utils/payroll-scheme'
 import {
   clearBusinessDictionariesForTest,
@@ -157,6 +157,58 @@ describe('薪酬 Excel', () => {
       if (['商品提成明细', '城市汇总'].includes(sheet.name)) continue
       expect(restored.getWorksheet(sheet.name)!.getSheetValues()).toEqual(sheet.getSheetValues())
     }
+  })
+
+  it('新工资快照追加提成依据并保留旧金额、列序和历史空值', async () => {
+    const wage = record('PAYER')
+    const line = wage.calculation.details[0]!
+    line.trace = {
+      orderId: 'ORDER-0',
+      cityCode: 'DG',
+      variantId: 20,
+      baseAmount: 2.5,
+      rate: 4,
+      method: 'PERCENT',
+      fullyPaidDate: '2026-09-30',
+      refundedAmount: 0,
+      ruleCode: 'RULE',
+      schemeVersionId: 'VERSION-3',
+      originalLineId: line.sourceLineId,
+      diagnostic: {
+        originalSellerCode: 'SELLER',
+        recipientEmployeeCode: 'PAYER',
+        closingPayerCode: 'PAYER',
+        departmentId: 123,
+        departmentSource: 'ORDER_DEPARTMENT_AFTER_DEPARTURE',
+        orderDate: '2026-09-01',
+        ruleDate: '2026-09-30',
+        ruleVersionId: 'VERSION-3',
+        ruleVersion: 3,
+        skuCode: 'SKU-20',
+        orderAtUtc: '2026-09-01T01:02:03',
+      },
+    }
+    const workbook = await buildPayrollWorkbook([wage])
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await workbook.xlsx.writeBuffer())
+    const detail = restored.getWorksheet('商品提成明细')!
+    expect(detail.getCell('P2').value).toBe(0.1)
+    expect(detail.getCell('Q2').value).toBe(0.1)
+    expect(detail.getCell('U2').value).toBe('SKU-20')
+    expect(detail.getCell('W2').value).toBe('2026-09-01')
+    expect(detail.getCell('AA1').value).toBe('回款依据截止日期')
+    expect(detail.getCell('AB2').value).toBe('SELLER')
+    expect(detail.getCell('AC2').value).toBe('PAYER')
+    expect(detail.getCell('AE2').value).toBe('123')
+    expect(detail.getCell('AF2').value).toBe('原销售离职后沿用下单部门')
+    expect(detail.getCell('AG2').value).toBe('2026-09-30')
+    expect(detail.getCell('AH2').value).toBe('v3')
+    expect(detail.getCell('AK1').value).toBe('下单时间（北京时间）')
+    expect(detail.getCell('AK2').value).toBe('2026-09-01 09:02:03')
+    expect(detail.getCell('AK3').value).toBe('-')
+    expect(detail.getCell('AB3').value).toBe('-')
+    expect(detail.getCell('Q3').value).toBe(0.2)
   })
 
   it('提成方法与表单选项一致，标准数值不换算为其他金额', async () => {
@@ -373,6 +425,22 @@ describe('薪酬 Excel', () => {
     expect(groups.getCell('D2').value).toBe('ORDER-CITY')
     expect(groups.getCell('D3').value).toBe('城市待核对')
   })
+  it('旧工资缺提成明细时保留工资合计，导出后可直接读回', async () => {
+    const row = record('LEGACY')
+    row.statusCode = 'PAID'
+    Reflect.set(row.calculation, 'details', null)
+    Reflect.set(row.calculation, 'issues', null)
+    const performance = performanceFor(row)
+    performance.issues = ['工资快照缺少提成明细，提成合计沿用工资快照，未分摊到品类']
+    const workbook = await buildPayrollWorkbook([row], [performance])
+    const { Workbook } = await import('exceljs')
+    const restored = new Workbook()
+    await restored.xlsx.load(await workbook.xlsx.writeBuffer())
+    expect(restored.getWorksheet('薪酬概览')!.getCell('J2').value).toBe(0.3)
+    expect(restored.getWorksheet('商品提成明细')!.rowCount).toBe(1)
+    expect(restored.getWorksheet('项目业绩汇总')!.getCell('AE4').value).toContain('工资快照缺少提成明细')
+    expect(row.calculation.details).toBeNull()
+  })
   it('导出全部员工与逐笔明细，商品组合计使用分且文本不变成公式', async () => {
     const workbook = await buildPayrollWorkbook([record('A'), record('B')])
     expect(workbook.getWorksheet('薪酬概览')!.rowCount).toBe(3)
@@ -411,7 +479,7 @@ describe('薪酬 Excel', () => {
     expect(workbook.getWorksheet('商品组汇总')!.getCell('F2').value).toBe('待核定')
     expect(workbook.getWorksheet('商品组汇总')!.getCell('G2').value).toBe(0.3)
   })
-  it.each([98, 200])('%i人分批导出的 Excel 保留完整工资、城市和品类，金额与单人导出一致', async (count) => {
+  it.each([98, 200])('%i人报表导出的 Excel 保留完整工资、城市和品类，金额与单人导出一致', async (count) => {
     const rows = Array.from({ length: count }, (_, index) => {
       const row = record(`E${String(index).padStart(3, '0')}`)
       const amount = index === 0 ? 559.1 : index === 1 ? 0 : index === 2 ? null : index + 0.3
@@ -423,8 +491,7 @@ describe('薪酬 Excel', () => {
       row.calculation.issues = amount == null ? ['SO1：提成标准未配置'] : []
       return row
     })
-    const byId = new Map(rows.map((row) => [row.id, row]))
-    const byEmployee = new Map(rows.map((row, index) => {
+    const reports = rows.map((row, index) => {
       const report = performanceFor(row)
       const cityCode = index % 2 === 0 ? 'NB' : 'JH'
       const cityName = cityCode === 'NB' ? '宁波市' : '金华市'
@@ -432,24 +499,17 @@ describe('薪酬 Excel', () => {
         code: 'NOODLES', name: '方便面', salesAmount: 100, collectionAmount: 80,
         commission: row.calculation.commission,
       }
-      return [row.id, {
+      return {
         ...report,
         ...category,
         categories: [category],
         cityBreakdown: [{ cityCode, cityName, ...category, categories: [category] }],
-      }]
-    }))
-    const progress = vi.fn()
-    const { records, facts } = await readPayrollReportBatches(
-      rows.map(({ id, revision, month, employeeCode }) => ({ id, revision, month, employeeCode })),
-      { month: '2026-09' },
-      async (query) => query.payrollIds!.map((id) => byId.get(id)!).reverse(),
-      async (query) => query.payrollIds!.map((id) => byEmployee.get(id)!).reverse(),
-      progress,
-      new AbortController().signal,
-    )
-    expect(progress.mock.calls.map(([done]) => done)).toEqual(
-      Array.from({ length: Math.ceil(count / 20) }, (_, index) => Math.min((index + 1) * 20, count)),
+      }
+    })
+    const { records, facts } = matchPayrollReport(
+      { records: [...rows].reverse(), facts: [...reports].reverse() },
+      '2026-09',
+      rows,
     )
     const workbook = await buildPayrollWorkbook(records, facts)
     const { Workbook } = await import('exceljs')

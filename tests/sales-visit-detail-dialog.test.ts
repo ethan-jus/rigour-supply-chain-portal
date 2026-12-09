@@ -38,14 +38,49 @@ const row: ReportVisit = {
   verifiedMillis: 80_000,
 }
 const dialog = defineComponent({
+  props: ['fullscreen'],
   template: '<section role="dialog"><slot name="header" /><slot /><slot name="footer" /></section>',
 })
 const render = (record?: ReportVisit) =>
   shallowMount(SalesVisitDetailDialog, {
     props: { visitId: row.id, date: row.date, canMap: true, record, visitType: '回访' },
-    global: { stubs: { ElDialog: dialog, ElTag: true, ElButton: true, ElAlert: true } },
+    global: { stubs: { ElDialog: dialog, VisitStatusBadge: false, ElButton: true, ElAlert: true } },
   })
 beforeEach(() => get.mockReset())
+
+it.each([
+  ['CANCELLED', 'CANCELLED', '已取消'],
+  ['VISITED', 'VISITED', '拜访'],
+  ['COMMUNICATED', 'COMMUNICATED', '沟通'],
+  ['VALID', 'VALID', '有效'],
+  ['EFFECTIVE', 'VALID', '有效'],
+])('详情将 %s 显示为对应的拜访状态标签', (assessment, state, label) => {
+  const wrapper = render({ ...row, assessment })
+  const badge = wrapper.get('.visit-heading .visit-status')
+  expect(badge.attributes('data-status')).toBe(state)
+  expect(badge.text()).toBe(label)
+  wrapper.unmount()
+})
+
+it('已截止但未记录离店时间的拜访不会展示为拜访中', () => {
+  const wrapper = render({ ...row, status: 'PENDING_REVIEW', departed: null, assessment: 'PENDING', reason: 'WORK_DAY_CUTOFF' })
+  expect(wrapper.text()).toContain('未记录')
+  expect(wrapper.text()).not.toContain('拜访中')
+  wrapper.unmount()
+})
+
+it('展开阅读保留当前详情组件，不重读拜访或材料', async () => {
+  const wrapper = shallowMount(SalesVisitDetailDialog, {
+    props: { visitId: row.id, record: row, canMap: false },
+    global: { stubs: { ElDialog: dialog, ElButton: defineComponent({ template: '<button><slot /></button>' }) } },
+  })
+  const evidence = wrapper.getComponent({ name: 'SalesVisitEvidence' }).vm
+  await wrapper.get('.dialog-header button').trigger('click')
+  expect(wrapper.getComponent(dialog).props('fullscreen')).toBe(true)
+  expect(wrapper.getComponent({ name: 'SalesVisitEvidence' }).vm).toBe(evidence)
+  expect(get).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
 
 it('列表已有记录时首屏直接展示，不重复查询台账', () => {
   const wrapper = render(row)

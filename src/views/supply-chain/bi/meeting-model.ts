@@ -8,7 +8,7 @@ import type {
 } from '@/api/core/bi'
 import { businessDate, businessDateRange, businessMonthRange } from '@/utils/business-date'
 
-export const meetingPages = ['经营总览', '目标达成', '城市经营', '客户与商品', '回款风险']
+export const meetingPages = ['经营总览', '指标达成', '城市经营', '客户与商品', '回款风险']
 export interface MeetingSnapshot {
   regions?: import('@/api/core/bi').SupplyDashboardFilterOption[]
   personalGoals?: import('@/api/core/bi-sales-dashboard').SalesAnalysis | null

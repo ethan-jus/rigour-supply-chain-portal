@@ -603,7 +603,7 @@ export function buildCockpit(
       if (figures.length) figures[figures.length - 1].span = 12
       figures.push({
         id: 'targets',
-        title: city ? '城市目标达成与缺口' : '销售目标达成与缺口',
+        title: city ? '部门指标达成与缺口' : '销售指标达成与缺口',
         span,
         compact: true,
         rows: [],
