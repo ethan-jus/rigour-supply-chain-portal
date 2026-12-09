@@ -110,6 +110,7 @@ export interface StoreMapResult {
   level: 'PROVINCE' | 'PREFECTURE' | 'COUNTY' | 'STORE'
 }
 export interface StoreLead {
+  storefrontReviewAvailable?: boolean
   hasStorefrontPhoto?: boolean
   id: string
   name: string
@@ -313,6 +314,9 @@ export const crmStoreApi = {
       { revision, reason, requestId: crypto.randomUUID() },
       options,
     ),
+  requestStorefrontReview: (lead: StoreLead, requestId: string) =>
+    apiClient.post<StoreLead>(`${base}/leads/${encodeURIComponent(lead.id)}/storefront-review`,
+      { revision: lead.revision, requestId }, { ...options, errorFeedback: 'inline' }),
   lead: (id: string) => apiClient.get<StoreLead>(`${base}/leads/${encodeURIComponent(id)}`, { ...options, cacheBypass: true, errorFeedback: 'inline' }),
   leads: (params: {
     review: boolean

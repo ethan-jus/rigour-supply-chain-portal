@@ -43,6 +43,7 @@ export async function loadAuditActorNames(values: (string | null | undefined)[])
 export function auditActorLabel(value: string | null | undefined): string {
   const id = value?.trim()
   if (!id) return '未记录'
+  if (id === 'STORE_SIGN_CHECK') return '门头自动核验'
   if (id === 'STORE_AUTO_REVIEW') return '系统自动审核'
   if (systemActors.has(id.toUpperCase())) return '系统同步'
   if (/[\u3400-\u9fff]/u.test(id)) return id

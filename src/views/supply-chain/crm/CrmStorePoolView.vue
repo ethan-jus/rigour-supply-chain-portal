@@ -698,7 +698,7 @@
                       ? 'warning'
                       : 'info'
                 "
-                >{{ leadLabels[row.status] ?? row.status }}</el-tag
+                >{{ row.storefrontReviewAvailable ? '门头未核验通过' : (leadLabels[row.status] ?? row.status) }}</el-tag
               ></template
             ></el-table-column
           >
@@ -1039,6 +1039,8 @@
       :review-mode="reviewMode"
       :approve="reviewing.approve"
       :read-only="reviewing.readOnly"
+      :can-request-review="!reviewMode && can('crm:lead:create')"
+      @requested="onStorefrontReviewRequested"
       :can-view-result="canViewResult"
       @result="viewLeadResult"
       :areas="context?.areas ?? []"
@@ -1807,6 +1809,10 @@ async function viewLead(lead: StoreLead) {
 }
 function reviewLead(row: StoreLead, approve: boolean) {
   if (can('crm:lead:review')) reviewing.value = { lead: row, approve }
+}
+async function onStorefrontReviewRequested(lead: StoreLead) {
+  if (reviewing.value?.lead.id === lead.id) reviewing.value.lead = lead
+  await loadLeads()
 }
 async function onLeadReviewed() {
   reviewing.value = null

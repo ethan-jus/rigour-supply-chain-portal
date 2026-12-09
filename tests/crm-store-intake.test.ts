@@ -19,6 +19,7 @@ vi.mock('@/api/core/crm-store', () => ({
     resubmit: vi.fn(),
     businessStatus: vi.fn(),
     storefrontPhoto: vi.fn(),
+    requestStorefrontReview: vi.fn(),
     reviewLookup: vi.fn(),
     review: vi.fn(),
   },
@@ -189,6 +190,22 @@ describe('unified store intake', () => {
     expect(crmStoreApi.admit).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('门店已提交审核')
   })
+  it('can send the original rejected sign to manual review without resubmitting the form or photo', async () => {
+    const rejected = {...lead, hasStorefrontPhoto: true, storefrontReviewAvailable: true, reviewReason: '未能核对招牌'}
+    vi.mocked(crmStoreApi.resubmit).mockResolvedValue(rejected)
+    vi.mocked(crmStoreApi.requestStorefrontReview).mockRejectedValueOnce(new Error('网络中断'))
+      .mockResolvedValue({...rejected, status: 'PENDING_REVIEW', storefrontReviewAvailable: false, reviewReason: '销售申请门头人工审核'})
+    await intake({...lead, hasStorefrontPhoto: true})
+    await button('重新提交审核')
+    expect(document.body.textContent).toContain('门头未核验通过')
+    await button('申请人工审核')
+    expect(document.body.textContent).toContain('网络中断')
+    await button('申请人工审核')
+    expect(crmStoreApi.requestStorefrontReview).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(crmStoreApi.requestStorefrontReview).mock.calls[0]).toEqual(vi.mocked(crmStoreApi.requestStorefrontReview).mock.calls[1])
+    expect(crmStoreApi.resubmit).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('门店已提交审核')
+  })
   it('keeps the editable form after an unreadable photo and shows the automatic result after replacement', async () => {
     const unreadable = '照片无法辨别门店名称，请正面重新拍摄，确保完整招牌入镜、文字清晰。'
     vi.mocked(crmStoreApi.resubmit)
@@ -244,7 +261,7 @@ describe('unified store intake', () => {
     await flushPromises()
     await button('重新提交审核')
     expect(crmStoreApi.resubmit).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain('请选择非空且不超过 8 MB')
+    expect(document.body.textContent).toContain('请选择非空且小于 16 MB')
     await button('沿用原照片')
     await button('重新提交审核')
     expect(crmStoreApi.resubmit).toHaveBeenCalledOnce()
