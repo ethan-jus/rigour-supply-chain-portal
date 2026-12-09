@@ -25,6 +25,8 @@ export interface ReportVisit {
   minimumMinutes: number | null
   objective: string | null
   playbackMillis?: number | null
+  silentDurationMs?: number | null
+  recordingRiskReview?: string | null
   hasStorefrontPhoto?: boolean
   photos: number
   files: number

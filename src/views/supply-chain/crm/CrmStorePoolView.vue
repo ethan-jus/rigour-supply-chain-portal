@@ -944,12 +944,8 @@
                 :key="item.id"
                 :timestamp="dateTime(item.visitedAt)"
               >
-                <strong>{{
-                  item.storeVisitNo
-                    ? `${item.visitType === 'INITIAL' ? '初访' : '复访'} · 第 ${item.storeVisitNo} 次`
-                    : (visitLabels[item.status] ?? item.status)
-                }}</strong>
-                <p>员工 {{ item.salespersonId }} · {{ visitLabels[item.status] ?? item.status }}</p>
+                <strong v-if="item.storeVisitNo">{{ item.visitType === 'INITIAL' ? '初访' : '复访' }} · 第 {{ item.storeVisitNo }} 次</strong>
+                <p>员工 {{ item.salespersonId }} · <VisitStatusBadge :status="item.status" :label="visitLabels[item.status] ?? item.status" /></p>
                 <p>{{ item.resultSummary || '尚未提交拜访结果' }}</p>
                 <p v-if="item.reviewReason">核验依据：{{ visitReviewReason(item.reviewReason) }}</p>
                 <el-button v-if="item.status === 'EFFECTIVE' && can('crm:store:visit-review')" link type="danger" :disabled="invalidatingVisit !== ''" @click="invalidateVisit(item)">标记无效</el-button>
@@ -1091,6 +1087,7 @@ import {
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import CrmStoreMap from './CrmStoreMap.vue'
 import CrmVisitEvidence from './CrmVisitEvidence.vue'
+import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import CrmStoreEditor from './CrmStoreEditor.vue'
 import CrmStoreContacts from './CrmStoreContacts.vue'
 import CrmWecomOverview from './CrmWecomOverview.vue'
@@ -1342,6 +1339,7 @@ const visitLabels: Record<string, string> = {
   EFFECTIVE: '有效',
   VISITED: '拜访',
   COMMUNICATED: '沟通',
+  CANCELLED: '已取消',
   INVALID: '无效',
   VOID: '已撤销',
 }

@@ -55,6 +55,7 @@
         <p v-else-if="loadingRecordings" class="visit-muted" role="status">正在读取录音</p>
         <VisitRecordingPlayer v-else-if="canAudio && clips.length" :visit="visit.id" :store="visit.store || '本次拜访'" :active="true" :total-millis="visit.playbackMillis ?? null" />
         <p v-else class="visit-muted">{{ visit.files ? '录音已同步' : '暂无已同步录音' }}</p>
+        <RecordingSilenceRisk v-if="canAudio && clips.length" :signal="silence" />
       </section>
 
       <section aria-labelledby="visit-rule-title">
@@ -62,9 +63,7 @@
         <dl class="visit-facts">
           <dt>核验结论</dt>
           <dd>
-            <span class="assessment-status" :data-status="visit.assessment">{{
-              assessmentNames[visit.assessment] || '待核'
-            }}</span>
+            <VisitStatusBadge :status="visit.assessment" />
           </dd>
           <dt>现场停留</dt>
           <dd>
@@ -142,8 +141,8 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { fieldClock, type TrackVisit } from '@/api/core/sales-fieldwork'
+import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import {
-  assessmentNames,
   toTrackVisit,
   visitAssessmentReason,
   visitDwellMinutes,
@@ -155,9 +154,11 @@ import {
   visitRecordings,
   type FieldworkCase,
   type RecordingClip,
+  type RecordingSilence,
 } from '@/api/core/sales-fieldwork-review'
 import { displayDateTime } from '@/utils/business-date'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
+import RecordingSilenceRisk from './RecordingSilenceRisk.vue'
 
 const labels: Record<string, string> = {
   CONTACTED: '已接洽',
@@ -193,6 +194,7 @@ const contactResult = computed(
 )
 const evidence = ref<TrackVisit | null>(null)
 const clips = ref<RecordingClip[]>([])
+const silence = ref<RecordingSilence | null>(null)
 const loadingRecordings = ref(false)
 const recordingError = ref('')
 const casesOpen = ref(false)
@@ -239,6 +241,7 @@ watch(
   () => [props.visit?.id, props.visit?.files, auth.user?.id, auth.user?.tenantId, canAudio.value],
   async (_value, _oldValue, onCleanup) => {
     clips.value = []
+    silence.value = null
     recordingError.value = ''
     loadingRecordings.value = false
     if (!props.visit?.files || !canAudio.value) return
@@ -247,8 +250,10 @@ watch(
     loadingRecordings.value = true
     try {
       const data = await visitRecordings(props.visit.id, request.signal)
-      if (!request.signal.aborted)
+      if (!request.signal.aborted) {
         clips.value = data.clips.filter((clip) => clip.uploadStatus === 'RECEIVED')
+        silence.value = data.silence ?? null
+      }
     } catch (error) {
       if (!request.signal.aborted)
         recordingError.value = error instanceof Error ? error.message : '读取拜访录音失败'
@@ -393,33 +398,6 @@ onBeforeUnmount(() => casesRequest?.abort())
 .clip-status.verified {
   background: #e4f1eb;
   color: #226555;
-}
-.assessment-status {
-  --tone: #566e7c;
-  color: var(--tone);
-  font-size: 12px;
-}
-.assessment-status::before {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  vertical-align: 2px;
-  content: '';
-}
-.assessment-status[data-status='VALID'] {
-  --tone: #226555;
-}
-.assessment-status[data-status='PENDING'] {
-  --tone: #855013;
-}
-.assessment-status[data-status='INVALID'] {
-  --tone: #a23442;
-}
-.assessment-status[data-status='IN_PROGRESS'] {
-  --tone: #226b82;
 }
 .visit-footer .el-button + .el-button {
   margin-left: 0;

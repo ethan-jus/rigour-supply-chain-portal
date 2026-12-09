@@ -44,9 +44,23 @@ const dialog = defineComponent({
 const render = (record?: ReportVisit) =>
   shallowMount(SalesVisitDetailDialog, {
     props: { visitId: row.id, date: row.date, canMap: true, record, visitType: '回访' },
-    global: { stubs: { ElDialog: dialog, ElTag: true, ElButton: true, ElAlert: true } },
+    global: { stubs: { ElDialog: dialog, VisitStatusBadge: false, ElButton: true, ElAlert: true } },
   })
 beforeEach(() => get.mockReset())
+
+it.each([
+  ['CANCELLED', 'CANCELLED', '已取消'],
+  ['VISITED', 'VISITED', '拜访'],
+  ['COMMUNICATED', 'COMMUNICATED', '沟通'],
+  ['VALID', 'VALID', '有效'],
+  ['EFFECTIVE', 'VALID', '有效'],
+])('详情将 %s 显示为对应的拜访状态标签', (assessment, state, label) => {
+  const wrapper = render({ ...row, assessment })
+  const badge = wrapper.get('.visit-heading .visit-status')
+  expect(badge.attributes('data-status')).toBe(state)
+  expect(badge.text()).toBe(label)
+  wrapper.unmount()
+})
 
 it('已截止但未记录离店时间的拜访不会展示为拜访中', () => {
   const wrapper = render({ ...row, status: 'PENDING_REVIEW', departed: null, assessment: 'PENDING', reason: 'WORK_DAY_CUTOFF' })

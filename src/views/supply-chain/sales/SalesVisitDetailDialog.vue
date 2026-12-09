@@ -21,9 +21,7 @@
       <header class="visit-heading">
         <div class="store-line">
           <h3>{{ visit.store || visit.customer || '门店待关联' }}</h3>
-          <el-tag :type="statusTone" effect="light" size="small" round>
-            {{ assessmentNames[visit.assessment] || '待核' }}
-          </el-tag>
+          <VisitStatusBadge :status="visit.assessment" />
         </div>
         <p class="byline">
           <span
@@ -77,8 +75,7 @@
             <dl>
               <dt>核验结论</dt>
               <dd>
-                {{ assessmentNames[visit.assessment] || '待核'
-                }}<template v-if="reason"> · {{ reason }}</template>
+                <VisitStatusBadge :status="visit.assessment" /><template v-if="reason"> · {{ reason }}</template>
               </dd>
               <dt>停留要求</dt>
               <dd>
@@ -138,10 +135,10 @@
 import { computed, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Clock, Location, MapLocation, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import { fieldClock } from '@/api/core/sales-fieldwork'
 import type { HistoryCapture } from '@/api/core/sales-fieldwork-evidence'
 import {
-  assessmentNames,
   readVisitLedger,
   recordings,
   toTrackVisit,
@@ -202,12 +199,6 @@ const visit = computed(() => fetched.value || supplied.value)
 const typeLabel = computed(() => fetchedType.value || (!history.value && props.visitType))
 const dwell = computed(() => visit.value && visitDwellMinutes(visit.value))
 const reason = computed(() => visit.value && visitAssessmentReason(visit.value))
-const statusTone = computed(
-  () =>
-    (
-      ({ VALID: 'success', INVALID: 'danger', PENDING: 'warning', IN_PROGRESS: 'primary' }) as const
-    )[visit.value?.assessment as 'VALID' | 'INVALID' | 'PENDING' | 'IN_PROGRESS'] || 'info',
-)
 function onChanged() {
   revision.value++
   emit('changed')

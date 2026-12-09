@@ -9,12 +9,30 @@ export interface RecordingClip {
   clipIndex: number
   clientDurationMs: number | null
   durationMs?: number | null
+  recordedFrom?: string | null
   uploadStatus: string
   verifyStatus?: string
   verifiedDurationMs?: number | null
 }
-export interface VisitRecordings { clips:RecordingClip[]; recordingDurationMs?:number|null }
+export interface RecordingSilence {
+  durationMs: number
+  complete: boolean
+  periods: { from: string; to: string }[]
+}
+export interface VisitRecordings { clips:RecordingClip[]; recordingDurationMs?:number|null; silence?:RecordingSilence|null }
 export interface RecordingPlayback { version:string; durationMs:number; parts:{clipId:string;offsetMs:number;durationMs:number}[] }
+// The player joins files without the wall-clock gaps between recordings.
+export function silentPlaybackRanges(recordings: VisitRecordings, playback: RecordingPlayback) {
+  const clips = new Map(recordings.clips.map(clip => [clip.clipId, clip]))
+  return (recordings.silence?.periods ?? []).flatMap(period => {
+    const start = Date.parse(period.from), end = Date.parse(period.to)
+    return playback.parts.flatMap(part => {
+      const from = Date.parse(clips.get(part.clipId)?.recordedFrom ?? '')
+      const left = Math.max(0, start - from), right = Math.min(part.durationMs, end - from)
+      return left < right ? [{ period: period.from, start: part.offsetMs + left, end: part.offsetMs + right }] : []
+    })
+  })
+}
 export function prepareRecording(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recordings/playback`,options(signal)) as Promise<RecordingPlayback> }
 export function recordingBlob(visit:string,version:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recordings/playback/${version}`,{...options(signal),responseType:'blob'}) as Promise<Blob> }
 export function recordingTranscript(analysis:VisitAnalysis|null,playback:RecordingPlayback|null):TranscriptSegment[] {
