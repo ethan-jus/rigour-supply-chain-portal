@@ -12,7 +12,7 @@
   >
     <div v-if="completed" class="intake-complete" role="status">
       <el-icon class="success-icon" :class="{ returned: decision?.status === 'REJECTED' }"><component :is="decision?.status === 'REJECTED' ? Warning : CircleCheck" /></el-icon>
-      <h3>{{ completed.storeId ? '门店已进入公海' : decision?.status === 'REJECTED' ? '门店提报已退回' : '门店已提交审核' }}</h3>
+      <h3>{{ completed.storeId ? '门店已进入公海' : decision?.storefrontReviewAvailable ? '门头未核验通过' : decision?.status === 'REJECTED' ? '门店提报已退回' : '门店已提交审核' }}</h3>
       <p>
         {{
           decision?.reviewReason || (completed.storeId
@@ -22,7 +22,7 @@
       </p>
     </div>
     <template v-else>
-      <p class="intake-note">先查公司已有门店。高德核验、查重通过后直接入公海；手动提报须提供清晰门头照。店名核对通过后查重入公海，疑似重复转人工。</p>
+      <p class="intake-note">先查公司已有门店。高德核验、查重通过后直接入公海；手动提报须提供清晰门头照。店名核对通过后查重入公海，疑似重复转人工。门头未核验通过时可申请人工审核。</p>
       <el-alert
         v-if="contextError"
         :title="contextError"
@@ -182,7 +182,7 @@
             <input type="file" accept="image/jpeg,image/png" aria-label="选择门头照片" @change="selectPhoto" />
             <span v-if="photoSelectionError" role="alert">{{ photoSelectionError }}</span>
             <el-button v-if="photoSelectionError && lead?.hasStorefrontPhoto" link @click="photoSelectionError = ''">沿用原照片</el-button>
-            <span v-else-if="!photoSelectionError" class="hint">{{ lead?.hasStorefrontPhoto ? '未换图将沿用原照片。' : '请上传能看清完整店名的 JPG 或 PNG，最大 8 MB。' }}</span>
+            <span v-else-if="!photoSelectionError" class="hint">{{ lead?.hasStorefrontPhoto ? '未换图将沿用原照片。' : '请上传能看清完整店名的 JPG 或 PNG，须小于 16 MB。' }}</span>
           </el-form-item>
           <el-form-item label="门店位置" required
             ><p v-if="locationNeedsCheck" class="hint">
@@ -206,6 +206,7 @@
           completed ? '入库不会自动分配负责人' : '已有门店请维护原档案，包含私海和停业门店'
         }}</span>
         <div v-if="completed">
+          <StorefrontReviewButton v-if="decision?.storefrontReviewAvailable" :key="decision.id + ':' + decision.revision" :lead="decision" @submitted="setDecision" />
           <el-button @click="emit('close')">完成</el-button
           ><el-button
             v-if="completed.storeId && context?.permissions.includes('crm:pool:public-read')"
@@ -213,7 +214,7 @@
             @click="emit('navigate', 'PUBLIC', completed.storeId)"
             >前往公海</el-button
           ><el-button
-            v-else-if="!completed.storeId && context?.permissions.includes('crm:lead:read')"
+            v-else-if="!completed.storeId && !decision?.storefrontReviewAvailable && context?.permissions.includes('crm:lead:read')"
             type="primary"
             @click="emit('navigate', 'LEADS')"
             >查看提报</el-button
@@ -258,6 +259,7 @@ import {
 } from '@/utils/crm-store'
 import { storeClassificationCatalog } from '@/utils/crm-store-classification'
 import CrmStoreLocationPicker from './CrmStoreLocationPicker.vue'
+import StorefrontReviewButton from './StorefrontReviewButton.vue'
 const props = defineProps<{
   storeTypes: DictItemView[]
   statuses: DictItemView[]
@@ -290,10 +292,10 @@ function selectPhoto(event: Event) {
   if (!file) return
   saveError.value = ''
   photoSelectionError.value = ''
-  if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
+  if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size >= 16 * 1024 * 1024) {
     input.value = ''
     photo.value = undefined
-    photoSelectionError.value = '请选择非空且不超过 8 MB 的 JPG 或 PNG 门头照片'
+    photoSelectionError.value = '请选择非空且小于 16 MB 的 JPG 或 PNG 门头照片'
     return
   }
   photo.value = file
@@ -512,15 +514,18 @@ async function submit() {
     const result = props.lead
       ? await crmStoreApi.resubmit(props.lead, command, photo.value)
       : await crmStoreApi.submit(command, photo.value)
-    decision.value = result
-    completed.value = result.status === 'APPROVED' && result.resultStoreId
-      ? { storeId: result.resultStoreId, name: result.name } : { storeId: null }
-    emit('saved')
+    setDecision(result)
   } catch (e) {
     saveError.value = storePoiErrorMessage(e)
   } finally {
     saving.value = false
   }
+}
+function setDecision(result: StoreLead) {
+  decision.value = result
+  completed.value = result.status === 'APPROVED' && result.resultStoreId
+    ? { storeId: result.resultStoreId, name: result.name } : { storeId: null }
+  emit('saved')
 }
 </script>
 <style scoped>

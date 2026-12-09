@@ -42,7 +42,7 @@
     <el-descriptions v-if="readOnly" :column="1" border class="submission-facts">
       <el-descriptions-item label="数据来源">手动提报</el-descriptions-item>
       <el-descriptions-item label="审核状态">{{
-        leadStatusLabels[lead.status] ?? lead.status
+        lead.storefrontReviewAvailable ? '门头未核验通过' : (leadStatusLabels[lead.status] ?? lead.status)
       }}</el-descriptions-item>
       <el-descriptions-item label="提交时间">{{ time(lead.submittedAt) }}</el-descriptions-item>
       <el-descriptions-item label="审核时间">{{ time(lead.reviewedAt) }}</el-descriptions-item>
@@ -130,12 +130,16 @@
         :disabled="!reason.trim() || (approve && linkExisting && !existingId)"
         @click="save"
         >{{ approve ? (linkExisting ? '确认关联' : '审核通过') : '退回补充' }}</el-button
-      ></template
+      ><StorefrontReviewButton
+        v-if="readOnly && canRequestReview && lead.storefrontReviewAvailable"
+        :key="lead.id + ':' + lead.revision" :lead="lead" @submitted="emit('requested', $event)"
+      /></template
     >
   </el-dialog>
 </template>
 <script setup lang="ts">
 import FieldPhotoThumbnail from '../sales/FieldPhotoThumbnail.vue'
+import StorefrontReviewButton from './StorefrontReviewButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { crmStoreApi, type StoreLead, type StoreMatch, type AdminArea } from '@/api/core/crm-store'
 import type { DictItemView } from '@/api/core/business-settings'
@@ -147,12 +151,13 @@ const props = defineProps<{
   approve: boolean
   reviewMode?: boolean
   readOnly?: boolean
+  canRequestReview?: boolean
   canViewResult?: boolean
   areas: AdminArea[]
   storeTypes: DictItemView[]
   statuses: DictItemView[]
 }>()
-const emit = defineEmits<{ close: []; saved: []; result: [lead: StoreLead] }>()
+const emit = defineEmits<{ close: []; saved: []; requested: [lead: StoreLead]; result: [lead: StoreLead] }>()
 const leadStatusLabels: Record<string, string> = {
   PENDING_REVIEW: '待审核',
   APPROVED: '已通过',
