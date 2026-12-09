@@ -1069,6 +1069,7 @@
 </template>
 
 <script setup lang="ts">
+import { verificationReason } from '@/api/core/visit-verification'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import CrmPoolPolicyEditor from './CrmPoolPolicyEditor.vue'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
@@ -1330,17 +1331,21 @@ function visitReviewReason(reason: string) {
   }
   return reason
     .split(',')
-    .map((code) => labels[code.trim()] ?? code)
+    .map((code) => labels[code.trim()] ?? verificationReason(code.trim()))
     .join('；')
 }
 const visitLabels: Record<string, string> = {
+  PROCESSING: '核验中',
+  INSUFFICIENT: '证据不足',
+  ERROR: '处理异常',
+  APPEALED: '申诉处理中',
   IN_PROGRESS: '拜访中',
   SUBMITTED: '待核验',
   EFFECTIVE: '有效',
   VISITED: '拜访',
   COMMUNICATED: '沟通',
   CANCELLED: '已取消',
-  INVALID: '无效',
+  INVALID: '核验未通过',
   VOID: '已撤销',
 }
 const acquireLabels: Record<string, string> = {
@@ -1791,8 +1796,14 @@ async function loadLeads() {
   }
 }
 const reviewing = ref<{ lead: StoreLead; approve: boolean; readOnly?: boolean } | null>(null)
-function viewLead(lead: StoreLead) {
+async function viewLead(lead: StoreLead) {
   reviewing.value = { lead, approve: false, readOnly: true }
+  if (!reviewMode.value && lead.reviewerUserId === 'STORE_AUTO_REVIEW' && lead.status === 'REJECTED') {
+    try {
+      const detail = await crmStoreApi.lead(lead.id)
+      if (reviewing.value?.readOnly && reviewing.value.lead.id === lead.id) reviewing.value.lead = detail
+    } catch { /* The list already contains the recorded decision. */ }
+  }
 }
 function reviewLead(row: StoreLead, approve: boolean) {
   if (can('crm:lead:review')) reviewing.value = { lead: row, approve }

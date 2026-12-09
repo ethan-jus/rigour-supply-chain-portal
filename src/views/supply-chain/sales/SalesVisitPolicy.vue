@@ -57,6 +57,7 @@
               <el-form-item label="录音来源" class="audio-source"><el-radio-group v-model="form.captureRules.allowRecordingImport" class="audio-sources" aria-label="录音来源"><el-radio-button :value="false">仅 APP 现场录音</el-radio-button><el-radio-button :value="true">允许导入录音</el-radio-button></el-radio-group></el-form-item>
               <div class="number-grid two-columns">
                 <el-form-item label="有效拜访最低录音时长" prop="policy.minimumRecordingSeconds"><div class="number-field"><el-input-number v-model="minimumRecordingMinutes" :min="0" :max="480" :controls="false" :disabled="!form.recordingEnabled" aria-label="有效拜访最低录音时长" /><span>分钟</span></div><p class="field-note">累计本次拜访核实录到的时间，中断期间不计时。0 表示不设时长门槛。</p></el-form-item>
+                <el-form-item label="无人声占比上限" prop="policy.captureRules.maximumNoSpeechPercent"><div class="number-field"><el-input-number v-model="form.captureRules.maximumNoSpeechPercent" :min="0" :max="100" :precision="0" :controls="false" :disabled="!form.recordingEnabled" aria-label="无人声占比上限" /><span>%</span></div><p class="field-note">录音时长达标后，再按整次拜访计算。无人声占比超过上限时不计入有效拜访，等于上限通过此项。</p></el-form-item>
                 <el-form-item label="录音中断上限" prop="policy.maximumClipGapSeconds"><div class="number-field"><el-input-number v-model="form.maximumClipGapSeconds" :min="0" :max="3600" :controls="false" :disabled="!form.recordingEnabled" aria-label="录音中断上限" /><span>秒</span></div><p class="field-note">0 表示不限中断时长。大于 0 时，单次中断超过所设秒数需复核。恢复后录音继续累计。</p></el-form-item>
               </div>
               <p class="clip-note"><el-icon><Microphone /></el-icon><span>现场录音自动保存并支持断网补传，短录音也会保留；每次拜访展示一份完整录音。</span></p>
@@ -120,7 +121,7 @@ const policyCode = ref('VISIT-DEFAULT'), version = ref(0), scopeType = ref('ALL'
 const history = ref<VisitPolicyVersion[]>([]), baseline = ref<VisitPolicyVersion | null>(null), detail = ref<VisitPolicyVersion | null>(null)
 const activeTab = ref('settings'), reviewOpen = ref(false), formRef = ref<FormInstance>(), scrollArea = ref<HTMLElement>()
 const renameOpen = ref(false), nameDraft = ref(''), nameError = ref('')
-const form = reactive<VisitPolicy>({ id: '', radiusMeters: 200, minimumDwellMinutes: 10, requiredPhotoCount: 1, recordingEnabled: true, minimumRecordingSeconds: 600, maximumClipGapSeconds: 0, aiAsrEnabled: true, aiRelevanceEnabled: true, aiDuplicateEnabled: true, aiAutoConfirmThreshold: null, captureRules: { requireLocationOnOpen: false, maximumLocationAccuracyMeters: 50, requireVoiceEnrollment: true, automaticRecording: true, allowPhotoImport: false, allowRecordingImport: false, automaticCheckout: true, automaticCheckoutRadiusMeters: 500 } })
+const form = reactive<VisitPolicy>({ id: '', radiusMeters: 200, minimumDwellMinutes: 10, requiredPhotoCount: 1, recordingEnabled: true, minimumRecordingSeconds: 600, maximumClipGapSeconds: 0, aiAsrEnabled: true, aiRelevanceEnabled: true, aiDuplicateEnabled: true, aiAutoConfirmThreshold: null, captureRules: { maximumNoSpeechPercent: 50, requireLocationOnOpen: false, maximumLocationAccuracyMeters: 50, requireVoiceEnrollment: true, automaticRecording: true, allowPhotoImport: false, allowRecordingImport: false, automaticCheckout: true, automaticCheckoutRadiusMeters: 500 } })
 const initialPolicy = copyVisitPolicy(form)
 const minimumRecordingMinutes = computed({
   get: () => Number.isFinite(form.minimumRecordingSeconds) ? form.minimumRecordingSeconds / 60 : undefined,
@@ -144,6 +145,7 @@ const rules: FormRules = {
   'policy.minimumDwellMinutes': [numberRule(0, 480)],
   'policy.requiredPhotoCount': [numberRule(1, 10)],
   'policy.minimumRecordingSeconds': [{ ...numberRule(0, 28800), message: '请填写 0–480 分钟的录音时长' }],
+  'policy.captureRules.maximumNoSpeechPercent': [numberRule(0, 100)],
   'policy.maximumClipGapSeconds': [numberRule(0, 3600)],
 }
 function formatTime(value?: string) { return value ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', hour12: false }).format(new Date(value)) : '—' }

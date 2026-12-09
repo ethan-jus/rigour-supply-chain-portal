@@ -11,18 +11,18 @@
     @update:model-value="!$event && close()"
   >
     <div v-if="completed" class="intake-complete" role="status">
-      <el-icon class="success-icon"><CircleCheck /></el-icon>
-      <h3>{{ completed.storeId ? '门店已进入公海' : '门店已提交审核' }}</h3>
+      <el-icon class="success-icon" :class="{ returned: decision?.status === 'REJECTED' }"><component :is="decision?.status === 'REJECTED' ? Warning : CircleCheck" /></el-icon>
+      <h3>{{ completed.storeId ? '门店已进入公海' : decision?.status === 'REJECTED' ? '门店提报已退回' : '门店已提交审核' }}</h3>
       <p>
         {{
-          completed.storeId
+          decision?.reviewReason || (completed.storeId
             ? '门店资料已保存，前往公海认领后即可开展作业。'
-            : '可在门店提报查看进度；审核通过后进入公海，再认领作业。'
+            : '可在门店提报查看进度；审核通过后进入公海，再认领作业。')
         }}
       </p>
     </div>
     <template v-else>
-      <p class="intake-note">先查公司已有门店。高德核验、查重通过后直接入公海；手动填写需审核。</p>
+      <p class="intake-note">先查公司已有门店。高德核验、查重通过后直接入公海；手动提报须提供清晰门头照。店名核对通过后查重入公海，疑似重复转人工。</p>
       <el-alert
         v-if="contextError"
         :title="contextError"
@@ -178,6 +178,12 @@
                 placeholder="选填，未核实可留空"
             /></el-form-item>
           </div>
+          <el-form-item label="门头照片" required>
+            <input type="file" accept="image/jpeg,image/png" aria-label="选择门头照片" @change="selectPhoto" />
+            <span v-if="photoSelectionError" role="alert">{{ photoSelectionError }}</span>
+            <el-button v-if="photoSelectionError && lead?.hasStorefrontPhoto" link @click="photoSelectionError = ''">沿用原照片</el-button>
+            <span v-else-if="!photoSelectionError" class="hint">{{ lead?.hasStorefrontPhoto ? '未换图将沿用原照片。' : '请上传能看清完整店名的 JPG 或 PNG，最大 8 MB。' }}</span>
+          </el-form-item>
           <el-form-item label="门店位置" required
             ><p v-if="locationNeedsCheck" class="hint">
               所属区县已变化，请重新定位门店或在地图选点。
@@ -232,7 +238,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { CircleCheck, Search } from '@element-plus/icons-vue'
+import { CircleCheck, Search, Warning } from '@element-plus/icons-vue'
 import {
   crmStoreApi,
   type StoreAdmission,
@@ -275,6 +281,23 @@ const form = reactive({
   storeTypeCode: props.lead?.storeTypeCode ?? '',
   publicPhone: props.lead?.publicPhone ?? '',
 })
+const photo = ref<File>()
+const photoSelectionError = ref('')
+const decision = ref<StoreLead>()
+function selectPhoto(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  saveError.value = ''
+  photoSelectionError.value = ''
+  if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
+    input.value = ''
+    photo.value = undefined
+    photoSelectionError.value = '请选择非空且不超过 8 MB 的 JPG 或 PNG 门头照片'
+    return
+  }
+  photo.value = file
+}
 const locationNeedsCheck = ref(false)
 watch(
   () => form.areaCode,
@@ -470,6 +493,11 @@ async function submit() {
     saveError.value = '请补全名称、区县、详细地址、门店类型和门店位置'
     return
   }
+  if (photoSelectionError.value) return
+  if (!photo.value && !props.lead?.hasStorefrontPhoto) {
+    saveError.value = '请上传能看清完整店名的门头照片'
+    return
+  }
   saving.value = true
   saveError.value = ''
   const command: StoreLeadCommand = {
@@ -481,9 +509,12 @@ async function submit() {
     publicPhone: form.publicPhone.trim() || null,
   }
   try {
-    if (props.lead) await crmStoreApi.resubmit(props.lead, command)
-    else await crmStoreApi.submit(command)
-    completed.value = { storeId: null }
+    const result = props.lead
+      ? await crmStoreApi.resubmit(props.lead, command, photo.value)
+      : await crmStoreApi.submit(command, photo.value)
+    decision.value = result
+    completed.value = result.status === 'APPROVED' && result.resultStoreId
+      ? { storeId: result.resultStoreId, name: result.name } : { storeId: null }
     emit('saved')
   } catch (e) {
     saveError.value = storePoiErrorMessage(e)
@@ -493,6 +524,7 @@ async function submit() {
 }
 </script>
 <style scoped>
+.success-icon.returned { color: var(--el-color-warning); }
 .intake-note,
 .hint,
 .section-heading > span,

@@ -19,10 +19,37 @@ export interface RecordingSilence {
   complete: boolean
   periods: { from: string; to: string }[]
 }
-export interface VisitRecordings { clips:RecordingClip[]; recordingDurationMs?:number|null; silence?:RecordingSilence|null }
+export interface RecordingVoiceActivity {
+  measuredMs: number
+  noSpeechMs: number
+  maximumNoSpeechPercent?: number | null
+  noSpeechPercent: number
+  reviewReason: 'NO_SPEECH' | 'HIGH_NO_SPEECH' | null
+  windows: { clipId: string; startMs: number; endMs: number }[]
+}
+export function noSpeechPercentText(activity: RecordingVoiceActivity) {
+  const limit = activity.maximumNoSpeechPercent
+  if (activity.reviewReason && limit != null && activity.noSpeechPercent === limit) return '>' + limit + '%'
+  return activity.noSpeechPercent + '%'
+}
+export function voiceReviewLabel(reason: RecordingVoiceActivity['reviewReason']) {
+  if (reason === 'NO_SPEECH') return '全程未检出人声'
+  if (reason === 'HIGH_NO_SPEECH') return '无人声占比偏高'
+  return ''
+}
+export interface VisitRecordings { voiceActivity?: RecordingVoiceActivity | null; clips:RecordingClip[]; recordingDurationMs?:number|null; silence?:RecordingSilence|null }
 export interface RecordingPlayback { version:string; durationMs:number; parts:{clipId:string;offsetMs:number;durationMs:number}[] }
 // The player joins files without the wall-clock gaps between recordings.
 export function silentPlaybackRanges(recordings: VisitRecordings, playback: RecordingPlayback) {
+  if (recordings.voiceActivity) {
+    const parts = new Map(playback.parts.map(part => [part.clipId, part]))
+    return recordings.voiceActivity.windows.flatMap(window => {
+      const part = parts.get(window.clipId)
+      if (!part || window.startMs >= part.durationMs) return []
+      return [{ period: window.clipId + '/' + window.startMs, start: part.offsetMs + window.startMs,
+        end: part.offsetMs + Math.min(part.durationMs, window.endMs) }]
+    })
+  }
   const clips = new Map(recordings.clips.map(clip => [clip.clipId, clip]))
   return (recordings.silence?.periods ?? []).flatMap(period => {
     const start = Date.parse(period.from), end = Date.parse(period.to)

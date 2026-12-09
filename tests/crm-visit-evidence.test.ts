@@ -116,3 +116,23 @@ it('自动展示静音，申诉可跳过中断直接试听，仅读取或拖动�
   ranges.start=()=>32;ranges.end=()=>33;audio.dispatchEvent(new Event('timeupdate'));audio.dispatchEvent(new Event('timeupdate'))
   expect(wrapper.emitted('listened')).toEqual([[version]])
 })
+
+it('按人声分析展示整次占比，试听定位使用片段播放偏移', async () => {
+  vi.mocked(apiClient.get).mockImplementation(async (url) => {
+    if (url.endsWith('/recordings')) return {
+      clips: [{ clipId: 'second', clipIndex: 2 }],
+      voiceActivity: { measuredMs: 100000, noSpeechMs: 82000, noSpeechPercent: 82, maximumNoSpeechPercent: 50, reviewReason: 'HIGH_NO_SPEECH',
+        windows: [{ clipId: 'second', startMs: 2000, endMs: 84000 }] },
+    }
+    if (url.endsWith('/playback')) return { version:'v', durationMs:100000,
+      parts:[{ clipId:'second', offsetMs:10000, durationMs:90000 }] }
+    return { clips:[], speakers:[] }
+  })
+  wrapper = mount(Evidence, { attachTo:document.body, props:{captureId:'capture',
+    permissions:['sales:recording:sensitive:play'],audioReviewRequired:true}, global:{plugins:[ElementPlus]} })
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(document.body.textContent).toContain('无人声 01:22（82%）')
+  expect(document.body.textContent).toContain('无人声占比偏高')
+  expect(document.body.textContent).toContain('试听无人声片段 · 00:12')
+})

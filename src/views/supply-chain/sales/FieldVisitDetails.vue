@@ -55,7 +55,7 @@
         <p v-else-if="loadingRecordings" class="visit-muted" role="status">正在读取录音</p>
         <VisitRecordingPlayer v-else-if="canAudio && clips.length" :visit="visit.id" :store="visit.store || '本次拜访'" :active="true" :total-millis="visit.playbackMillis ?? null" />
         <p v-else class="visit-muted">{{ visit.files ? '录音已同步' : '暂无已同步录音' }}</p>
-        <RecordingSilenceRisk v-if="canAudio && clips.length" :signal="silence" />
+        <RecordingVoiceSummary v-if="canAudio && clips.length" :activity="voiceActivity" />
       </section>
 
       <section aria-labelledby="visit-rule-title">
@@ -154,11 +154,11 @@ import {
   visitRecordings,
   type FieldworkCase,
   type RecordingClip,
-  type RecordingSilence,
+  type RecordingVoiceActivity,
 } from '@/api/core/sales-fieldwork-review'
 import { displayDateTime } from '@/utils/business-date'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
-import RecordingSilenceRisk from './RecordingSilenceRisk.vue'
+import RecordingVoiceSummary from './RecordingVoiceSummary.vue'
 
 const labels: Record<string, string> = {
   CONTACTED: '已接洽',
@@ -194,7 +194,7 @@ const contactResult = computed(
 )
 const evidence = ref<TrackVisit | null>(null)
 const clips = ref<RecordingClip[]>([])
-const silence = ref<RecordingSilence | null>(null)
+const voiceActivity = ref<RecordingVoiceActivity | null>(null)
 const loadingRecordings = ref(false)
 const recordingError = ref('')
 const casesOpen = ref(false)
@@ -241,7 +241,7 @@ watch(
   () => [props.visit?.id, props.visit?.files, auth.user?.id, auth.user?.tenantId, canAudio.value],
   async (_value, _oldValue, onCleanup) => {
     clips.value = []
-    silence.value = null
+    voiceActivity.value = null
     recordingError.value = ''
     loadingRecordings.value = false
     if (!props.visit?.files || !canAudio.value) return
@@ -252,7 +252,7 @@ watch(
       const data = await visitRecordings(props.visit.id, request.signal)
       if (!request.signal.aborted) {
         clips.value = data.clips.filter((clip) => clip.uploadStatus === 'RECEIVED')
-        silence.value = data.silence ?? null
+        voiceActivity.value = data.voiceActivity ?? null
       }
     } catch (error) {
       if (!request.signal.aborted)

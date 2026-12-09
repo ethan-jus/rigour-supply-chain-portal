@@ -2,6 +2,7 @@ import { apiClient } from './client'
 export interface CaptureRules {
   requireLocationOnOpen: boolean
   maximumLocationAccuracyMeters: number | null
+  maximumNoSpeechPercent?: number | null
   requireVoiceEnrollment?: boolean | null
   automaticRecording: boolean
   automaticCheckoutRadiusMeters?: number | null

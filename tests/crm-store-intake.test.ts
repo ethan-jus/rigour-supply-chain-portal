@@ -85,6 +85,14 @@ async function input(label: string, value: string) {
   node.dispatchEvent(new Event('input', { bubbles: true }))
   await flushPromises()
 }
+async function attachPhoto() {
+  const input = document.querySelector('[aria-label="选择门头照片"]') as HTMLInputElement
+  const photo = new File(['test'], 'sign.jpg', {type: 'image/jpeg'})
+  Object.defineProperty(input, 'files', {value: [photo], configurable: true})
+  input.dispatchEvent(new Event('change', {bubbles: true}))
+  await flushPromises()
+  return photo
+}
 async function intake(existingLead?: StoreLead) {
   wrapper = mount(CrmStoreIntake, {
     attachTo: document.body,
@@ -161,6 +169,10 @@ describe('unified store intake', () => {
     wrapper.findComponent(CrmStoreLocationPicker).vm.$emit('picked', 120.15, 30.25, 'WGS84')
     await input('新增详细地址', '手动地址')
     await button('提交审核')
+    expect(crmStoreApi.submit).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('请上传能看清完整店名的门头照片')
+    const photo = await attachPhoto()
+    await button('提交审核')
     expect(crmStoreApi.submit).toHaveBeenCalledWith(
       expect.objectContaining({
         name: '手动球馆',
@@ -172,9 +184,26 @@ describe('unified store intake', () => {
         storeTypeCode: 'POI_080113',
         publicPhone: null,
       }),
+      photo,
     )
     expect(crmStoreApi.admit).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('门店已提交审核')
+  })
+  it('keeps the editable form after an unreadable photo and shows the automatic result after replacement', async () => {
+    const unreadable = '照片无法辨别门店名称，请正面重新拍摄，确保完整招牌入镜、文字清晰。'
+    vi.mocked(crmStoreApi.resubmit)
+      .mockRejectedValueOnce(new Error(unreadable))
+      .mockResolvedValueOnce({ ...lead, status: 'APPROVED', resultStoreId: '72', reviewReason: '门头与名录查重通过' })
+    await intake(lead)
+    await attachPhoto()
+    await button('重新提交审核')
+    expect(document.body.textContent).toContain(unreadable)
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    expect(document.querySelector('[aria-label="新增详细地址"]')).not.toBeNull()
+    await attachPhoto()
+    await button('重新提交审核')
+    expect(document.body.textContent).toContain('门店已进入公海')
+    expect(wrapper.emitted('saved')).toHaveLength(1)
   })
   it('editing provider facts switches to manual review and removes the direct-admission action', async () => {
     await intake()
@@ -183,6 +212,7 @@ describe('unified store intake', () => {
     await button('从高德查找')
     await button('选择门店')
     await button('资料不符，改为手动提报')
+    const photo = await attachPhoto()
     await input('新增详细地址', '实际地址2号')
     await button('提交审核')
     expect(crmStoreApi.admit).not.toHaveBeenCalled()
@@ -192,6 +222,7 @@ describe('unified store intake', () => {
         address: '实际地址2号',
         storeTypeCode: 'POI_080113',
       }),
+      photo,
     )
   })
   it('keeps provider errors visible and permits manual fallback', async () => {
@@ -205,13 +236,27 @@ describe('unified store intake', () => {
     expect(document.body.textContent).toContain('提交审核')
     expect(crmStoreApi.admit).not.toHaveBeenCalled()
   })
+  it('requires an explicit choice before reusing a saved sign after an invalid replacement', async () => {
+    await intake({ ...lead, hasStorefrontPhoto: true })
+    const picker = document.querySelector<HTMLInputElement>('[aria-label="选择门头照片"]')!
+    Object.defineProperty(picker, 'files', { value: [new File(['image'], 'sign.gif', { type: 'image/gif' })] })
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+    await button('重新提交审核')
+    expect(crmStoreApi.resubmit).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('请选择非空且不超过 8 MB')
+    await button('沿用原照片')
+    await button('重新提交审核')
+    expect(crmStoreApi.resubmit).toHaveBeenCalledOnce()
+  })
   it('resubmits the original rejected record rather than creating another proposal', async () => {
-    await intake(lead)
+    await intake({ ...lead, hasStorefrontPhoto: true })
     await input('新增详细地址', '补正地址')
     await button('重新提交审核')
     expect(crmStoreApi.resubmit).toHaveBeenCalledWith(
-      lead,
+      { ...lead, hasStorefrontPhoto: true },
       expect.objectContaining({ address: '补正地址' }),
+      undefined,
     )
     expect(crmStoreApi.submit).not.toHaveBeenCalled()
   })
@@ -223,7 +268,7 @@ describe('unified store intake', () => {
         { code: '330106', name: '西湖区', level: 'COUNTY', parentCode: '330100', regionCode: null },
       ],
     })
-    await intake(lead)
+    await intake({ ...lead, hasStorefrontPhoto: true })
     wrapper.findAllComponents(ElSelectV2).at(-1)!.vm.$emit('update:modelValue', '330106')
     await flushPromises()
     expect(wrapper.findComponent(CrmStoreLocationPicker).props('longitude')).toBeUndefined()
@@ -234,8 +279,9 @@ describe('unified store intake', () => {
     await flushPromises()
     await button('重新提交审核')
     expect(crmStoreApi.resubmit).toHaveBeenCalledWith(
-      lead,
+      { ...lead, hasStorefrontPhoto: true },
       expect.objectContaining({ areaCode: '330106', longitude: 120.1, latitude: 30.2 }),
+      undefined,
     )
   })
   it('does not show success on a duplicate admission response', async () => {

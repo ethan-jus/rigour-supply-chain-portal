@@ -21,7 +21,7 @@
         <template v-if="selected.appeal.status === 'PENDING'">
           <p v-if="audioRequired" class="appeal-label">
             <template v-if="reviewedVersion">已试听本次申诉的风险时段</template>
-            <template v-else-if="canPlay">请在采集证据中试听标记的静音时段，再提交处理结果。</template>
+            <template v-else-if="canPlay">请在采集证据中试听标记的录音时段，再提交处理结果。</template>
             <template v-else>处理这笔申诉需要录音试听权限。</template>
           </p>
           <p class="appeal-label">处理结论 <span class="required">*</span></p>

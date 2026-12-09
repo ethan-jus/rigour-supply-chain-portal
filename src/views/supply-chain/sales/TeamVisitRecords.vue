@@ -252,10 +252,6 @@
                   @activate="activeRecording = row.id"
                 />
                 <span v-else>{{ row.files ? '无权限' : '—' }}</span>
-                <small v-if="row.silentDurationMs && row.silentDurationMs > 0" class="recording-risk" :class="{cleared:row.recordingRiskReview==='RISK_CLEARED'}">
-                  <span>{{ riskLabel(row.recordingRiskReview) }}</span>
-                  <span>静音 {{ row.silentDurationMs < 1000 ? '不足 1 秒' : audioClock(row.silentDurationMs) }}</span>
-                </small>
               </td>
               <td class="storefront-cell">
                 <FieldPhotoThumbnail
@@ -350,8 +346,6 @@ import VisitRecordingPlayer from './VisitRecordingPlayer.vue'
 import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import FieldPhotoThumbnail from './FieldPhotoThumbnail.vue'
 import { fieldClock } from '@/api/core/sales-fieldwork'
-import { audioClock } from '@/api/core/sales-fieldwork-review'
-import { recordingRiskLabel as riskLabel } from '@/api/core/visit-verification'
 import {
   readVisitLedger,
   assessmentNames,
@@ -844,16 +838,6 @@ th[aria-sort='descending'] .sort-carets::after {
   font-size: var(--app-font-size-caption, 12px);
   font-weight: 400;
 }
-.visit-table .recording-risk {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  white-space: normal;
-  overflow: visible;
-  color: #894414;
-  line-height: 1.4;
-}
-.visit-table .recording-risk.cleared { color: #466471; }
 .visit-store button {
   text-align: left;
 }
