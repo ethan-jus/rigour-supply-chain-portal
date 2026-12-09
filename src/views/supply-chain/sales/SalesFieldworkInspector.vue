@@ -4,11 +4,32 @@
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <el-button v-if="error && kind==='DEVICE'" @click="load">重新读取</el-button>
     <template v-if="kind==='DEVICE' && devices">
-      <dl class="inspector-facts"><div><dt>设备证明</dt><dd>未获得</dd></div><div><dt>设备备案</dt><dd>尚未接通，状态待核实</dd></div><div><dt>当日安装标识</dt><dd>{{ comparison }}</dd></div><div><dt>同实例跨账号</dt><dd>无可靠实例证明，暂不可判断</dd></div></dl>
-      <h3>关联事件</h3>
-      <ol class="inspector-events"><li v-for="event in devices.events" :key="event.eventId"><time>{{ fieldClock(event.occurredAt||event.receivedAt) }}</time><div><strong>{{ event.eventType==='CHECK_IN'?'上班签到':event.eventType==='CHECK_OUT'?'下班签退':event.eventType }}</strong><p>{{ event.installationReference?`安装标识 · ${event.installationReference}`:'未获得安装标识' }}</p><small>首次收到此标识 {{ event.firstSeenAt?displayDateTime(event.firstSeenAt):'未获得' }}</small><small>服务端收到 {{ displayDateTime(event.receivedAt) }}</small></div></li></ol>
-      <el-empty v-if="!devices.events.length" description="暂无设备事件" :image-size="48" />
-      <p class="inspector-note">安装标识由客户端上报，重装可能变化；相同标识不能证明同一物理手机或本人持机。</p>
+      <dl class="inspector-facts">
+        <div><dt>当前常用设备</dt><dd>{{ devices.usualNumber || '观察中，尚未建立' }}</dd></div>
+        <div><dt>当日打卡设备</dt><dd>{{ comparison }}</dd></div>
+      </dl>
+      <h3>打卡设备</h3>
+      <ol class="inspector-events">
+        <li v-for="event in devices.events" :key="event.eventId">
+          <time>{{ fieldClock(event.occurredAt || event.receivedAt) }}</time>
+          <div><strong>{{ deviceEventLabel(event.eventType) }}</strong>
+            <el-tag size="small" :type="event.reviewState === 'DEVICE_UNUSUAL' ? 'warning' : deviceRisk(event.reviewState) ? 'danger' : 'info'">{{ deviceReviewLabel(event.reviewState) }}</el-tag>
+            <p>{{ event.installationReference || '未采集设备编号' }}</p>
+            <small v-if="event.expectedNumber && event.expectedNumber !== event.installationReference">当时常用设备 {{ event.expectedNumber }}</small>
+            <small>服务端收到 {{ displayDateTime(event.receivedAt) }}</small>
+            <el-button v-if="canWrite && event.reviewState !== 'LEGACY' && event.installationReference && event.installationReference !== devices.usualNumber"
+              link type="primary" :disabled="saving" @click="confirmDevice(event)">核实为常用设备</el-button>
+          </div>
+        </li>
+      </ol>
+      <p v-if="!devices.events.length">当日暂无打卡。</p>
+      <h3>当日登录</h3>
+      <el-alert v-if="devices.loginHistoryAvailable === false" title="登录记录暂时无法读取" type="warning" :closable="false" />
+      <ol v-else-if="devices.logins?.length" class="inspector-events">
+        <li v-for="(login,index) in devices.logins" :key="index"><time>{{ fieldClock(login.occurredAt) }}</time><span>{{ login.deviceNumber || '未采集设备编号' }}</span></li>
+      </ol>
+      <p v-else>当日暂无登录记录。</p>
+      <p class="inspector-note">设备编号对应一次 App 安装。重装或清除数据后编号可能变化。请结合打卡时间、人员和现场照片核实。</p>
     </template>
     <template v-if="kind==='LOCATION' && canRead && canLocation && track">
       <div class="inspector-map-wrap"><div ref="mapElement" class="inspector-map" /><span v-if="mapMessage" class="inspector-map-message">{{ mapMessage }}</span></div>
@@ -18,16 +39,17 @@
       <p class="inspector-note">时间差表示两个已记录事件的间隔。轨迹缺口 {{ track.gaps.length }} 处；不能据此认定连续停留、居家或无工作。</p>
     </template>
     <SalesFieldworkCasePanel v-if="canRead && relatedCases.length" :cases="relatedCases" @changed="changed" />
-    <section v-else-if="canWrite" class="inspector-review"><h3>核查依据</h3><el-input v-model="note" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="记录需要核实的事实和问题" /><el-button type="primary" :loading="saving" :disabled="!note.trim()||loading" @click="start">请销售说明</el-button></section>
+    <section v-else-if="canWrite && workDayId" class="inspector-review"><h3>核查依据</h3><el-input v-model="note" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="记录需要核实的事实和问题" /><el-button type="primary" :loading="saving" :disabled="!note.trim()||loading" @click="start">请销售说明</el-button></section>
     <p v-else class="inspector-note">暂无该类核查事项</p>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { displayDateTime } from '@/utils/business-date'
 import { fieldClock, fieldDistance, type FieldPersonDay, type FieldTrack } from '@/api/core/sales-fieldwork'
-import { deviceEvidence, startFieldReview, type DeviceEvidence } from '@/api/core/sales-fieldwork-evidence'
+import { deviceEvidence, startFieldReview, confirmUsualDevice, deviceRisk, deviceReviewLabel, deviceEventLabel, type DeviceEvent, type DeviceEvidence } from '@/api/core/sales-fieldwork-evidence'
 import type { FieldworkCase } from '@/api/core/sales-fieldwork-review'
 import { isAmapJsConfigured, loadAmapJsApi } from '@/utils/amap-js-api'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
@@ -36,7 +58,7 @@ const emit=defineEmits<{changed:[item:FieldworkCase]}>(),auth=useAuthStore()
 const devices=ref<DeviceEvidence|null>(null),loading=ref(false),error=ref(''),note=ref(''),saving=ref(false),mapElement=ref<HTMLElement|null>(null),mapMessage=ref('')
 const canRead=computed(()=>auth.hasPermission('sales:risk:read')),canLocation=computed(()=>auth.hasPermission('sales:location:sensitive:read'))
 const canWrite=computed(()=>canRead.value&&auth.hasPermission('sales:risk:write')&&(props.kind==='DEVICE'||canLocation.value))
-const relatedCases=computed(()=>props.cases.filter(c=>c.kind===props.kind))
+const relatedCases=computed(()=>props.cases.filter(c=>c.kind===props.kind || (props.kind==='DEVICE' && deviceRisk(c.kind))))
 const comparison=computed(()=>({SAME:'一致（仅标识）',DIFFERENT:'有变化，原因待核实',UNKNOWN:'证据不足'}[devices.value?.installationComparison||'UNKNOWN']))
 const punches=computed(()=>[...(props.track?.punches||[])].sort((a,b)=>Date.parse(a.clientOccurredAt||a.serverReceivedAt)-Date.parse(b.clientOccurredAt||b.serverReceivedAt)))
 const firstPunch=computed(()=>punches.value.find(p=>p.eventType==='CHECK_IN')),lastPunch=computed(()=>punches.value.filter(p=>p.eventType==='CHECK_OUT').at(-1))
@@ -56,7 +78,7 @@ async function load(){
   const version=++generation;aborter?.abort();aborter=new AbortController();devices.value=null;error.value='';loading.value=true
   if(!auth.hasPermission('sales:risk:read')){error.value='暂无核查查看权限';loading.value=false;return}
   try{
-    if(props.kind==='DEVICE'){const result=await deviceEvidence(props.person.salesProfileId,props.workDayId,aborter.signal);if(version===generation)devices.value=result}
+    if(props.kind==='DEVICE'){const result=await deviceEvidence(props.person.salesProfileId,props.date,aborter.signal);if(version===generation)devices.value=result}
     else {if(!canLocation.value){error.value='暂无精确位置权限';return}await nextTick();await renderMap(version)}
   }catch(e){if(version===generation)error.value=e instanceof Error?e.message:'证据读取失败'}finally{if(version===generation)loading.value=false}
 }
@@ -71,6 +93,25 @@ async function renderMap(version:number){
   else if(located.every(p=>p.longitude===located[0]!.longitude&&p.latitude===located[0]!.latitude))map.setZoomAndCenter(14,[located[0]!.longitude,located[0]!.latitude])
   else map.setFitView()
 }
+async function confirmDevice(event:DeviceEvent) {
+  if (!devices.value || !canWrite.value || saving.value) return
+  const previous = devices.value.usualNumber
+  const profile = props.person.salesProfileId
+  const version = generation
+  let reason: string
+  try {
+    const result = await ElMessageBox.prompt(`确认 ${props.person.employeeName} 以后使用设备 ${event.installationReference} 打卡？`, '核实常用设备', {
+      inputPlaceholder:'填写核实依据', inputValidator:value=>!!value?.trim() && value.length <= 500 || '请填写 1 至 500 字的核实依据',
+      confirmButtonText:'确认常用设备', cancelButtonText:'取消',
+    })
+    reason=result.value.trim()
+  } catch { return }
+  if (generation !== version) return
+  saving.value=true
+  try { await confirmUsualDevice(profile,event.eventId,reason,previous); if (generation === version) await load() }
+  catch (e) { if (generation === version) error.value=e instanceof Error?e.message:'设备变更保存失败' }
+  finally { saving.value=false }
+}
 async function start(){
   if(!canWrite.value||saving.value||!note.value.trim())return
   if(!pending||pending.note!==note.value.trim())pending={note:note.value.trim(),key:crypto.randomUUID()}
@@ -79,7 +120,10 @@ async function start(){
   catch(e){if(version===generation)error.value=e instanceof Error?e.message:'核查保存失败'}finally{if(version===generation)saving.value=false}
 }
 function clear(){generation++;aborter?.abort();map?.destroy();map=null;devices.value=null;note.value='';pending=null}
-watch(owner,clear)
+watch([owner,()=>props.person.salesProfileId,()=>props.date,()=>props.kind,()=>props.workDayId],()=>{
+  clear()
+  void load()
+})
 onMounted(load)
 onBeforeUnmount(clear)
 </script>
