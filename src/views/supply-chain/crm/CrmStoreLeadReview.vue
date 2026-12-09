@@ -57,6 +57,7 @@
         ><span v-else>{{ lead.resultStoreId ? '已入库' : '尚未入库' }}</span></el-descriptions-item
       >
     </el-descriptions>
+    <p v-if="!readOnly && lead.reviewReason" class="hint">{{ lead.reviewReason }}</p>
     <el-form
       v-if="!readOnly"
       label-position="top"

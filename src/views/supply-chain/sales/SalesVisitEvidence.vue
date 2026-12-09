@@ -25,7 +25,7 @@
               <el-button v-else :icon="VideoPlay" :loading="mediaLoading" :disabled="!playback" @click="playAt(0)">播放</el-button>
               <el-tag v-if="analysis" type="info">{{ analysisState }}</el-tag>
             </div>
-            <RecordingSilenceRisk v-if="clips.length" :signal="silence" />
+            <RecordingVoiceSummary v-if="clips.length" :activity="voiceActivity" />
             <div v-if="transcript.length || failed" class="transcript-search"><el-input v-model="query" clearable :prefix-icon="Search" aria-label="搜索录音文字" placeholder="搜索录音文字" /><el-button v-if="failed && analysis?.processingEnabled && canRetry" :loading="retrying" @click="retry">重新转写</el-button></div>
             <div class="transcript-lines"><button v-for="(line,index) in lines" :key="`${line.startMs}-${index}`" :class="{active:line.startMs<=currentMs&&line.endMs>currentMs}" @click="playAt(line.startMs)"><time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId,analysis?.speakers||[]) }}：</strong><span>{{ line.text }}</span></button><p v-if="!transcript.length" class="evidence-note">{{ transcriptEmpty }}</p><p v-else-if="query && !lines.length" class="evidence-note">没有匹配的转写内容</p></div>
           </template>
@@ -35,7 +35,7 @@
         <SalesVisitHistory v-else-if="inline && tab === 'history' && canRisk" :visit-id="visit.visitId" :from-fieldwork="fromFieldwork" through-visit @open-capture="emit('capture', $event)" />
         <div v-else-if="!inline" class="position-detail"><div><span>到店</span><strong>{{ fieldClock(visit.checkedInAt) }}</strong></div><div><span>离店</span><strong>{{ fieldClock(visit.checkedOutAt) }}</strong></div><div><span>停留</span><strong>{{ visit.dwellMinutes }}分钟</strong></div><div><span>门店坐标</span><strong>{{ visit.longitude==null?'未获得':`${visit.longitude}, ${visit.latitude}` }}</strong></div></div>
       <section v-if="inline && tab === 'rules' && canRisk" aria-label="核查事项">
-          <RecordingSilenceRisk v-if="canAudio && riskHasRecordings" :signal="silence" />
+          <RecordingVoiceSummary v-if="canAudio && riskHasRecordings" :activity="voiceActivity" />
           <p v-if="riskSignalError" role="alert">{{ riskSignalError }}</p>
           <el-alert v-if="caseError" :title="caseError" type="error" :closable="false" />
           <p v-else-if="extraLoading" role="status">正在读取核查事项…</p>
@@ -56,12 +56,12 @@ import { fieldClock, type TrackVisit } from '@/api/core/sales-fieldwork'
 import { prepareRecording,recordingBlob,recordingTranscript,type RecordingPlayback,visitAnalysis,visitRecordings,visitPhotos,visitCases,evidenceBlob,retryAnalysis,audioClock,recordingSpeaker,type VisitAnalysis,type RecordingClip,type PhotoEvidence,type FieldworkCase } from '@/api/core/sales-fieldwork-review'
 import type { HistoryCapture } from '@/api/core/sales-fieldwork-evidence'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
-import RecordingSilenceRisk from './RecordingSilenceRisk.vue'
-import type { RecordingSilence } from '@/api/core/sales-fieldwork-review'
+import RecordingVoiceSummary from './RecordingVoiceSummary.vue'
+import type { RecordingVoiceActivity } from '@/api/core/sales-fieldwork-review'
 const SalesVisitHistory=defineAsyncComponent(()=>import('./SalesVisitHistory.vue'))
 const props=defineProps<{visit:TrackVisit;employeeName:string;inline?:boolean;fromFieldwork?:boolean;totalMillis?:number|null}>(),emit=defineEmits<{back:[];history:[visit:TrackVisit];capture:[item:HistoryCapture];changed:[item:FieldworkCase]}>(),auth=useAuthStore()
 const panel = ref<HTMLElement | null>(null)
-const silence = ref<RecordingSilence | null>(null), riskHasRecordings = ref(false)
+const voiceActivity = ref<RecordingVoiceActivity | null>(null), riskHasRecordings = ref(false)
 const riskSignalError = ref('')
 let audioRequested = false
 const tab=ref(props.inline ? 'content' : 'audio'),loading=ref(false),error=ref(''),caseError=ref(''),query=ref(''),analysis=ref<VisitAnalysis|null>(null),clips=ref<RecordingClip[]>([]),photos=ref<PhotoEvidence[]>([]),cases=ref<FieldworkCase[]>([])
@@ -81,12 +81,12 @@ const photoRequests=new Set<string>()
 function resetAudio(){mediaGeneration++;player.value?.pause();if(audioUrl.value)URL.revokeObjectURL(audioUrl.value);audioUrl.value='';currentMs.value=-1;seekTo=0;mediaLoading.value=false}
 function clearMedia(){mediaRequest.abort();mediaRequest=new AbortController();resetAudio();Object.values(photoUrls.value).forEach(URL.revokeObjectURL);photoUrls.value={};photoRequests.clear();loadingPhoto.value=''}
 async function load(){
-  silence.value = null; riskHasRecordings.value = false; riskSignalError.value = ''
+  voiceActivity.value = null; riskHasRecordings.value = false; riskSignalError.value = ''
   const current=++generation;aborter?.abort();aborter=new AbortController();clearMedia();error.value='';caseError.value='';analysis.value=null;playback.value=null;clips.value=[];photos.value=[];cases.value=[];loading.value=true
   const errors:string[]=[]
   const tasks:Promise<void>[]=[]
   if(canAudio.value){
-    tasks.push(visitRecordings(props.visit.visitId,aborter.signal).then(recordings=>{if(current!==generation)return;silence.value=recordings.silence ?? null;clips.value=props.inline ? recordings.clips.filter(clip => clip.uploadStatus === 'RECEIVED').sort((a,b) => a.clipIndex-b.clipIndex) : recordings.clips;if(clips.value.length)return prepareRecording(props.visit.visitId,aborter!.signal).then(result=>{if(current===generation)playback.value=result})}).catch(e=>{errors.push(e instanceof Error?e.message:'录音读取失败')}))
+    tasks.push(visitRecordings(props.visit.visitId,aborter.signal).then(recordings=>{if(current!==generation)return;voiceActivity.value=recordings.voiceActivity ?? null;clips.value=props.inline ? recordings.clips.filter(clip => clip.uploadStatus === 'RECEIVED').sort((a,b) => a.clipIndex-b.clipIndex) : recordings.clips;if(clips.value.length)return prepareRecording(props.visit.visitId,aborter!.signal).then(result=>{if(current===generation)playback.value=result})}).catch(e=>{errors.push(e instanceof Error?e.message:'录音读取失败')}))
     tasks.push(visitAnalysis(props.visit.visitId,aborter.signal).then(result=>{if(current===generation)analysis.value=result}).catch(e=>{errors.push(e instanceof Error?e.message:'原文读取失败')}))
   }
   if(!props.inline && canPhotos.value)tasks.push(visitPhotos(props.visit.visitId,aborter.signal).then(result=>{if(current===generation)photos.value=result.photos}).catch(e=>{errors.push(e instanceof Error?e.message:'照片读取失败')}))
@@ -119,9 +119,9 @@ watch(tab, async (value, _, onCleanup) => {
         }).catch(e => { if (!request.signal.aborted) caseError.value = e instanceof Error ? e.message : '核查事项读取失败' }),
         canAudio.value && visitRecordings(props.visit.visitId, request.signal).then(recordings => {
           if (request.signal.aborted) return
-          silence.value = recordings.silence ?? null
+          voiceActivity.value = recordings.voiceActivity ?? null
           riskHasRecordings.value = recordings.clips.length > 0
-        }).catch(() => { if (!request.signal.aborted) riskSignalError.value = '暂时无法读取录音静音检测结果' }),
+        }).catch(() => { if (!request.signal.aborted) riskSignalError.value = '暂时无法读取录音人声分析结果' }),
       ])
     }
   } catch (cause) {
@@ -181,9 +181,9 @@ onBeforeUnmount(()=>{generation++;aborter?.abort();clearMedia()})
 .visit-evidence--inline .evidence-main :deep(.el-tabs__header) { margin-bottom: 0; }
 .visit-evidence--inline .evidence-main :deep(.el-tabs__item) { height: 42px; font-size: 14px; }
 .visit-evidence--inline .audio-controls { background: #eff4fb; }
-.audio-controls audio { flex: 0 1 300px; min-width: 0; height: 32px; }
+.audio-controls audio { flex: 1 1 0; width: 0; min-width: 0; height: 32px; }
 .visit-evidence--inline .transcript-search { margin: 8px 0; }
-.audio-duration { flex: none; white-space: nowrap; display: flex; align-items: baseline; gap: 10px; margin-right: auto; color: #18324a; }
+.audio-duration { flex: none; white-space: nowrap; display: flex; align-items: baseline; gap: 10px; color: #18324a; }
 .audio-duration time { font-variant-numeric: tabular-nums; font-weight: 500; }
 .visit-evidence--inline .evidence-tab-body--audio { display: flex; flex: 1; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .visit-evidence--inline .evidence-tab-body--audio > :not(.transcript-lines) { flex-shrink: 0; }

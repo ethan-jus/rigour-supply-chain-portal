@@ -10,11 +10,8 @@ export function decideAppeal(store:string,visit:string,revision:number,decision:
 export function appealDecision(value:string|null) {
   return ({EFFECTIVE:'核验通过',INVALID:'申诉驳回',RISK_CLEARED:'已排除录音风险',RISK_UPHELD:'维持录音风险标记'} as Record<string,string>)[value ?? ''] || '待处理'
 }
-export function recordingRiskLabel(decision?:string|null) {
-  return ({PENDING:'风险录音（申诉中）',RISK_CLEARED:'已排除录音风险',RISK_UPHELD:'风险录音（复核维持）',EFFECTIVE:'风险录音（拜访复核有效）',INVALID:'风险录音（申诉已驳回）'} as Record<string,string>)[decision ?? ''] || '风险录音'
-}
 export function verificationReason(value:string|null) {
- if (value === 'RECORDING_SILENCE') return '录音检出静音'
- const labels:Record<string,string>={AUTO_EVIDENCE_COMPLETE:'客观条件已满足',RECORDING_PENDING:'录音上传核验中',WORK_DAY_CUTOFF: '作业日已截止，拜访未结束', VISIT_TIME_INVALID:'到离店时间异常',RESULT_MISSING:'待提交结果',CONTACT_NOT_CONFIRMED:'未确认客户沟通',DWELL_TOO_SHORT:'停留时长不足',STOREFRONT_PHOTO_MISSING:'缺少有效门头照',RECORDING_UNVERIFIED:'录音尚未通过技术校验',RECORDING_TOO_SHORT:'录音时长不足',TRANSCRIPTION_PENDING:'录音转写中',TRANSCRIPTION_ERROR:'录音转写处理异常',TRANSCRIPTION_MISSING:'缺少可转写录音',CONTENT_UNAVAILABLE:'未取得可靠的内容核验结果',AI_REVIEW_REQUIRED:'内容核验存在疑点',AI_LOW_CONFIDENCE:'内容核验置信度不足',SUBMISSION_AFTER_DEADLINE:'归属到期后提交'}
+ if (value === 'RECORDING_SILENCE') return '录音需试听复核'
+ const labels:Record<string,string>={AUTO_EVIDENCE_COMPLETE:'客观条件已满足',RECORDING_PENDING:'录音上传核验中',WORK_DAY_CUTOFF: '作业日已截止，拜访未结束', VISIT_TIME_INVALID:'到离店时间异常',RESULT_MISSING:'待提交结果',CONTACT_NOT_CONFIRMED:'未确认客户沟通',DWELL_TOO_SHORT:'停留时长不足',STOREFRONT_PHOTO_MISSING:'缺少有效门头照',RECORDING_UNVERIFIED:'录音尚未通过技术校验',NO_SPEECH_LIMIT_EXCEEDED:'无人声占比超过拜访规则上限',VOICE_ANALYSIS_PENDING:'等待完整人声分析',RECORDING_TOO_SHORT:'录音时长不足',TRANSCRIPTION_PENDING:'录音转写中',TRANSCRIPTION_ERROR:'录音转写处理异常',TRANSCRIPTION_MISSING:'缺少可转写录音',CONTENT_UNAVAILABLE:'未取得可靠的内容核验结果',AI_REVIEW_REQUIRED:'内容核验存在疑点',AI_LOW_CONFIDENCE:'内容核验置信度不足',SUBMISSION_AFTER_DEADLINE:'归属到期后提交'}
  return (value||'').split(',').map(x=>labels[x]||x).join('；')
 }

@@ -1,8 +1,8 @@
 <template>
   <details v-if="signal && signal.durationMs > 0" class="silence-risk" @toggle="onToggle">
-    <summary>录音风险 · 检出静音 {{ duration(signal.durationMs) }}</summary>
+    <summary>历史申诉依据 · 检出静音 {{ duration(signal.durationMs) }}</summary>
     <div v-if="expanded" class="silence-detail">
-      <p>系统已将以下静音时段计入录音时长。销售提出申诉后，由风控试听复核。</p>
+      <p>以下时段为申诉时记录的零信号片段，可定位试听。</p>
       <p v-if="!signal.complete">部分录音尚无静音检测数据。</p>
       <ul>
         <li v-for="period in signal.periods" :key="period.from">

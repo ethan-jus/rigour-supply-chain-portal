@@ -29,7 +29,13 @@
     <section v-if="canAudio && recordings">
       <h4>拜访录音<span v-if="playback"> · {{ audioClock(playback.durationMs) }}</span></h4>
       <p v-if="!recordings.clips.length">尚未上传录音</p>
-      <RecordingSilenceRisk v-else :signal="recordings.silence">
+      <RecordingVoiceSummary v-else :activity="recordings.voiceActivity" />
+      <template v-if="audioReviewRequired && recordings.voiceActivity">
+        <el-button v-if="longestRange" link type="primary" :disabled="!!loadingMedia" @click="playPeriod(longestRange.period)">
+          试听无人声片段 · {{ audioClock(longestRange.start) }}
+        </el-button>
+      </template>
+      <RecordingSilenceRisk v-else-if="audioReviewRequired && recordings.silence?.durationMs" :signal="recordings.silence">
         <template v-if="audioReviewRequired" #period="{ period }">
           <el-button v-if="riskRanges.some(range => range.period === period.from)" link type="primary"
             :disabled="!!loadingMedia" @click="playPeriod(period.from)">试听此处</el-button>
@@ -54,6 +60,7 @@ import { useAuthStore } from '@/stores/auth'
 import { visitAnalysis, visitRecordings, prepareRecording, recordingBlob, recordingTranscript, audioClock,
   recordingSpeaker, silentPlaybackRanges, type VisitAnalysis, type VisitRecordings, type RecordingPlayback } from '@/api/core/sales-fieldwork-review'
 import { apiClient } from '@/api/core/client'
+import RecordingVoiceSummary from '../sales/RecordingVoiceSummary.vue'
 import RecordingSilenceRisk from '../sales/RecordingSilenceRisk.vue'
 import { useWorkspaceMediaVisibility } from '@/utils/background-media'
 const props = defineProps<{ captureId: string; permissions: string[]; audioReviewRequired?: boolean }>()
@@ -82,6 +89,8 @@ const photos = ref<Photos | null>(null),
 const playback = ref<RecordingPlayback | null>(null)
 const player = ref<HTMLAudioElement | null>(null)
 const riskRanges = computed(() => recordings.value && playback.value ? silentPlaybackRanges(recordings.value, playback.value) : [])
+const longestRange = computed(() => riskRanges.value.reduce<(typeof riskRanges.value)[number] | null>(
+  (best, range) => !best || range.end - range.start > best.end - best.start ? range : best, null))
 let seekMs: number | null = null
 let heardVersion = ''
 const lines = computed(() => recordingTranscript(analysis.value, playback.value))
@@ -174,14 +183,14 @@ function startAtPeriod() {
   if (seekMs == null || !player.value) return
   player.value.currentTime = seekMs / 1000
   seekMs = null
-  void player.value.play().catch(() => { error.value = '已定位到静音时段，可点播放试听。' })
+  void player.value.play().catch(() => { error.value = '已定位到标记时段，可点播放试听。' })
 }
 function reportListening() {
   const audio = player.value, version = playback.value?.version
   if (!props.audioReviewRequired || !audio || !version || heardVersion === version) return
   for (let i = 0; i < audio.played.length; i++) {
     const start = audio.played.start(i) * 1000, end = audio.played.end(i) * 1000
-    if (end > start && riskRanges.value.some(range => start < range.end && end > range.start)) {
+    if (end > start && (riskRanges.value.length === 0 || riskRanges.value.some(range => start < range.end && end > range.start))) {
       heardVersion = version
       emit('listened', version)
       return

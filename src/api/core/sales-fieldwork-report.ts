@@ -1,3 +1,4 @@
+import type { RecordingVoiceActivity } from './sales-fieldwork-review'
 import { apiClient } from './client'
 import { fieldClock, type FieldPersonDay, type TrackVisit } from './sales-fieldwork'
 import { verificationReason } from './visit-verification'
@@ -25,6 +26,7 @@ export interface ReportVisit {
   minimumMinutes: number | null
   objective: string | null
   playbackMillis?: number | null
+  voiceActivity?: RecordingVoiceActivity | null
   silentDurationMs?: number | null
   recordingRiskReview?: string | null
   hasStorefrontPhoto?: boolean
@@ -189,7 +191,7 @@ export const assessmentNames: Record<string, string> = {
   VISITED: '拜访',
   COMMUNICATED: '沟通',
   CANCELLED: '已取消',
-  INVALID: '无效',
+  INVALID: '核验未通过',
   PENDING: '待核',
   IN_PROGRESS: '进行中',
   UNKNOWN: '待同步',

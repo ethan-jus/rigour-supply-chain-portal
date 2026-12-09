@@ -225,6 +225,15 @@ export interface StoreCoverage {
 }
 const base = '/crm/stores'
 const options = { stayOnUnauthorized: true }
+
+function submitLeadPhoto(path: string, command: StoreLeadCommand | { revision: number; proposal: StoreLeadCommand }, file: File) {
+  const body = new FormData()
+  body.append('command', JSON.stringify(command))
+  body.append('file', file, file.name)
+  return apiClient.post<StoreLead>(path + '/with-photo', body, {
+    ...options, headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
 export const crmStoreApi = {
   intakeContext: () => apiClient.get<StoreContext>(`${base}/intake/context`, options),
   intakeLookup: (keyword: string, areaCode: string) =>
@@ -248,7 +257,8 @@ export const crmStoreApi = {
     }),
   admit: (poiId: string, requestId: string) =>
     apiClient.post<StoreAdmission>(`${base}/intake/amap`, { requestId, poiId }, options),
-  resubmit: (lead: StoreLead, proposal: StoreLeadCommand) =>
+  resubmit: (lead: StoreLead, proposal: StoreLeadCommand, photo?: File) =>
+    photo ? submitLeadPhoto(`${base}/leads/${encodeURIComponent(lead.id)}`, { revision: lead.revision, proposal }, photo) :
     apiClient.put<StoreLead>(
       `${base}/leads/${encodeURIComponent(lead.id)}`,
       { revision: lead.revision, proposal },
@@ -303,6 +313,7 @@ export const crmStoreApi = {
       { revision, reason, requestId: crypto.randomUUID() },
       options,
     ),
+  lead: (id: string) => apiClient.get<StoreLead>(`${base}/leads/${encodeURIComponent(id)}`, { ...options, cacheBypass: true, errorFeedback: 'inline' }),
   leads: (params: {
     review: boolean
     page: number
@@ -314,8 +325,8 @@ export const crmStoreApi = {
       `${base}/leads`,
       { ...options, params },
     ),
-  submit: (command: StoreLeadCommand) =>
-    apiClient.post<StoreLead>(`${base}/leads`, command, options),
+  submit: (command: StoreLeadCommand, photo?: File) =>
+    photo ? submitLeadPhoto(`${base}/leads`, command, photo) : apiClient.post<StoreLead>(`${base}/leads`, command, options),
   review: (
     id: string,
     revision: number,

@@ -951,6 +951,23 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(document.body.textContent).toContain('PREVIOUS')
     expect(document.body.textContent).not.toContain('撤销有效性')
   })
+  it('shows a pending acoustic check in the store visit history', async () => {
+    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: [...storeContext.permissions, 'crm:store:history-read'] })
+    vi.mocked(crmStoreApi.visits).mockResolvedValue([{
+      id: '89', storeId: sampleStore.id, ownershipId: '9', salespersonId: '7', status: 'PROCESSING',
+      visitedAt: '2026-11-17T00:00:00Z', submittedAt: '2026-11-17T00:15:00Z', qualifiedAt: null,
+      resultSummary: null, reviewReason: 'VOICE_ANALYSIS_PENDING', revision: 3,
+      storeVisitNo: null, employeeVisitNo: null, ownershipVisitNo: null, visitType: null,
+    }])
+    const page = await mountPage()
+    await page.get('.store-name').trigger('click')
+    await flushPromises()
+    document.body.querySelector<HTMLElement>('#tab-visits')!.click()
+    await flushPromises()
+    expect(document.body.textContent).toContain('核验中')
+    expect(document.body.textContent).toContain('等待完整人声分析')
+    expect(document.body.textContent).not.toContain('VOICE_ANALYSIS_PENDING')
+  })
   it('有风控权限才能标记有效拜访无效，原因必填且提交期间防止重复', async () => {
     vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: [...storeContext.permissions, 'crm:store:history-read', 'crm:store:visit-review'] })
     const visit: StoreVisit = { id: '51', storeId: sampleStore.id, ownershipId: '299', salespersonId: 'TEST-1', status: 'EFFECTIVE', visitedAt: '2026-11-17T00:00:00Z', submittedAt: '2026-11-17T00:20:00Z', qualifiedAt: '2026-11-17T00:00:00Z', resultSummary: '正常拜访', reviewReason: 'AUTO_EVIDENCE_COMPLETE', revision: 4, storeVisitNo: 1, employeeVisitNo: 1, ownershipVisitNo: 1, visitType: 'INITIAL' }

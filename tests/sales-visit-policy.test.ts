@@ -79,6 +79,17 @@ describe('拜访规则编辑与发布', () => {
     await button('发布新版本')
     expect(mocks.publish.mock.calls[0]![3].maximumClipGapSeconds).toBe(0)
   })
+  it('无人声上限默认 50%，可独立修改并发布', async () => {
+    await start()
+    const input = wrapper.get('input[aria-label="无人声占比上限"]')
+    expect((input.element as HTMLInputElement).value).toBe('50')
+    await input.setValue('65')
+    await input.trigger('change')
+    await openReview()
+    expect(document.querySelector('.change-list')?.textContent).toContain('65%')
+    await button('发布新版本')
+    expect(mocks.publish.mock.calls[0]![3].captureRules.maximumNoSpeechPercent).toBe(65)
+  })
   it('先校验和确认，再提交正确版本、范围与完整材料来源；提交成功后不再有未发布修改', async () => {
     await start(); await editRadius(); await openReview()
     expect(mocks.publish).not.toHaveBeenCalled()
