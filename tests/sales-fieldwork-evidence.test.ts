@@ -15,6 +15,32 @@ function render(){return mount(Evidence,{props:{visit,employeeName:'测试销售
 beforeEach(()=>{permissions.clear();vi.clearAllMocks();api.get.mockImplementation((url:string)=>url.endsWith('/recordings/playback')?Promise.resolve({version:'whole',durationMs:60000,parts:[{clipId:'clip',offsetMs:0,durationMs:60000}]}):url.endsWith('/recordings')?Promise.resolve({clips:[{clipId:'clip',clipIndex:1,clientDurationMs:60000}]}):Promise.reject(Error('转写暂不可用')));URL.createObjectURL=vi.fn(()=> 'blob:private');URL.revokeObjectURL=vi.fn()})
 it('没有敏感权限时不请求原录音和原文',async()=>{const w=render();await flushPromises();expect(api.get).not.toHaveBeenCalled();expect(w.text()).toContain('暂无录音查看权限');w.unmount()})
 it('转写接口失败仍保留可播放录音，读取不使用展示缓存',async()=>{permissions.add('sales:recording:sensitive:play');const w=render();await flushPromises();expect(w.text()).toContain('转写暂不可用');const state=w.vm as unknown as {playback:{version:string};clips:unknown[]};expect(state.playback.version).toBe('whole');expect(state.clips).toHaveLength(1);expect(api.get).toHaveBeenCalledWith('/sales/management/visits/visit/recordings',expect.objectContaining({cacheBypass:true,signal:expect.any(AbortSignal)}));w.unmount()})
+it('排队中的原文在页面内更新，保留播放器且停止轮询已完成任务', async () => {
+  vi.useFakeTimers()
+  permissions.add('sales:recording:sensitive:play')
+  let done = false
+  api.get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/recordings')) return { clips: [{ clipId: 'clip', clipIndex: 1 }] }
+    if (url.endsWith('/recordings/playback')) return { version: 'whole', durationMs: 60000, parts: [{ clipId: 'clip', offsetMs: 0, durationMs: 60000 }] }
+    if (url.endsWith('/recording-analysis')) return { processingEnabled: true, speakers: [], clips: [
+      { clipId: 'clip', status: done ? 'SUCCEEDED' : 'PENDING', transcript: done ? '门店沟通原文' : null, segments: [] },
+    ] }
+  })
+  const wrapper = render()
+  try {
+    await flushPromises()
+    expect(wrapper.text()).toContain('转写排队中')
+    done = true
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(wrapper.text()).toContain('门店沟通原文')
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(api.get.mock.calls.filter(([url]) => url.endsWith('/recording-analysis'))).toHaveLength(2)
+    expect(api.get.mock.calls.filter(([url]) => url.endsWith('/recordings/playback'))).toHaveLength(1)
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
 it('点击一次播放就在录音行内显示并启动播放器', async () => {
   permissions.add('sales:recording:sensitive:play')
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)

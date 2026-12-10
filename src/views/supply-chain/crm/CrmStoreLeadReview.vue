@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="true"
-    :title="readOnly ? '门店提报详情' : approve ? '审核门店提报' : '退回门店提报'"
+    :title="readOnly ? '门店提报详情' : '审核门店提报'"
     width="min(680px, calc(100vw - 32px))"
     align-center
     :close-on-click-modal="false"
@@ -75,6 +75,12 @@
       class="review-form"
       @submit.prevent="save"
     >
+      <el-form-item label="审核决定" required>
+        <el-radio-group v-model="approve" aria-label="审核决定">
+          <el-radio :value="true">通过</el-radio>
+          <el-radio :value="false">驳回并退回补充</el-radio>
+        </el-radio-group>
+      </el-form-item>
       <template v-if="approve">
         <el-radio-group v-model="linkExisting" aria-label="审核入库方式"
           ><el-radio :value="false">核实为新门店</el-radio
@@ -120,14 +126,14 @@
           }}
         </p>
       </template>
-      <el-form-item :label="approve ? '审核依据' : '退回原因'" required
+      <el-form-item v-if="approve !== undefined" :label="approve ? '审核依据' : '退回原因'" required
         ><el-input
           v-model="reason"
           type="textarea"
           :rows="3"
           maxlength="1000"
           aria-label="提报审核说明"
-          placeholder="说明现场、电话或其他核验依据"
+          :placeholder="approve ? '请填写通过依据' : '请说明退回原因和需要补充的资料'"
       /></el-form-item>
     </el-form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -135,11 +141,11 @@
       ><el-button :disabled="saving" @click="emit('close')">取消</el-button
       ><el-button
         v-if="!readOnly"
-        :type="approve ? 'primary' : 'danger'"
+        :type="approve === false ? 'danger' : 'primary'"
         :loading="saving"
-        :disabled="!reason.trim() || (approve && linkExisting && !existingId)"
+        :disabled="approve === undefined || !reason.trim() || (approve && linkExisting && !existingId)"
         @click="save"
-        >{{ approve ? (linkExisting ? '确认关联' : '审核通过') : '退回补充' }}</el-button
+        >{{ approve === undefined ? '提交审核决定' : approve ? (linkExisting ? '确认关联' : '审核通过') : '确认退回' }}</el-button
       ><StorefrontReviewButton
         v-if="readOnly && canRequestReview && lead.storefrontReviewAvailable"
         :key="lead.id + ':' + lead.revision" :lead="lead" @submitted="emit('requested', $event)"
@@ -158,7 +164,6 @@ import { auditActorLabel } from '@/utils/audit-actor'
 import { storeClassificationCatalog } from '@/utils/crm-store-classification'
 const props = defineProps<{
   lead: StoreLead
-  approve: boolean
   reviewMode?: boolean
   readOnly?: boolean
   canRequestReview?: boolean
@@ -206,13 +211,16 @@ const typeLabel = computed(
     '未分类，需退回补充',
 )
 const mapUrl = computed(() => storeMapUrl(props.lead))
-const requestId = crypto.randomUUID()
+const approve = ref<boolean>()
+let requestId = crypto.randomUUID()
 const reason = ref(''),
   saving = ref(false),
   error = ref(''),
   linkExisting = ref(false),
   distinctConfirmed = ref(false),
   existingId = ref('')
+watch(approve, () => { reason.value = ''; error.value = '' }, { flush: 'sync' })
+watch([approve, reason, existingId, linkExisting, distinctConfirmed], () => { requestId = crypto.randomUUID() }, { flush: 'sync' })
 const keyword = ref(props.lead.name),
   matches = ref<StoreMatch[]>([]),
   searching = ref(false),
@@ -262,10 +270,10 @@ async function lookup() {
 }
 async function save() {
   if (
-    props.readOnly ||
+    props.readOnly || approve.value === undefined ||
     saving.value ||
     !reason.value.trim() ||
-    (props.approve && linkExisting.value && !existingId.value)
+    (approve.value && linkExisting.value && !existingId.value)
   )
     return
   saving.value = true
@@ -274,12 +282,12 @@ async function save() {
     await crmStoreApi.review(
       props.lead.id,
       props.lead.revision,
-      props.approve,
+      approve.value,
       reason.value.trim(),
       {
         requestId,
-        existingStoreId: props.approve && linkExisting.value ? existingId.value : undefined,
-        distinctConfirmed: props.approve && !linkExisting.value && distinctConfirmed.value,
+        existingStoreId: approve.value && linkExisting.value ? existingId.value : undefined,
+        distinctConfirmed: approve.value && !linkExisting.value && distinctConfirmed.value,
       },
     )
     emit('saved')
