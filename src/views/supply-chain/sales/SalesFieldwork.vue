@@ -107,22 +107,12 @@
         </div>
         <div class="team-filter-group">
           <div class="list-filter-field list-filter-field--select">
-            <el-select
+            <FieldworkDepartmentSelect
               id="team-department"
               v-model="filter.departmentId"
-              clearable
-              filterable
-              aria-label="部门"
-              placeholder="全部部门"
+              :departments="options.departments"
               @change="changeDept"
-            >
-              <el-option
-                v-for="item in options.departments"
-                :key="item.id"
-                :label="item.name"
-                :value="item.id"
-              />
-            </el-select>
+            />
           </div>
           <el-checkbox
             v-if="filter.departmentId"
@@ -239,21 +229,11 @@
         </div>
         <div class="list-filter-group">
           <div class="list-filter-field list-filter-field--select">
-            <el-select
+            <FieldworkDepartmentSelect
               v-model="filter.departmentId"
-              clearable
-              filterable
-              placeholder="全部部门"
-              aria-label="部门"
+              :departments="options.departments"
               @change="changeDept"
-            >
-              <el-option
-                v-for="d in options.departments"
-                :key="d.id"
-                :value="d.id"
-                :label="d.name"
-              />
-            </el-select>
+            />
           </div>
           <el-checkbox
             v-if="filter.departmentId"
@@ -569,6 +549,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import FieldworkDepartmentSelect from './FieldworkDepartmentSelect.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import {

@@ -37,22 +37,12 @@
         <div class="list-filter-group">
           <label class="filter-label" for="visit-filter-department">部门</label>
           <div class="list-filter-field list-filter-field--select">
-            <el-select
+            <FieldworkDepartmentSelect
               v-model="department"
               id="visit-filter-department"
-              placeholder="全部部门"
-              aria-label="部门"
-              clearable
-              filterable
+              :departments="options.departments"
               @change="departmentChanged"
-            >
-              <el-option
-                v-for="o in options.departments"
-                :key="o.id"
-                :label="o.name"
-                :value="o.id"
-              />
-            </el-select>
+            />
           </div>
           <el-checkbox v-if="department" v-model="desc" @change="departmentChanged"
             >含子部门</el-checkbox
@@ -331,6 +321,7 @@
 </template>
 
 <script setup lang="ts">
+import FieldworkDepartmentSelect from './FieldworkDepartmentSelect.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import {
