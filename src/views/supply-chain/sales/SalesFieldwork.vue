@@ -107,22 +107,12 @@
         </div>
         <div class="team-filter-group">
           <div class="list-filter-field list-filter-field--select">
-            <el-select
+            <FieldworkDepartmentSelect
               id="team-department"
               v-model="filter.departmentId"
-              clearable
-              filterable
-              aria-label="部门"
-              placeholder="全部部门"
+              :departments="options.departments"
               @change="changeDept"
-            >
-              <el-option
-                v-for="item in options.departments"
-                :key="item.id"
-                :label="item.name"
-                :value="item.id"
-              />
-            </el-select>
+            />
           </div>
           <el-checkbox
             v-if="filter.departmentId"
@@ -149,6 +139,12 @@
               :label="item.name"
               :value="item.id"
             />
+          </el-select>
+        </div>
+        <div class="list-filter-field list-filter-field--select">
+          <el-select :model-value="reportFilters.status" placeholder="全部出勤状态" clearable
+            aria-label="出勤状态" @update:model-value="setWorkStatus($event || '')">
+            <el-option v-for="(label, key) in attendanceNames" :key="key" :label="label" :value="key" />
           </el-select>
         </div>
         <div class="list-filter-field list-filter-field--date-range" title="按当天首次签到时间筛选">
@@ -239,21 +235,11 @@
         </div>
         <div class="list-filter-group">
           <div class="list-filter-field list-filter-field--select">
-            <el-select
+            <FieldworkDepartmentSelect
               v-model="filter.departmentId"
-              clearable
-              filterable
-              placeholder="全部部门"
-              aria-label="部门"
+              :departments="options.departments"
               @change="changeDept"
-            >
-              <el-option
-                v-for="d in options.departments"
-                :key="d.id"
-                :value="d.id"
-                :label="d.name"
-              />
-            </el-select>
+            />
           </div>
           <el-checkbox
             v-if="filter.departmentId"
@@ -346,9 +332,9 @@
       @sort="sortRoster"
       :page="page"
       :size="size"
-      :status="reportFilters.status"
+      :exporting="exporting"
       @choose="choose"
-      @status="setWorkStatus"
+      @export="exportTeam"
       @page="turn"
       @size="resize"
     />
@@ -569,6 +555,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import FieldworkDepartmentSelect from './FieldworkDepartmentSelect.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import {
@@ -595,6 +582,7 @@ import {
   type ReportEmployee,
 } from '@/api/core/sales-fieldwork-report'
 import { attendanceNames, teamAvatarColor } from './team-attendance'
+import { useFieldworkExport } from './use-fieldwork-export'
 import FieldTeamRoster from './FieldTeamRoster.vue'
 import FieldworkDatePicker from './FieldworkDatePicker.vue'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
@@ -689,6 +677,14 @@ function sortRoster(key: string) {
 const owner = computed(() =>
   JSON.stringify([auth.user?.tenantId, auth.user?.id, auth.user?.permissions]),
 )
+const { exporting, runExport } = useFieldworkExport(() => [owner.value, reportKey.value, tab.value])
+function exportTeam() {
+  const filters = { ...requestFilters.value, person: reportFilters.value.person || undefined }
+  const tripUrl = (id: string) => new URL(router.resolve({
+    name: 'SupplySalesDashboard', query: { view: 'map', date: filters.date, selected: id },
+  }).href, window.location.href).href
+  void runExport(async (signal) => (await import('./fieldwork-export')).exportTeamWorkbook(filters, tripUrl, signal))
+}
 const busy = ref(false),
   error = ref(''),
   report = ref<DailyReport | null>(null)
@@ -1048,6 +1044,13 @@ onBeforeUnmount(() => {
 }
 .team-filter-tools .data-asof {
   min-width: 150px;
+}
+.field-report.team-workspace.overview-workspace {
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.overview-workspace > .team-filters :deep(.el-card__body) {
+  padding-block: 8px;
 }
 .overview-workspace > :deep(.team-totals), .overview-workspace > .team-filters {
   flex: none;

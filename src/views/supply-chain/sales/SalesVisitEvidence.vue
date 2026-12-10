@@ -27,6 +27,7 @@
             </div>
             <RecordingVoiceSummary v-if="clips.length" :activity="voiceActivity" />
             <div v-if="transcript.length || failed" class="transcript-search"><el-input v-model="query" clearable :prefix-icon="Search" aria-label="搜索录音文字" placeholder="搜索录音文字" /><el-button v-if="failed && analysis?.processingEnabled && canRetry" :loading="retrying" @click="retry">重新转写</el-button></div>
+            <p v-if="transcript.length && !hasNamedSales" class="evidence-note">{{ hasPossibleSales ? '疑似姓名仅供核对，本次录音的销售声纹尚未确认。' : '本次原文尚未匹配到可确认的销售声纹。' }}</p>
             <div class="transcript-lines"><button v-for="(line,index) in lines" :key="`${line.startMs}-${index}`" :class="{active:line.startMs<=currentMs&&line.endMs>currentMs}" @click="playAt(line.startMs)"><time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId,analysis?.speakers||[]) }}：</strong><span>{{ line.text }}</span></button><p v-if="!transcript.length" class="evidence-note">{{ transcriptEmpty }}</p><p v-else-if="query && !lines.length" class="evidence-note">没有匹配的转写内容</p></div>
           </template>
         </template>
@@ -70,13 +71,57 @@ const canAudio=computed(()=>auth.hasPermission('sales:recording:sensitive:play')
 const owner=computed(()=>JSON.stringify([auth.user?.tenantId,auth.user?.id,auth.user?.permissions]))
 const transcript=computed(()=>recordingTranscript(analysis.value,playback.value))
 const lines=computed(()=>transcript.value.filter(s=>!query.value||s.text.includes(query.value)))
+const transcriptSpeakerIds = computed(() => new Set(transcript.value.map(line => line.speakerId)))
+const hasNamedSales = computed(() => analysis.value?.speakers?.some(s => s.role === 'SALESPERSON' && transcriptSpeakerIds.value.has(s.id)))
+const hasPossibleSales = computed(() => analysis.value?.speakers?.some(s => s.role === 'POSSIBLE_SALESPERSON' && transcriptSpeakerIds.value.has(s.id)))
 const failed=computed(()=>analysis.value?.clips.some(c=>c.status==='FAILED') ?? false)
-const analysisState=computed(()=>failed.value?'转写待重试':analysis.value?.clips.length&&analysis.value.clips.every(c=>c.status==='SUCCEEDED')?'已转写':'转写中')
-const transcriptEmpty=computed(()=>loading.value?'正在读取':!analysis.value?.processingEnabled?'暂未启用转写':failed.value?'转写失败，原录音已保留':analysisState.value==='已转写'?'未识别到可读文字':'尚未生成原文')
+const analysisState = computed(() => {
+  const result = analysis.value
+  if (!result) return '暂未取得转写状态'
+  const statuses = result.clips.map(c => c.status)
+  if (!result.processingEnabled && statuses.some(s => s === 'PENDING' || s === 'PROCESSING')) return '转写已暂停'
+  if (statuses.includes('PROCESSING')) return '正在转写'
+  if (statuses.includes('PENDING')) return result.clips.some(c => c.status === 'PENDING' && c.errorCode) ? '等待自动重试' : '转写排队中'
+  if (failed.value) return '转写待重试'
+  if (statuses.includes('SUCCEEDED')) return '已转写'
+  return statuses.includes('CANCELLED') ? '转写已取消' : result.processingEnabled ? '暂无转写任务' : '转写已关闭'
+})
+const transcriptEmpty = computed(() => {
+  if (loading.value) return '正在读取'
+  if (!analysis.value) return '暂未取得转写状态'
+  if (analysisState.value === '转写排队中') return '录音已收到，等待开始转写'
+  if (analysisState.value === '已转写') return '未识别到可读文字'
+  if (analysisState.value === '转写待重试') return '转写失败，原录音已保留'
+  return analysisState.value
+})
 let generation=0,mediaGeneration=0,aborter:AbortController|null=new AbortController(),seekTo=0
 let mediaRequest = new AbortController()
-let mediaActive = true
+const mediaActive = ref(true)
 const mediaVisible = useWorkspaceMediaVisibility()
+const refreshPending = computed(() => mediaActive.value && mediaVisible.value && canAudio.value &&
+  tab.value === 'audio' && analysis.value?.processingEnabled && analysis.value.clips.some(c =>
+    c.status === 'PENDING' || c.status === 'PROCESSING'))
+watch([refreshPending, () => props.visit.visitId, owner], ([pending, visit], _, onCleanup) => {
+  if (!pending) return
+  const request = new AbortController()
+  let timer: ReturnType<typeof setTimeout>
+  async function refresh() {
+    try {
+      const next = await visitAnalysis(visit, request.signal)
+      if (request.signal.aborted) return
+      if (next.clips.some(c => c.status === 'SUCCEEDED') && !voiceActivity.value) {
+        try {
+          const recordings = await visitRecordings(visit, request.signal)
+          if (!request.signal.aborted) voiceActivity.value = recordings.voiceActivity ?? null
+        } catch { /* The transcript is available independently of the activity summary. */ }
+      }
+      if (!request.signal.aborted) analysis.value = next
+    } catch { /* Keep playback and the last response while a refresh is unavailable. */ }
+    if (!request.signal.aborted && refreshPending.value) timer = setTimeout(refresh, 30000)
+  }
+  timer = setTimeout(refresh, 30000)
+  onCleanup(() => { clearTimeout(timer); request.abort() })
+})
 const photoRequests=new Set<string>()
 function resetAudio(){mediaGeneration++;player.value?.pause();if(audioUrl.value)URL.revokeObjectURL(audioUrl.value);audioUrl.value='';currentMs.value=-1;seekTo=0;mediaLoading.value=false}
 function clearMedia(){mediaRequest.abort();mediaRequest=new AbortController();resetAudio();Object.values(photoUrls.value).forEach(URL.revokeObjectURL);photoUrls.value={};photoRequests.clear();loadingPhoto.value=''}
@@ -135,7 +180,7 @@ watch(tab, async (value, _, onCleanup) => {
   }
 })
 async function playAt(ms:number){
-  if(!mediaActive||!mediaVisible.value||!playback.value||!canAudio.value)return
+  if(!mediaActive.value||!mediaVisible.value||!playback.value||!canAudio.value)return
   seekTo=ms/1000
   if(audioUrl.value&&player.value){player.value.currentTime=seekTo;await player.value.play().catch(()=>{});return}
   const media=++mediaGeneration,current=generation,version=playback.value.version;mediaLoading.value=true
@@ -145,7 +190,7 @@ async function playAt(ms:number){
 function onMetadata(){if(player.value){player.value.currentTime=Math.min(seekTo,Number.isFinite(player.value.duration)?player.value.duration:seekTo);void player.value.play().catch(()=>{})}}
 function onTime(){currentMs.value=(player.value?.currentTime||0)*1000}
 async function loadPhoto(photo:PhotoEvidence){
-  if(!mediaActive||!mediaVisible.value||photoRequests.has(photo.evidenceId)||photoUrls.value[photo.evidenceId])return
+  if(!mediaActive.value||!mediaVisible.value||photoRequests.has(photo.evidenceId)||photoUrls.value[photo.evidenceId])return
   const { signal } = mediaRequest
   loadingPhoto.value=photo.evidenceId;photoRequests.add(photo.evidenceId)
   try{const body=await evidenceBlob(props.visit.visitId,'evidence/photos',photo.evidenceId,signal);if(!signal.aborted)photoUrls.value[photo.evidenceId]=URL.createObjectURL(body)}catch(e){if(!signal.aborted)error.value=e instanceof Error?e.message:'照片读取失败'}finally{if(!signal.aborted){photoRequests.delete(photo.evidenceId);if(loadingPhoto.value===photo.evidenceId)loadingPhoto.value=''}}
@@ -163,8 +208,8 @@ watch(tab, (value) => {
   }
 })
 onMounted(() => { if (!props.inline) void load() })
-onActivated(() => { mediaActive = true })
-onDeactivated(() => { mediaActive = false; clearMedia() })
+onActivated(() => { mediaActive.value = true })
+onDeactivated(() => { mediaActive.value = false; clearMedia() })
 watch(mediaVisible, (visible) => { if (!visible) clearMedia() })
 onBeforeUnmount(()=>{generation++;aborter?.abort();clearMedia()})
 </script>

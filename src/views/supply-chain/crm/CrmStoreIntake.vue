@@ -12,7 +12,7 @@
   >
     <div v-if="completed" class="intake-complete" role="status">
       <el-icon class="success-icon" :class="{ returned: decision?.status === 'REJECTED' }"><component :is="decision?.status === 'REJECTED' ? Warning : CircleCheck" /></el-icon>
-      <h3>{{ completed.storeId ? '门店已进入公海' : decision?.storefrontReviewAvailable ? '门头未核验通过' : decision?.status === 'REJECTED' ? '门店提报已退回' : '门店已提交审核' }}</h3>
+      <h3>{{ completed.storeId ? '门店已进入公海' : decision?.storefrontReviewAvailable ? '待补证' : decision?.status === 'REJECTED' ? '门店提报已退回' : '门店已提交审核' }}</h3>
       <p>
         {{
           decision?.reviewReason || (completed.storeId
@@ -22,7 +22,7 @@
       </p>
     </div>
     <template v-else>
-      <p class="intake-note">先查公司已有门店。高德核验、查重通过后直接入公海；手动提报须提供清晰门头照。店名核对通过后查重入公海，疑似重复转人工。门头未核验通过时可申请人工审核。</p>
+      <p class="intake-note">已有门店可查看原档案。新店核对高德位置、店名和门牌后查重入库。手动提报请附门头照，收到补证提示可在原单补拍或选择准确门店。</p>
       <el-alert
         v-if="contextError"
         :title="contextError"
@@ -98,7 +98,7 @@
             当前可见范围未找到匹配门店。继续从高德查找，或手动提报缺失门店。
           </p>
           <div v-if="lookupDone" class="source-actions">
-            <el-button v-if="!lead" :loading="searching === 'AMAP'" @click="searchAmap"
+            <el-button :loading="searching === 'AMAP'" @click="searchAmap"
               >从高德查找</el-button
             >
             <el-button link type="primary" @click="manual()">手动填写</el-button>
@@ -214,7 +214,12 @@
             @click="emit('navigate', 'PUBLIC', completed.storeId)"
             >前往公海</el-button
           ><el-button
-            v-else-if="!completed.storeId && !decision?.storefrontReviewAvailable && context?.permissions.includes('crm:lead:read')"
+            v-else-if="decision?.existingStoreId && decision.existingStoreView"
+            type="primary"
+            @click="emit('navigate', decision.existingStoreView, decision.existingStoreId)"
+            >使用原档案</el-button
+          ><el-button
+            v-else-if="!completed.storeId && context?.permissions.includes('crm:lead:read')"
             type="primary"
             @click="emit('navigate', 'LEADS')"
             >查看提报</el-button
@@ -300,6 +305,7 @@ function selectPhoto(event: Event) {
   }
   photo.value = file
 }
+const selectedEvidenceId = ref<string>()
 const locationNeedsCheck = ref(false)
 watch(
   () => form.areaCode,
@@ -419,7 +425,7 @@ async function lookup() {
   }
 }
 async function searchAmap() {
-  if (props.lead || !searchValid() || !lookupDone.value) return
+  if (!searchValid() || !lookupDone.value) return
   const current = ++generation
   searching.value = 'AMAP'
   queryError.value = ''
@@ -437,6 +443,7 @@ async function searchAmap() {
 }
 function selectPoi(poi: StorePoi) {
   if (saving.value) return
+  if (props.lead) { manual(poi); return }
   selectedPoi.value = poi
   mode.value = 'SEARCH'
   saveError.value = ''
@@ -444,6 +451,7 @@ function selectPoi(poi: StorePoi) {
 }
 function manual(poi?: StorePoi) {
   if (saving.value) return
+  selectedEvidenceId.value = poi?.id
   if (poi) {
     form.name = poi.name
     form.areaCode = poi.areaCode
@@ -452,8 +460,8 @@ function manual(poi?: StorePoi) {
     form.latitude = poi.latitude
     form.coordinateSystem = 'GCJ02'
     locationNeedsCheck.value = false
-    form.publicPhone = poi.publicPhone ?? ''
-    form.storeTypeCode =
+    form.publicPhone = props.lead ? form.publicPhone : (poi.publicPhone ?? '')
+    if (!props.lead || !form.storeTypeCode) form.storeTypeCode =
       poi.typeCode
         ?.split(';')
         .map((c) => catalog.value.byCode.get(`POI_${c}`))
@@ -504,6 +512,7 @@ async function submit() {
   saveError.value = ''
   const command: StoreLeadCommand = {
     ...form,
+    ...(selectedEvidenceId.value ? { amapPoiId: selectedEvidenceId.value } : {}),
     name: form.name.trim(),
     address: form.address.trim(),
     longitude: form.longitude,

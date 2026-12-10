@@ -12,20 +12,6 @@
     </div>
   </dl>
   <section class="field-panel team-list">
-    <header class="field-panel-header">
-      <h2>
-        团队成员 <span class="field-count">{{ report.total }}</span>
-      </h2>
-      <el-select
-        :model-value="status"
-        placeholder="全部出勤状态"
-        clearable
-        aria-label="出勤状态"
-        @update:model-value="emit('status', $event || '')"
-      >
-        <el-option v-for="(label, key) in attendanceNames" :key="key" :label="label" :value="key" />
-      </el-select>
-    </header>
     <div class="field-table-wrap" role="region" aria-label="团队成员出勤与拜访进展" tabindex="0">
       <table class="field-table team-table">
         <thead>
@@ -94,10 +80,10 @@
             </td>
             <td class="number" :title="columnHints['停留时长']">{{ formatStay(person.staySeconds) }}</td>
             <td class="number" :title="columnHints['轨迹里程']">
-              {{ person.summaryPending ? '计算中' : person.distanceMeters == null ? (person.workDayId ? '暂无可计里程' : '—') : fieldDistance(person.distanceMeters, true) }}
+              {{ trackMileage(person) }}
             </td>
             <td class="number" :title="columnHints['门店里程']">
-              {{ person.storeDistanceMeters == null ? '坐标不足' : fieldDistance(person.storeDistanceMeters, true) }}
+              {{ storeMileage(person) }}
             </td>
             <td>
               <button
@@ -113,30 +99,34 @@
       </table>
     </div>
     <p v-if="!rows.length" class="field-empty">当前筛选没有匹配的业务员</p>
-    <ListTableFooter
-      ><CompactPagination
+    <ListTableFooter>
+      <template #actions>
+        <el-button :loading="exporting" :disabled="!report.total" @click="emit('export')">导出</el-button>
+      </template>
+      <CompactPagination
         :total="report.total"
         :current-page="page"
         :page-size="size"
         :page-sizes="[10, 20, 50, 100]"
         @current-change="emit('page', $event)"
         @size-change="emit('size', $event)"
-    /></ListTableFooter>
+      />
+    </ListTableFooter>
   </section>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
-import { fieldClock, fieldDistance } from '@/api/core/sales-fieldwork'
+import { fieldClock } from '@/api/core/sales-fieldwork'
 import { type DailyReport, type ReportEmployee } from '@/api/core/sales-fieldwork-report'
 import teamIcons from '@/assets/icons/team-fieldwork.svg?no-inline'
-import { attendanceNames } from './team-attendance'
+import { attendanceNames, teamMemberRow, formatStay, trackMileage, storeMileage } from './team-attendance'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
 const props = defineProps<{
   report: DailyReport
   avatarStyle: (id: string) => Record<string, string>
-  status: string
+  exporting: boolean
   sort: string
   ascending: boolean
   page: number
@@ -145,7 +135,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   sort: [key: string]
   choose: [person: ReportEmployee]
-  status: [status: string]
+  export: []
   page: [page: number]
   size: [size: number]
 }>()
@@ -153,14 +143,6 @@ const sortKeys: Partial<Record<string, string>> = {
   业务员: 'person', 部门: 'department', '签到 / 签退': 'checkIn',
   拜访数: 'visitCount', 门店数: 'storeCount', 有效数: 'effectiveVisits',
   停留时长: 'stay', 轨迹里程: 'track', 门店里程: 'storeDistance',
-}
-function formatStay(seconds?: number) {
-  if (seconds == null) return '—'
-  if (seconds > 0 && seconds < 60) return '不足1分钟'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return minutes + '分钟'
-  const remainder = minutes % 60
-  return Math.floor(minutes / 60) + '小时' + (remainder ? remainder + '分钟' : '')
 }
 const columnHints: Record<string, string> = {
   '签到 / 签退': '按所选工作日首次签到时间排序，未签到排在最后',
@@ -171,31 +153,7 @@ const columnHints: Record<string, string> = {
   轨迹里程: '当天已记录的轨迹距离总和，不含采样空档的参考连线',
   门店里程: '按到访顺序累加相邻门店的坐标直线距离，不含签到到首店',
 }
-const rows = computed(() =>
-  props.report.items.map((person) => {
-    const punches = person.punches
-      .map((p) => ({
-        type: p.type,
-        at: p.at || p.received,
-        text: p.type === 'CHECK_IN' ? '签到' : '签退',
-      }))
-      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    const events = [
-      ...punches,
-      ...person.visits.map((v) => ({
-        at: v.departed || v.arrived,
-        text: (v.departed ? '离店 · ' : '到店 · ') + (v.store || v.customer || '门店待关联'),
-      })),
-    ]
-    return {
-      person,
-      firstIn: punches.find((p) => p.type === 'CHECK_IN')?.at,
-      lastOut: punches.at(-1)?.type === 'CHECK_OUT' ? punches.at(-1)?.at : null,
-      visiting: person.visits.some((v) => !v.departed),
-      latest: events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0],
-    }
-  }),
-)
+const rows = computed(() => props.report.items.map(teamMemberRow))
 const metrics = computed(() => {
   const { summary, total } = props.report
   const complete = rows.value.length === total
@@ -245,7 +203,7 @@ const metrics = computed(() => {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
-  padding: 17px 0;
+  padding: 8px 0;
 }
 .team-totals > div {
   padding: 0 22px;
@@ -283,7 +241,7 @@ const metrics = computed(() => {
 .team-totals strong {
   margin-right: 4px;
   color: #18324a;
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1.4;
   letter-spacing: -1px;
 }
@@ -300,36 +258,6 @@ const metrics = computed(() => {
 .team-list > :not(.field-table-wrap) {
   flex-shrink: 0;
 }
-.team-list header {
-  padding: 12px 19px;
-  min-height: 58px;
-  box-sizing: border-box;
-  border: 0;
-}
-.team-list header h2 {
-  color: #18324a;
-  font-size: 18px;
-  letter-spacing: -0.3px;
-}
-.team-list .field-count {
-  padding: 2px 7px;
-  margin-left: 5px;
-  border-radius: 12px;
-  background: #eef2f6;
-  color: #61778b;
-  font-size: 12px;
-  font-weight: 550;
-}
-.team-list header .el-select {
-  width: 140px;
-}
-.team-list header :deep(.el-select__wrapper) {
-  min-height: 34px;
-  border-radius: 5px;
-}
-.team-list header :deep(.el-select__placeholder) {
-  color: #18324a;
-}
 .team-table {
   min-width: 1280px;
   font-size: 14px;
@@ -337,7 +265,7 @@ const metrics = computed(() => {
   white-space: nowrap;
 }
 .team-table :is(th, td) {
-  padding: 11px 13px;
+  padding: 5px 12px;
   border-top: 1px solid #e6ebef;
   line-height: 1.5;
   text-align: left;
@@ -402,8 +330,8 @@ th[aria-sort="ascending"] .up, th[aria-sort="descending"] .down { fill: var(--el
 .staff span {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: none;
   border-radius: 8px;
 }
@@ -441,11 +369,6 @@ th[aria-sort="ascending"] .up, th[aria-sort="descending"] .down { fill: var(--el
   font-size: 11px;
   color: #2562a2;
   font-weight: 550;
-}
-@media (min-width: 1600px) {
-  .team-table :is(th, td) {
-    padding-block: 14px;
-  }
 }
 @media (max-width: 760px) {
   .team-totals > div {

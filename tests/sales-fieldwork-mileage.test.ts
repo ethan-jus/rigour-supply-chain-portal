@@ -17,7 +17,7 @@ vi.mock('@/utils/amap-js-api', () => ({ isAmapJsConfigured: () => mapFixture.ena
  }
 }) }))
 it('列表区分四次拜访、三家门店、一次有效及两种里程；未计算与缺坐标均不冒充零', async () => {
- const page = mount(FieldTeamRoster, { shallow: true, props: { report: { ...report, items: [{...employee, staySeconds: 3750}, ...report.items.slice(1)] }, sort: 'created', ascending: false, status: '', page: 1, size: 20, avatarStyle: () => ({}) } })
+ const page = mount(FieldTeamRoster, { shallow: true, props: { report: { ...report, items: [{...employee, staySeconds: 3750}, ...report.items.slice(1)] }, sort: 'created', ascending: false, exporting: false, page: 1, size: 20, avatarStyle: () => ({}) } })
  expect(page.findAll('thead th').map(n => n.text())).toEqual(['业务员','部门','出勤状态','签到 / 签退','拜访数','门店数','有效数','最近事件','停留时长','轨迹里程','门店里程','操作'])
  const cells=page.findAll('tbody tr')[0].findAll('td')
  expect(cells[3].text()).toBe('4拜访中'); expect(cells[4].text()).toBe('3'); expect(cells[5].text()).toBe('1')

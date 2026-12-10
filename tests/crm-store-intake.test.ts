@@ -197,7 +197,7 @@ describe('unified store intake', () => {
       .mockResolvedValue({...rejected, status: 'PENDING_REVIEW', storefrontReviewAvailable: false, reviewReason: '销售申请门头人工审核'})
     await intake({...lead, hasStorefrontPhoto: true})
     await button('重新提交审核')
-    expect(document.body.textContent).toContain('门头未核验通过')
+    expect(document.body.textContent).toContain('待补证')
     await button('申请人工审核')
     expect(document.body.textContent).toContain('网络中断')
     await button('申请人工审核')
@@ -265,6 +265,18 @@ describe('unified store intake', () => {
     await button('沿用原照片')
     await button('重新提交审核')
     expect(crmStoreApi.resubmit).toHaveBeenCalledOnce()
+  })
+  it('rechecks a selected map store on the original proposal while retaining its phone and photo', async () => {
+    const returned = { ...lead, hasStorefrontPhoto: true, publicPhone: '0571-12345678' }
+    await intake(returned)
+    await button('查找已有门店')
+    await button('从高德查找')
+    await button('选择门店')
+    await button('重新提交审核')
+    expect(crmStoreApi.resubmit).toHaveBeenCalledWith(returned,
+      expect.objectContaining({ amapPoiId: poi.id, name: poi.name, address: poi.address, publicPhone: returned.publicPhone }), undefined)
+    expect(crmStoreApi.admit).not.toHaveBeenCalled()
+    expect(crmStoreApi.submit).not.toHaveBeenCalled()
   })
   it('resubmits the original rejected record rather than creating another proposal', async () => {
     await intake({ ...lead, hasStorefrontPhoto: true })
@@ -366,7 +378,7 @@ describe('operating status and submission review', () => {
       vi.mocked(crmStoreApi.storefrontPhoto).mockResolvedValue(new Blob(['photo'], { type: 'image/png' }))
       wrapper = mount(CrmStoreLeadReview, {
         attachTo: document.body,
-        props: { lead: { ...lead, hasStorefrontPhoto: true }, reviewMode: true, approve: true, areas: [], statuses, storeTypes },
+        props: { lead: { ...lead, hasStorefrontPhoto: true }, reviewMode: true, areas: [], statuses, storeTypes },
         global: { plugins: [ElementPlus] },
       })
       await flushPromises()
@@ -386,13 +398,33 @@ describe('operating status and submission review', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('requires a decision and corresponding reason before returning a proposal from the review dialog', async () => {
+    wrapper = mount(CrmStoreLeadReview, { attachTo: document.body,
+      props: { lead, areas: [], statuses, storeTypes }, global: { plugins: [ElementPlus] } })
+    await flushPromises()
+    await button('提交审核决定')
+    const choices = document.querySelectorAll<HTMLInputElement>('[aria-label="审核决定"] input')
+    choices[0]!.click()
+    await flushPromises()
+    await input('提报审核说明', '通过依据')
+    choices[1]!.click()
+    await flushPromises()
+    await button('确认退回')
+    expect(crmStoreApi.review).not.toHaveBeenCalled()
+    await input('提报审核说明', '请补拍完整门头')
+    await button('确认退回')
+    expect(crmStoreApi.review).toHaveBeenCalledWith(lead.id, lead.revision, false, '请补拍完整门头',
+      expect.objectContaining({ distinctConfirmed: false, existingStoreId: undefined }))
+  })
   it('uses reviewer lookup and links a reviewed proposal without copying store history', async () => {
     vi.mocked(crmStoreApi.review).mockRejectedValueOnce(new Error('网络中断，请重试'))
     wrapper = mount(CrmStoreLeadReview, {
       attachTo: document.body,
-      props: { lead, approve: true, areas: storeContext.areas, statuses, storeTypes },
+      props: { lead, areas: storeContext.areas, statuses, storeTypes },
       global: { plugins: [ElementPlus] },
     })
+    await flushPromises()
+    document.querySelector<HTMLInputElement>('[aria-label="审核决定"] input')!.click()
     await flushPromises()
     await button('查重核对')
     await button('关联此门店')

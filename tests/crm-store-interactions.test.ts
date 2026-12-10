@@ -738,7 +738,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(document.body.textContent).toContain('测试姓名')
     expect(document.body.textContent).not.toContain('11111111-1111-4111-8111-111111111111')
     expect(wrapper!.findAll('th').map((c) => c.text())).toContain('提报人')
-    expect(document.body.textContent).toContain('关联已有门店')
+    expect(document.body.textContent).toContain('驳回并退回补充')
     expect(wrapper!.findComponent(CrmStoreLeadReview).props('readOnly')).not.toBe(true)
   })
   it('省级显示名称、数量和层级，单店区域仍按地区下钻', async () => {

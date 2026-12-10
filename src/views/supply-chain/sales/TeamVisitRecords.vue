@@ -1,22 +1,21 @@
 <template>
   <section class="field-page visit-ledger supply-page supply-page--business-main">
-    <header class="field-heading">
-      <SupplyPageTitle>{{ route.meta.title }}</SupplyPageTitle>
-      <button
-        v-if="q('fromBoard') === '1' && canBoard"
-        type="button"
-        class="field-link"
-        @click="backToBoard"
-      >
-        {{ q('boardView') === 'map' ? '返回团队外勤' : '返回人员日报' }}
-      </button>
-    </header>
     <OrderRegisterFilterCard
       class="order-register-filter--compact visit-filters"
       :loading="busy"
       @search="search"
       @reset="reset"
     >
+      <template #actions>
+        <button
+          v-if="q('fromBoard') === '1' && canBoard"
+          type="button"
+          class="field-link"
+          @click="backToBoard"
+        >
+          {{ q('boardView') === 'map' ? '返回团队外勤' : '返回人员日报' }}
+        </button>
+      </template>
       <template #primary>
         <div class="list-filter-group">
           <span class="filter-label">拜访日期</span>
@@ -37,22 +36,12 @@
         <div class="list-filter-group">
           <label class="filter-label" for="visit-filter-department">部门</label>
           <div class="list-filter-field list-filter-field--select">
-            <el-select
+            <FieldworkDepartmentSelect
               v-model="department"
               id="visit-filter-department"
-              placeholder="全部部门"
-              aria-label="部门"
-              clearable
-              filterable
+              :departments="options.departments"
               @change="departmentChanged"
-            >
-              <el-option
-                v-for="o in options.departments"
-                :key="o.id"
-                :label="o.name"
-                :value="o.id"
-              />
-            </el-select>
+            />
           </div>
           <el-checkbox v-if="department" v-model="desc" @change="departmentChanged"
             >含子部门</el-checkbox
@@ -103,6 +92,12 @@
             </el-select>
           </div>
         </div>
+        <div class="list-filter-field list-filter-field--select">
+          <el-select v-model="typeFilter" clearable placeholder="全部拜访类型" aria-label="拜访类型">
+            <el-option label="初访" value="FIRST" />
+            <el-option label="回访" value="RETURN" />
+          </el-select>
+        </div>
         <el-tag
           v-if="q('origin')"
           closable
@@ -121,16 +116,7 @@
       </template>
     </OrderRegisterFilterCard>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <el-card shadow="never" class="list-card" v-loading="busy" aria-labelledby="visit-ledger-title">
-      <header class="field-panel-header ledger-panel-header">
-        <h2 id="visit-ledger-title">
-          {{ assessment ? assessmentNames[assessment] + ' · 拜访明细' : '拜访明细' }}
-          <span v-if="data" class="field-count">{{ data.total }}</span>
-        </h2>
-        <span v-if="data" class="field-muted ledger-result-count">
-          {{ data.stores }} 家已访门店
-        </span>
-      </header>
+    <el-card shadow="never" class="list-card" v-loading="busy" aria-label="拜访记录">
       <div
         ref="ledgerPanel"
         class="field-table-wrap"
@@ -138,7 +124,7 @@
         role="region"
         aria-label="拜访台账，可横向浏览"
       >
-        <table class="field-table visit-table" aria-labelledby="visit-ledger-title">
+        <table class="field-table visit-table" aria-label="拜访记录">
           <colgroup>
             <col class="date-col" />
             <col />
@@ -303,6 +289,9 @@
       </div>
       <p v-if="data && !data.items.length" class="field-empty">没有符合条件的拜访记录</p>
       <ListTableFooter v-if="data">
+        <template #actions>
+          <el-button :loading="exporting" :disabled="!data.total" @click="exportVisits">导出</el-button>
+        </template>
         <CompactPagination
           :total="data.total"
           :current-page="page"
@@ -331,6 +320,7 @@
 </template>
 
 <script setup lang="ts">
+import FieldworkDepartmentSelect from './FieldworkDepartmentSelect.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import {
@@ -351,12 +341,13 @@ import {
   assessmentNames,
   cityName,
   type LedgerSort,
+  type LedgerFilters,
   visitAssessmentReason,
   visitDwellMinutes,
   type ReportLedger,
   type ReportVisit,
 } from '@/api/core/sales-fieldwork-report'
-import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
+import { useFieldworkExport } from './use-fieldwork-export'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
@@ -385,6 +376,7 @@ const department = ref('')
 const person = ref('')
 const keyword = ref('')
 const status = ref('')
+const typeFilter = ref<'FIRST' | 'RETURN' | ''>('')
 const desc = ref(false)
 const employeeCode = computed(() => q('employeeCode'))
 const assessment = computed(() =>
@@ -413,6 +405,10 @@ function sortBy(key: LedgerSort) {
   const next = key === sort.value ? !ascending.value : startsAscending(key)
   void changeQuery({ sort: key, ascending: next ? '1' : '0', page: undefined })
 }
+const appliedVisitType = computed<LedgerFilters['visitType']>(() => {
+  const value = q('visitType')
+  return value === 'FIRST' || value === 'RETURN' ? value : undefined
+})
 const ledgerFilters = computed(() => ({
   sort: sort.value,
   ascending: ascending.value,
@@ -426,10 +422,17 @@ const ledgerFilters = computed(() => ({
   includeDescendants: q('descendants') === '1',
   employeeCode: employeeCode.value,
   assessment: assessment.value,
+  visitType: appliedVisitType.value,
   page: page.value,
   size: size.value,
 }))
 const ledgerKey = computed(() => JSON.stringify(ledgerFilters.value))
+const { exporting, runExport } = useFieldworkExport(() => [owner.value, ledgerKey.value])
+function exportVisits() {
+  const filters = { ...ledgerFilters.value }
+  const rights = { photos: canPhotos.value, map: canMap.value, audio: canAudio.value }
+  void runExport(async (signal) => (await import('./fieldwork-export')).exportVisitWorkbook(filters, rights, signal))
+}
 const ledgerRevision = ref(0)
 const selected = ref<ReportVisit | null>(null)
 const detailId = computed(() => selected.value?.id || q('detail') || q('visitId'))
@@ -457,6 +460,7 @@ function search() {
     departmentId: department.value || undefined,
     person: person.value || undefined,
     assessment: status.value || undefined,
+    visitType: typeFilter.value || undefined,
     keyword: keyword.value.trim() || undefined,
     descendants: department.value && desc.value ? '1' : undefined,
     page: undefined,
@@ -467,6 +471,7 @@ function search() {
 
 function reset() {
   range.value = null
+  typeFilter.value = ''
   department.value = person.value = keyword.value = status.value = ''
   desc.value = false
   void changeQuery({
@@ -481,6 +486,7 @@ function reset() {
     keyword: undefined,
     descendants: undefined,
     assessment: undefined,
+    visitType: undefined,
     employeeCode: undefined,
     page: undefined,
   })
@@ -583,6 +589,7 @@ watch(
     department.value = filters.departmentId
     person.value = filters.person
     keyword.value = filters.keyword
+    typeFilter.value = filters.visitType || ''
     status.value = filters.assessment
     desc.value = filters.includeDescendants
     const request = new AbortController()
@@ -616,7 +623,7 @@ watch(
 <style scoped lang="scss" src="./sales-fieldwork.scss"></style>
 <style scoped lang="scss">
 .visit-ledger {
-  gap: 14px;
+  gap: 8px;
   width: 100%;
 }
 .visit-ledger.supply-page {
@@ -638,7 +645,7 @@ watch(
   background: #fff;
 }
 .visit-ledger.supply-page > .visit-filters.filter-card :deep(.el-card__body) {
-  padding: 14px 19px;
+  padding: 8px 14px;
 }
 .visit-filters :deep(.order-register-filter__fields) {
   column-gap: clamp(13px, 1.3vw, 20px);
@@ -668,19 +675,6 @@ watch(
 }
 .visit-person {
   font-weight: 500;
-}
-.ledger-panel-header {
-  min-height: 48px;
-  padding: 8px 14px;
-}
-.ledger-result-count {
-  font-variant-numeric: tabular-nums;
-}
-.ledger-panel-header h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--app-font-size-lg, 16px);
 }
 .visit-table {
   min-width: 1360px;
@@ -792,7 +786,7 @@ th[aria-sort='descending'] .sort-carets::after {
 }
 .visit-table th,
 .visit-table td {
-  padding: 11px 13px;
+  padding: 6px 12px;
   border-top-color: #e6ebef;
   line-height: 1.5;
 }

@@ -701,7 +701,7 @@
                       ? 'warning'
                       : 'info'
                 "
-                >{{ row.storefrontReviewAvailable ? '门头未核验通过' : (leadLabels[row.status] ?? row.status) }}</el-tag
+                >{{ row.storefrontReviewAvailable ? '待补证' : (leadLabels[row.status] ?? row.status) }}</el-tag
               ></template
             ></el-table-column
           >
@@ -744,10 +744,8 @@
             ><template #default="{ row }"
               ><div class="row-actions">
                 <template v-if="reviewMode && can('crm:lead:review')"
-                  ><el-button link type="primary" @click="reviewLead(row as StoreLead, true)"
+                  ><el-button link type="primary" @click="reviewLead(row as StoreLead)"
                     ><SupplyActionLabel code="crm:lead:review" fallback="审核" /></el-button
-                  ><el-button link @click="reviewLead(row as StoreLead, false)"
-                    >退回</el-button
                   ></template
                 ><el-button
                   v-else-if="row.status === 'REJECTED' && can('crm:lead:create')"
@@ -1042,7 +1040,6 @@
       v-if="reviewing"
       :lead="reviewing.lead"
       :review-mode="!!reviewMode"
-      :approve="reviewing.approve"
       :read-only="reviewing.readOnly"
       :can-request-review="!reviewMode && can('crm:lead:create')"
       @requested="onStorefrontReviewRequested"
@@ -1816,9 +1813,9 @@ async function loadLeads() {
     if (generation === loadGeneration) loading.value = false
   }
 }
-const reviewing = ref<{ lead: StoreLead; approve: boolean; readOnly?: boolean } | null>(null)
+const reviewing = ref<{ lead: StoreLead; readOnly?: boolean } | null>(null)
 async function viewLead(lead: StoreLead) {
-  reviewing.value = { lead, approve: false, readOnly: true }
+  reviewing.value = { lead, readOnly: true }
   if (!reviewMode.value && lead.reviewerUserId === 'STORE_AUTO_REVIEW' && lead.status === 'REJECTED') {
     try {
       const detail = await crmStoreApi.lead(lead.id)
@@ -1826,8 +1823,8 @@ async function viewLead(lead: StoreLead) {
     } catch { /* The list already contains the recorded decision. */ }
   }
 }
-function reviewLead(row: StoreLead, approve: boolean) {
-  if (can('crm:lead:review')) reviewing.value = { lead: row, approve }
+function reviewLead(row: StoreLead) {
+  if (can('crm:lead:review')) reviewing.value = { lead: row }
 }
 async function onStorefrontReviewRequested(lead: StoreLead) {
   if (reviewing.value?.lead.id === lead.id) reviewing.value.lead = lead

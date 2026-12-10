@@ -85,6 +85,9 @@ export interface ReportOption {
   id: string
   name: string
 }
+export interface ReportDepartment extends ReportOption {
+  parentId: string | null
+}
 export interface DailyReport {
   date: string
   asOf: string
@@ -92,7 +95,7 @@ export interface DailyReport {
   summary: ReportSummary
   items: ReportEmployee[]
   cities: { name: string; people: number; stores: number; pendingPeople: number }[]
-  departments: ReportOption[]
+  departments: ReportDepartment[]
   people: ReportOption[]
 }
 export interface ReportFilters {
@@ -115,6 +118,7 @@ export interface ReportFilters {
 }
 export type LedgerSort = 'date' | 'store' | 'person' | 'department' | 'arrived' | 'departed'
 export interface LedgerFilters {
+  visitType?: 'FIRST' | 'RETURN'
   sort?: LedgerSort
   ascending?: boolean
   from?: string
@@ -141,7 +145,7 @@ export interface ReportLedger {
   completed: number
   pending: number
   cities: string[]
-  departments: ReportOption[]
+  departments: ReportDepartment[]
   people: ReportOption[]
 }
 export function readFieldReport(params: ReportFilters, signal?: AbortSignal) {
