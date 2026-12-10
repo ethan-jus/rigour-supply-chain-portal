@@ -224,7 +224,7 @@
     </el-form>
     <template #footer>
       <div class="editor-footer">
-        <span class="hint">变更记录包含修改人、时间及修改前后内容</span>
+        <el-button v-if="canRemove && store.recordStatus === 'ACTIVE'" type="danger" plain :disabled="saving" @click="emit('remove')">删除门店</el-button>
         <div>
           <el-button :disabled="saving" @click="close">取消</el-button
           ><el-button
@@ -250,11 +250,12 @@ import { storeLeadAreaOptions, storePoiErrorMessage } from '@/utils/crm-store'
 import { storeClassificationCatalog } from '@/utils/crm-store-classification'
 
 const props = defineProps<{
+  canRemove?: boolean
   store: StoreRow
   storeTypes: DictItemView[]
   statuses: DictItemView[]
 }>()
-const emit = defineEmits<{ close: []; saved: [id: string] }>()
+const emit = defineEmits<{ close: []; saved: [id: string]; remove: [] }>()
 const form = reactive({ ...props.store })
 const reason = ref('')
 const statusChanged = computed(() => form.businessStatus !== props.store.businessStatus)

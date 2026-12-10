@@ -57,6 +57,16 @@
         ><span v-else>{{ lead.resultStoreId ? '已入库' : '尚未入库' }}</span></el-descriptions-item
       >
     </el-descriptions>
+    <section v-if="readOnly" class="submission-facts">
+      <h4>提报处理记录</h4>
+      <p v-if="timelineError" role="alert">{{ timelineError }}</p>
+      <el-timeline v-else>
+        <el-timeline-item v-for="item in events" :key="item.id" :timestamp="time(item.occurredAt)">
+          <strong>{{ eventNames[item.type] ?? item.type }}</strong> · {{ auditActorLabel(item.actorUserId) }}
+          <div v-if="item.reason">{{ item.reason }}</div>
+        </el-timeline-item>
+      </el-timeline>
+    </section>
     <p v-if="!readOnly && lead.reviewReason" class="hint">{{ lead.reviewReason }}</p>
     <el-form
       v-if="!readOnly"
@@ -141,7 +151,7 @@
 import FieldPhotoThumbnail from '../sales/FieldPhotoThumbnail.vue'
 import StorefrontReviewButton from './StorefrontReviewButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { crmStoreApi, type StoreLead, type StoreMatch, type AdminArea } from '@/api/core/crm-store'
+import { crmStoreApi, type StoreLead, type StoreMatch, type StoreEvent, type AdminArea } from '@/api/core/crm-store'
 import type { DictItemView } from '@/api/core/business-settings'
 import { storeLeadAreaOptions, storeMapUrl, STORE_BUSINESS_STATUS_LABELS } from '@/utils/crm-store'
 import { auditActorLabel } from '@/utils/audit-actor'
@@ -158,6 +168,23 @@ const props = defineProps<{
   statuses: DictItemView[]
 }>()
 const emit = defineEmits<{ close: []; saved: []; requested: [lead: StoreLead]; result: [lead: StoreLead] }>()
+const events = ref<StoreEvent[]>([])
+const timelineError = ref('')
+const eventNames: Record<string, string> = {
+  SUBMITTED: '提交', RESUBMITTED: '修改重提', SIGN_REVIEW_REQUESTED: '申请人工审核',
+  APPROVED: '通过', REJECTED: '退回', APPROVAL_REVOKED: '撤销通过',
+}
+watch(() => [props.lead.id, props.lead.revision, props.reviewMode, props.readOnly], async (_, __, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  events.value = []
+  timelineError.value = ''
+  if (!props.readOnly) return
+  try {
+    const result = await crmStoreApi.leadEvents(props.lead.id, !!props.reviewMode)
+    if (current) events.value = result
+  } catch { if (current) timelineError.value = '处理记录加载失败，请重新打开详情。' }
+}, { immediate: true })
 const leadStatusLabels: Record<string, string> = {
   PENDING_REVIEW: '待审核',
   APPROVED: '已通过',

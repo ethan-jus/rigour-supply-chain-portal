@@ -146,6 +146,25 @@ export interface StoreAdmission {
   storeId: string
   name: string
 }
+export interface ReviewEntry {
+  eventId: string
+  type: string
+  actor: string
+  time: string
+  reason: string | null
+  admission: 'CREATED' | 'LINKED' | 'UNKNOWN' | null
+  resultId: string | null
+  currentApproval: boolean
+  lead: StoreLead
+}
+export interface ReviewFilters {
+  keyword?: string
+  status?: string
+  submitter?: string
+  reviewer?: string
+  from?: string
+  through?: string
+}
 export interface StoreLeadReview {
   requestId?: string
   existingStoreId?: string
@@ -343,6 +362,20 @@ export const crmStoreApi = {
       { revision, approve, reason, ...review, requestId: review.requestId ?? crypto.randomUUID() },
       options,
     ),
+  reviewHistory: (params: ReviewFilters & { page: number; size: number }) =>
+    apiClient.get<{ total: number; items: ReviewEntry[]; submitters: string[]; reviewers: string[] }>(
+      `${base}/leads/review-history`, { ...options, params, cacheBypass: true },
+    ),
+  leadEvents: (id: string, review: boolean) =>
+    apiClient.get<StoreEvent[]>(`${base}/leads/${encodeURIComponent(id)}/events`, { ...options, params: { review }, cacheBypass: true }),
+  revokeApproval: (row: ReviewEntry, reason: string) =>
+    apiClient.post<void>(`${base}/leads/${encodeURIComponent(row.lead.id)}/approvals/${encodeURIComponent(row.eventId)}/revoke`,
+      { revision: row.lead.revision, reason, requestId: crypto.randomUUID() }, options),
+  deletionImpact: (id: string) =>
+    apiClient.get<{ business: string[] }>(`${base}/${encodeURIComponent(id)}/deletion-impact`, { ...options, cacheBypass: true }),
+  archive: (row: StoreRow, restore: boolean, reason: string) =>
+    apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/${restore ? 'restore' : 'archive'}`,
+      { revision: row.revision, reason, requestId: crypto.randomUUID() }, options),
   ownerships: (id: string, view: StoreView) =>
     apiClient.get<StoreOwnership[]>(`${base}/${encodeURIComponent(id)}/ownerships`, {
       ...options,
