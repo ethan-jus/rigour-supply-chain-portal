@@ -33,7 +33,7 @@ import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } fr
 import { crmStoreApi } from '@/api/core/crm-store'
 import { punchPhotoBlob } from '@/api/core/sales-fieldwork'
 import { ApiError } from '@/api/core/error'
-import { evidenceBlob, visitPhotos } from '@/api/core/sales-fieldwork-review'
+import { evidenceBlob, storefrontEvidenceId, visitPhotos } from '@/api/core/sales-fieldwork-review'
 import { loadBackgroundMedia, useWorkspaceMediaVisibility } from '@/utils/background-media'
 
 const props = defineProps<{ label: string; source: { visitId: string } | { profileId: string; punchId: string } | { leadId: string; review: boolean } }>()
@@ -61,8 +61,7 @@ async function load() {
       if ('punchId' in source) return punchPhotoBlob(source.profileId, source.punchId, current.signal)
       if (!evidenceId) {
         const { photos } = await visitPhotos(source.visitId, current.signal)
-        evidenceId = (photos.find((item) => item.evidenceStatus === 'TECHNICALLY_VERIFIED') ??
-          photos[0])?.evidenceId
+        evidenceId = storefrontEvidenceId(photos)
       }
       current.signal.throwIfAborted()
       return evidenceId

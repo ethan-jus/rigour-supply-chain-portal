@@ -118,6 +118,7 @@ export interface ReportFilters {
 }
 export type LedgerSort = 'date' | 'store' | 'person' | 'department' | 'arrived' | 'departed'
 export interface LedgerFilters {
+  visitType?: 'FIRST' | 'RETURN'
   sort?: LedgerSort
   ascending?: boolean
   from?: string

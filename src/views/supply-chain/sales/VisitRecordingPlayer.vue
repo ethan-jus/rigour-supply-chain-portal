@@ -76,6 +76,7 @@ import waveform from '@/assets/icons/fieldwork/audio-lines.svg'
 import { Loading, RefreshLeft, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import {
   audioClock,
+  receivedRecordingMillis,
   recordingBlob,
   prepareRecording,
   type RecordingPlayback,
@@ -118,19 +119,13 @@ let request: AbortController | undefined
 const lifetime = new AbortController()
 let metadata: Promise<RecordingClip[]> | undefined
 
-function duration(clip: RecordingClip) {
-  return clip.durationMs ?? clip.clientDurationMs
-}
-
 function getClips() {
   metadata ??= visitRecordings(props.visit, lifetime.signal)
     .then((result) => {
       const received = result.clips
         .filter((c) => c.uploadStatus === 'RECEIVED')
         .sort((a, b) => a.clipIndex - b.clipIndex)
-      const durations = received.map(duration)
-      if (durations.length && durations.every((ms): ms is number => ms != null && ms > 0))
-        listedMillis.value = durations.reduce((sum, ms) => sum + ms, 0)
+      listedMillis.value = receivedRecordingMillis(received)
       return received
     })
     .catch((cause) => {

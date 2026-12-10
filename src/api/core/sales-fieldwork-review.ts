@@ -75,6 +75,15 @@ const options=(signal?:AbortSignal)=>({signal,cacheBypass:true,errorFeedback:'in
 export function visitAnalysis(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recording-analysis`,options(signal)) as Promise<VisitAnalysis> }
 export function visitRecordings(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/recordings`,options(signal)) as Promise<VisitRecordings> }
 export function visitPhotos(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/evidence`,options(signal)) as Promise<{photos:PhotoEvidence[]}> }
+export function storefrontEvidenceId(photos: PhotoEvidence[]) {
+  return (photos.find(photo => photo.evidenceStatus === 'TECHNICALLY_VERIFIED') ?? photos[0])?.evidenceId
+}
+
+export function receivedRecordingMillis(clips: RecordingClip[]) {
+  const durations = clips.filter(clip => clip.uploadStatus === 'RECEIVED').map(clip => clip.durationMs ?? clip.clientDurationMs)
+  return durations.length && durations.every((ms): ms is number => ms != null && ms > 0)
+    ? durations.reduce((sum, ms) => sum + ms, 0) : null
+}
 export function visitCases(visit:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/visits/${visit}/cases`,options(signal)) as Promise<FieldworkCase[]> }
 export function dayCases(profile:string,day:string,signal?:AbortSignal) { return apiClient.get(`/sales/management/profiles/${profile}/work-days/${day}/cases`,options(signal)) as Promise<FieldworkCase[]> }
 export function saveCaseReview(item:FieldworkCase,decision:string,note:string,requestId:string) {
