@@ -29,6 +29,11 @@ vi.mock('@/api/core/crm-store', () => ({
     maintenanceContext: vi.fn(),
     intakeContext: vi.fn(),
     leads: vi.fn(),
+    reviewHistory: vi.fn(),
+    leadEvents: vi.fn().mockResolvedValue([]),
+    revokeApproval: vi.fn(),
+    deletionImpact: vi.fn(),
+    archive: vi.fn(),
     list: vi.fn(),
     map: vi.fn(),
     mapStores: vi.fn(),
@@ -640,6 +645,44 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       .trigger('click')
     await flushPromises()
     expect(wrapper!.findComponent(CrmStoreIntake).props('lead')?.id).toBe(lead.id)
+  })
+  it('审核历史显示原决定并可将当前通过退回待审', async () => {
+    const lead: StoreLead = {
+      id: '11', name: '联营球馆', address: '运动路1号', areaCode: '330105', coordinateSystem: 'GCJ02',
+      longitude: 120, latitude: 30, revision: 2, submittedAt: '2026-12-09T01:00:00Z',
+      submitterUserId: '销售甲', status: 'APPROVED', reviewedAt: '2026-12-10T01:00:00Z',
+      reviewerUserId: '审核甲', resultStoreId: '42', publicPhone: null, storeTypeCode: null, reviewReason: '同店',
+    }
+    const entry = { eventId: '100', type: 'APPROVED', actor: '审核甲', time: lead.reviewedAt!, reason: '同店',
+      admission: 'LINKED' as const, resultId: '42', currentApproval: true, lead }
+    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:lead:read', 'crm:lead:review'] })
+    vi.mocked(crmStoreApi.reviewHistory).mockResolvedValue({ items: [entry], total: 1, submitters: ['销售甲'], reviewers: ['审核甲'] })
+    await mountPage('leads')
+    await wrapper!.get('input[type="radio"][value="history"]').setValue(true)
+    await flushPromises()
+    expect(wrapper!.text()).toContain('关联已有门店')
+    await wrapper!.get('input[aria-label="门店名称或地址"]').setValue('联营')
+    await wrapper!.findAll('button').find(b => b.text() === '查询')!.trigger('click')
+    await flushPromises()
+    expect(crmStoreApi.reviewHistory).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '联营', page: 1 }))
+    vi.spyOn(ElMessageBox, 'prompt').mockResolvedValueOnce({ value: '误选已有门店', action: 'confirm' } as Awaited<ReturnType<typeof ElMessageBox.prompt>>)
+    await wrapper!.findAll('button').find(b => b.text() === '撤销通过')!.trigger('click')
+    await flushPromises()
+    expect(crmStoreApi.revokeApproval).toHaveBeenCalledWith(entry, '误选已有门店')
+  })
+  it('维护中按权限展示删除并先核对关联业务', async () => {
+    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:store:library-read','crm:store:manage','crm:store:archive'] })
+    vi.mocked(crmStoreApi.deletionImpact).mockResolvedValue({ business: ['客户归属 1 条'] })
+    const alert = vi.spyOn(ElMessageBox, 'alert').mockResolvedValueOnce('confirm' as Awaited<ReturnType<typeof ElMessageBox.alert>>)
+    await mountPage('library')
+    await wrapper!.findAll('button').find(b => b.text() === '维护')!.trigger('click')
+    await flushPromises()
+    const remove = [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === '删除门店')
+    expect(remove).toBeTruthy()
+    remove!.click()
+    await flushPromises()
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('客户归属 1 条'), '暂不能删除')
+    expect(crmStoreApi.archive).not.toHaveBeenCalled()
   })
   it('提报接口契约不匹配时保留可用空表，不让旧响应破坏页面', async () => {
     vi.mocked(crmStoreApi.leads).mockResolvedValue(

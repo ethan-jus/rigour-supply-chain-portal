@@ -556,11 +556,11 @@
                   </span>
                 </el-tooltip>
                 <el-button
-                  v-if="view === 'ALL' && can('crm:store:manage')"
+                  v-if="view === 'ALL' && can('crm:store:manage') && (row.recordStatus !== 'DELETED' || can('crm:store:archive'))"
                   link
                   type="primary"
-                  @click="openEdit(row as StoreRow)"
-                  >维护</el-button
+                  @click="row.recordStatus === 'DELETED' ? changeArchive(row as StoreRow, true) : openEdit(row as StoreRow)"
+                  >{{ row.recordStatus === 'DELETED' ? '恢复' : '维护' }}</el-button
                 >
                 <template v-if="view === 'COOPERATED'">
                   <el-button
@@ -630,9 +630,12 @@
           ><el-radio-button :value="false">我的提报</el-radio-button
           ><el-radio-button v-if="can('crm:lead:review')" :value="true"
             >待我审核</el-radio-button
+          ><el-radio-button v-if="can('crm:lead:review')" value="history">审核记录</el-radio-button
           ></el-radio-group
         ><span class="muted">手动提报通过后进入公海，退回后可修改重提</span>
       </div>
+      <CrmLeadHistory v-if="reviewMode === 'history'" :key="historyVersion" @detail="viewLead" />
+      <template v-else>
       <OrderRegisterFilterCard
         class="lead-filters"
         :loading="loading"
@@ -770,6 +773,7 @@
           @current-change="loadLeads"
         />
       </footer>
+      </template>
     </div>
 
     <div v-if="view === 'COVERAGE'" v-loading="loading" class="coverage-surface">
@@ -999,7 +1003,8 @@
           <el-button v-if="canChangeStatus(selected)" @click="statusEditing = selected"
             >维护经营状态</el-button
           >
-          <el-button v-if="view === 'ALL' && can('crm:store:manage')" @click="openEdit(selected)"
+          <el-button v-if="view === 'ALL' && can('crm:store:manage') && selected.recordStatus === 'DELETED' && can('crm:store:archive')" @click="changeArchive(selected, true)">恢复门店</el-button>
+          <el-button v-if="view === 'ALL' && can('crm:store:manage') && selected.recordStatus !== 'DELETED'" @click="openEdit(selected)"
             >维护资料</el-button
           ><el-button
             v-if="
@@ -1036,7 +1041,7 @@
     <CrmStoreLeadReview
       v-if="reviewing"
       :lead="reviewing.lead"
-      :review-mode="reviewMode"
+      :review-mode="!!reviewMode"
       :approve="reviewing.approve"
       :read-only="reviewing.readOnly"
       :can-request-review="!reviewMode && can('crm:lead:create')"
@@ -1060,6 +1065,8 @@
     <CrmStoreEditor
       v-if="editing"
       :store="editing"
+      :can-remove="can('crm:store:archive')"
+      @remove="changeArchive(editing, false)"
       :store-types="storeTypes"
       :statuses="businessStatuses"
       @close="editing = null"
@@ -1097,6 +1104,7 @@ import CrmWecomOverview from './CrmWecomOverview.vue'
 import type { ContactView } from '@/api/core/crm-store-contacts'
 import CrmStoreIntake from './CrmStoreIntake.vue'
 import CrmStoreStatusEditor from './CrmStoreStatusEditor.vue'
+import CrmLeadHistory from './CrmLeadHistory.vue'
 import CrmStoreLeadReview from './CrmStoreLeadReview.vue'
 import {
   crmStoreApi,
@@ -1189,7 +1197,7 @@ const filters = reactive({
   protection: '',
 })
 const team = ref(false),
-  reviewMode = ref(false),
+  reviewMode = ref<boolean | 'history'>(false),
   pageSize = ref(20),
   nextCursor = ref<string | null>(null),
   pageIndex = ref(0),
@@ -1246,7 +1254,7 @@ const effectiveView = computed<StoreView>(() =>
   view.value === 'MINE' && team.value ? 'TEAM' : view.value,
 )
 const contactView = computed<ContactView | null>(() => {
-  if (!selected.value || effectiveView.value === 'PUBLIC') return null
+  if (!selected.value || selected.value.recordStatus === 'DELETED' || effectiveView.value === 'PUBLIC') return null
   if (can('crm:store:manage')) return 'ALL'
   if (isOwnStore(selected.value) && can('crm:pool:private-read')) return 'MINE'
   if (effectiveView.value === 'TEAM' && can('crm:pool:team-read')) return 'TEAM'
@@ -1273,6 +1281,7 @@ const recordStatusLabels: Record<string, string> = {
   ACTIVE: '正常',
   SUSPENDED: '已停用',
   CLOSED: '已关闭档案',
+  DELETED: '已删除',
   MERGED: '已合并',
 }
 const phaseGuidance: Record<string, string> = {
@@ -1288,6 +1297,9 @@ const leadLabels: Record<string, string> = {
 }
 const eventLabels: Record<string, string> = {
   FILE_IMPORTED: '门店资料导入',
+  STORE_DELETED: '删除门店',
+  STORE_RESTORED: '恢复门店',
+  APPROVAL_REVOKED: '撤销通过',
   SOURCE_CLASSIFICATION_APPLIED: '按来源补齐行业分类',
   SOURCE_CLASSIFICATION_REVIEW_REQUIRED: '来源分类待核验',
   PROFILE_UPDATED: '门店资料修改',
@@ -1769,8 +1781,15 @@ function resetLeads() {
   Object.assign(leadFilters, { keyword: '', status: '' })
   return searchLeads()
 }
+const historyVersion = ref(0)
 async function loadLeads() {
   const generation = ++loadGeneration
+  if (reviewMode.value === 'history') {
+    loading.value = false
+    error.value = ''
+    historyVersion.value++
+    return
+  }
   loading.value = true
   error.value = ''
   try {
@@ -1875,6 +1894,31 @@ async function onStatusSaved() {
   await loadRows()
 }
 const editing = ref<StoreRow | null>(null)
+const changingArchive = ref(false)
+async function changeArchive(row: StoreRow | null, restore: boolean) {
+  if (!row || changingArchive.value || !can('crm:store:manage') || !can('crm:store:archive')) return
+  changingArchive.value = true
+  const action = restore ? '恢复门店' : '删除门店'
+  try {
+    const { business } = await crmStoreApi.deletionImpact(row.id)
+    if (!restore && business.length) {
+      await ElMessageBox.alert(`「${row.name}」涉及${business.join('、')}，请先核对关联业务。`, '暂不能删除')
+      return
+    }
+    const impact = restore ? '恢复后可在正常名录中查到。' : '未发现关联业务。删除后将从正常名录和销售作业入口移除，可在名录筛选「已删除」后恢复。'
+    const { value } = await ElMessageBox.prompt(`「${row.name}」${impact}请填写原因。`, action, {
+      inputType: 'textarea', inputValidator: (v: string) => (!!v?.trim() && v.trim().length <= 500) || '请填写 1 至 500 字原因',
+      confirmButtonText: action,
+    })
+    await crmStoreApi.archive(row, restore, value.trim())
+    editing.value = null
+    detailOpen.value = false
+    ElMessage.success(restore ? '门店已恢复' : '门店已删除')
+    await search()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e))
+  } finally { changingArchive.value = false }
+}
 function openEdit(row: StoreRow) {
   if (view.value !== 'ALL' || !can('crm:store:manage')) return
   editing.value = { ...row }
