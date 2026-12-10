@@ -110,6 +110,8 @@ export interface StoreMapResult {
   level: 'PROVINCE' | 'PREFECTURE' | 'COUNTY' | 'STORE'
 }
 export interface StoreLead {
+  existingStoreId?: string | null
+  existingStoreView?: 'PUBLIC' | 'MINE' | null
   storefrontReviewAvailable?: boolean
   hasStorefrontPhoto?: boolean
   id: string
@@ -171,6 +173,7 @@ export interface StoreLeadReview {
   distinctConfirmed?: boolean
 }
 export interface StoreLeadCommand {
+  amapPoiId?: string
   requestId: string
   name: string
   address: string

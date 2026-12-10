@@ -42,7 +42,7 @@
     <el-descriptions v-if="readOnly" :column="1" border class="submission-facts">
       <el-descriptions-item label="数据来源">手动提报</el-descriptions-item>
       <el-descriptions-item label="审核状态">{{
-        lead.storefrontReviewAvailable ? '门头未核验通过' : (leadStatusLabels[lead.status] ?? lead.status)
+        lead.storefrontReviewAvailable ? '待补证' : (leadStatusLabels[lead.status] ?? lead.status)
       }}</el-descriptions-item>
       <el-descriptions-item label="提交时间">{{ time(lead.submittedAt) }}</el-descriptions-item>
       <el-descriptions-item label="审核时间">{{ time(lead.reviewedAt) }}</el-descriptions-item>

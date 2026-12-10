@@ -701,7 +701,7 @@
                       ? 'warning'
                       : 'info'
                 "
-                >{{ row.storefrontReviewAvailable ? '门头未核验通过' : (leadLabels[row.status] ?? row.status) }}</el-tag
+                >{{ row.storefrontReviewAvailable ? '待补证' : (leadLabels[row.status] ?? row.status) }}</el-tag
               ></template
             ></el-table-column
           >
