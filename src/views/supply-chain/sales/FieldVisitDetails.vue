@@ -55,7 +55,7 @@
         <p v-else-if="loadingRecordings" class="visit-muted" role="status">正在读取录音</p>
         <VisitRecordingPlayer v-else-if="canAudio && clips.length" :visit="visit.id" :store="visit.store || '本次拜访'" :active="true" :total-millis="visit.playbackMillis ?? null" />
         <p v-else class="visit-muted">{{ visit.files ? '录音已同步' : '暂无已同步录音' }}</p>
-        <RecordingVoiceSummary v-if="canAudio && clips.length" :activity="voiceActivity" />
+        <RecordingVoiceSummary v-if="canAudio && clips.length" :activity="recordingEvidence?.voiceActivity" :enabled="recordingEvidence?.voiceActivityEnabled" />
       </section>
 
       <section aria-labelledby="visit-rule-title">
@@ -154,7 +154,7 @@ import {
   visitRecordings,
   type FieldworkCase,
   type RecordingClip,
-  type RecordingVoiceActivity,
+  type VisitRecordings,
 } from '@/api/core/sales-fieldwork-review'
 import { displayDateTime } from '@/utils/business-date'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
@@ -194,7 +194,7 @@ const contactResult = computed(
 )
 const evidence = ref<TrackVisit | null>(null)
 const clips = ref<RecordingClip[]>([])
-const voiceActivity = ref<RecordingVoiceActivity | null>(null)
+const recordingEvidence = ref<VisitRecordings | null>(null)
 const loadingRecordings = ref(false)
 const recordingError = ref('')
 const casesOpen = ref(false)
@@ -241,7 +241,7 @@ watch(
   () => [props.visit?.id, props.visit?.files, auth.user?.id, auth.user?.tenantId, canAudio.value],
   async (_value, _oldValue, onCleanup) => {
     clips.value = []
-    voiceActivity.value = null
+    recordingEvidence.value = null
     recordingError.value = ''
     loadingRecordings.value = false
     if (!props.visit?.files || !canAudio.value) return
@@ -252,7 +252,7 @@ watch(
       const data = await visitRecordings(props.visit.id, request.signal)
       if (!request.signal.aborted) {
         clips.value = data.clips.filter((clip) => clip.uploadStatus === 'RECEIVED')
-        voiceActivity.value = data.voiceActivity ?? null
+        recordingEvidence.value = data
       }
     } catch (error) {
       if (!request.signal.aborted)

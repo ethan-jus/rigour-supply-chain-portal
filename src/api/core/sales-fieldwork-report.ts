@@ -88,7 +88,9 @@ export interface ReportOption {
 export interface ReportDepartment extends ReportOption {
   parentId: string | null
 }
+export interface RosterMember { code: string; name: string; department: string | null; position: string; profileId: string | null }
 export interface DailyReport {
+  rosterMembers?: RosterMember[]
   date: string
   asOf: string
   total: number
@@ -110,6 +112,7 @@ export interface ReportFilters {
   status?: string
   employeeCode?: string
   pendingOnly?: boolean
+  teamRoster?: boolean
   riskQueue?: boolean
   sort?: string
   ascending?: boolean
@@ -136,6 +139,7 @@ export interface LedgerFilters {
   size?: number
 }
 export interface ReportLedger {
+  voiceSimulation?: { measured: number; over30: number; over50: number; over70: number } | null
   assessmentCounts?: Record<string, number>
   storeRegions?: Record<string, string>
   storeVisitCounts?: Record<string, { storeVisits: number; salespersonVisits: number }>

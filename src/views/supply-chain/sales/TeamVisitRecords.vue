@@ -7,6 +7,7 @@
       @reset="reset"
     >
       <template #actions>
+        <el-button v-if="auth.hasPermission('sales:risk:read')" @click="openVoiceReview">无人声超限复核</el-button>
         <button
           v-if="q('fromBoard') === '1' && canBoard"
           type="button"
@@ -81,6 +82,7 @@
               placeholder="全部状态"
               aria-label="核验状态"
             >
+              <el-option v-if="auth.hasPermission('sales:risk:read')" label="仅因无人声超限未通过" value="VOICE_ONLY" />
               <el-option
                 v-for="(label, value) in assessmentNames"
                 :key="value"
@@ -116,6 +118,7 @@
       </template>
     </OrderRegisterFilterCard>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
+    <p v-if="assessment === 'VOICE_ONLY' && data?.voiceSimulation">当前范围内，其他条件通过且人声分析完整的拜访共 {{ data.voiceSimulation.measured }} 笔。按 30%、50%、70% 上限试算，分别拦下 {{ data.voiceSimulation.over30 }}、{{ data.voiceSimulation.over50 }}、{{ data.voiceSimulation.over70 }} 笔。下表列出原判仅因无人声超限未通过的拜访。</p>
     <el-card shadow="never" class="list-card" v-loading="busy" aria-label="拜访记录">
       <div
         ref="ledgerPanel"
@@ -257,6 +260,8 @@
                   :title="visitAssessmentReason(row)"
                   >{{ visitAssessmentReason(row) }}</small
                 >
+                <button v-if="assessment === 'VOICE_ONLY' && auth.hasPermission('crm:store:visit-review') && row.recordingRiskReview !== 'PENDING'" type="button" class="field-link" :disabled="openingReview !== ''" @click="submitVoiceReview(row.id)">发起复核</button>
+                <small v-else-if="assessment === 'VOICE_ONLY' && row.recordingRiskReview === 'PENDING'">已进入待处理队列</small>
               </td>
               <td v-if="canMap">
                 <button
@@ -333,6 +338,7 @@ import {
 import { useNavigationStore } from '@/stores/navigation'
 import { useAuthStore } from '@/stores/auth'
 import VisitRecordingPlayer from './VisitRecordingPlayer.vue'
+import { startVoiceReview } from '@/api/core/visit-verification'
 import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import FieldPhotoThumbnail from './FieldPhotoThumbnail.vue'
 import { fieldClock } from '@/api/core/sales-fieldwork'
@@ -380,7 +386,7 @@ const typeFilter = ref<'FIRST' | 'RETURN' | ''>('')
 const desc = ref(false)
 const employeeCode = computed(() => q('employeeCode'))
 const assessment = computed(() =>
-  Object.hasOwn(assessmentNames, q('assessment')) ? q('assessment') : '',
+  (Object.hasOwn(assessmentNames, q('assessment')) || q('assessment') === 'VOICE_ONLY' && auth.hasPermission('sales:risk:read')) ? q('assessment') : '',
 )
 const page = computed(() => Math.max(1, Math.min(100000, Math.floor(Number(q('page'))) || 1)))
 const size = computed(() =>
@@ -453,6 +459,21 @@ function changeQuery(query: Record<string, string | undefined>, replace = false)
   })
 }
 
+const openingReview = ref('')
+async function submitVoiceReview(capture: string) {
+  if (openingReview.value) return
+  openingReview.value = capture
+  try { await startVoiceReview(capture); ledgerRevision.value++ }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : '发起复核失败，请刷新重试' }
+  finally { openingReview.value = '' }
+}
+function openVoiceReview() {
+  const today = Date.now()
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
+  status.value = 'VOICE_ONLY'
+  range.value = [date.format(today - 6 * 86400000), date.format(today)]
+  search()
+}
 function search() {
   void changeQuery({
     from: range.value?.[0],

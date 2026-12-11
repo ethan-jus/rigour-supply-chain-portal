@@ -1,6 +1,6 @@
 <template>
-  <el-button v-if="canPhoto || canAudio" link type="primary" @click="openEvidence"
-    >查看采集证据</el-button
+  <el-button v-if="canPhoto || canAudio" link type="primary" @click="listenOnOpen ? listenForReview() : openEvidence()"
+    >{{ listenOnOpen ? '试听申诉录音' : '查看采集证据' }}</el-button
   >
   <el-dialog v-model="open" title="拜访采集证据" width="640px" :fullscreen="expanded" append-to-body @closed="clear">
 
@@ -29,7 +29,8 @@
     <section v-if="canAudio && recordings">
       <h4>拜访录音<span v-if="playback"> · {{ audioClock(playback.durationMs) }}</span></h4>
       <p v-if="!recordings.clips.length">尚未上传录音</p>
-      <RecordingVoiceSummary v-else :activity="recordings.voiceActivity" />
+      <p v-if="listenOnOpen && heard && playback" role="status">已完成试听，可以关闭录音并提交处理结果。</p>
+      <RecordingVoiceSummary v-else :activity="recordings.voiceActivity" :enabled="recordings.voiceActivityEnabled" />
       <template v-if="audioReviewRequired && recordings.voiceActivity">
         <el-button v-if="longestRange" link type="primary" :disabled="!!loadingMedia" @click="playPeriod(longestRange.period)">
           试听无人声片段 · {{ audioClock(longestRange.start) }}
@@ -63,7 +64,7 @@ import { apiClient } from '@/api/core/client'
 import RecordingVoiceSummary from '../sales/RecordingVoiceSummary.vue'
 import RecordingSilenceRisk from '../sales/RecordingSilenceRisk.vue'
 import { useWorkspaceMediaVisibility } from '@/utils/background-media'
-const props = defineProps<{ captureId: string; permissions: string[]; audioReviewRequired?: boolean }>()
+const props = defineProps<{ captureId: string; permissions: string[]; audioReviewRequired?: boolean; listenOnOpen?: boolean }>()
 const emit = defineEmits<{ listened: [version: string] }>()
 interface Photos {
   requiredStorefrontPhotoCount: number
@@ -93,6 +94,7 @@ const longestRange = computed(() => riskRanges.value.reduce<(typeof riskRanges.v
   (best, range) => !best || range.end - range.start > best.end - best.start ? range : best, null))
 let seekMs: number | null = null
 let heardVersion = ''
+const heard = ref(false)
 const lines = computed(() => recordingTranscript(analysis.value, playback.value))
 const expanded = ref(false)
 const urls = ref<Record<string, string>>({})
@@ -105,6 +107,7 @@ function clear() {
   generation++
   seekMs = null
   heardVersion = ''
+  heard.value = false
   evidenceRequest?.abort()
   evidenceRequest = undefined
   Object.values(urls.value).forEach((url) => URL.revokeObjectURL(url))
@@ -117,7 +120,7 @@ function clear() {
   loadingMedia.value = ''
   loading.value = false
 }
-async function openEvidence() {
+async function openEvidence(listen = false) {
   clear()
   error.value = ''
   open.value = true
@@ -139,19 +142,32 @@ async function openEvidence() {
         recordings.value = value
         if (value.clips.length) {
           const audio = await prepareRecording(props.captureId, signal)
-          if (current === generation) playback.value = audio
+          if (current === generation) {
+            playback.value = audio
+            if (listen) {
+              seekMs = longestRange.value?.start ?? 0
+              await loadMedia(audio.version, 'audio')
+              await nextTick()
+              if (current === generation && player.value && player.value.readyState >= 1) startAtPeriod()
+            }
+          }
         }
       }),
     )
   if(canAudio.value) jobs.push(visitAnalysis(props.captureId, signal).then(value=>{if(current===generation)analysis.value=value}))
   const results = await Promise.allSettled(jobs)
   if (current !== generation) return
-  error.value = results
+  const failures = results
     .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     .map((r) => message(r.reason))
     .join('；')
+  if (failures) error.value = [error.value, failures].filter(Boolean).join('；')
   loading.value = false
 }
+function listenForReview() {
+  if (canAudio.value) void openEvidence(true)
+}
+defineExpose({ listenForReview })
 async function loadMedia(id: string, kind: 'photo' | 'audio') {
   if ((kind === 'photo' && !canPhoto.value) || (kind === 'audio' && !canAudio.value)) return
   const current = generation
@@ -192,6 +208,7 @@ function reportListening() {
     const start = audio.played.start(i) * 1000, end = audio.played.end(i) * 1000
     if (end > start && (riskRanges.value.length === 0 || riskRanges.value.some(range => start < range.end && end > range.start))) {
       heardVersion = version
+      heard.value = true
       emit('listened', version)
       return
     }

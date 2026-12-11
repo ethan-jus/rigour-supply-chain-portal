@@ -57,7 +57,9 @@
               <el-form-item label="录音来源" class="audio-source"><el-radio-group v-model="form.captureRules.allowRecordingImport" class="audio-sources" aria-label="录音来源"><el-radio-button :value="false">仅 APP 现场录音</el-radio-button><el-radio-button :value="true">允许导入录音</el-radio-button></el-radio-group></el-form-item>
               <div class="number-grid two-columns">
                 <el-form-item label="有效拜访最低录音时长" prop="policy.minimumRecordingSeconds"><div class="number-field"><el-input-number v-model="minimumRecordingMinutes" :min="0" :max="480" :controls="false" :disabled="!form.recordingEnabled" aria-label="有效拜访最低录音时长" /><span>分钟</span></div><p class="field-note">累计本次拜访核实录到的时间，中断期间不计时。0 表示不设时长门槛。</p></el-form-item>
-                <el-form-item label="无人声占比上限" prop="policy.captureRules.maximumNoSpeechPercent"><div class="number-field"><el-input-number v-model="form.captureRules.maximumNoSpeechPercent" :min="0" :max="100" :precision="0" :controls="false" :disabled="!form.recordingEnabled" aria-label="无人声占比上限" /><span>%</span></div><p class="field-note">录音时长达标后，再按整次拜访计算。无人声占比超过上限时不计入有效拜访，等于上限通过此项。</p></el-form-item>
+                <div class="toggle-row"><label for="voice-gate">无人声超限时判拜访无效</label><el-switch id="voice-gate" :model-value="voiceGateEnabled(form)" :disabled="!form.recordingEnabled" @update:model-value="v => form.captureRules.enforceNoSpeechLimit = Boolean(v)" /></div>
+                <el-button v-if="form.recordingEnabled && form.captureRules.enforceNoSpeechLimit == null && form.captureRules.maximumNoSpeechPercent === 0" text type="primary" @click="form.captureRules.enforceNoSpeechLimit = false">仅启用风控统计</el-button>
+                <el-form-item v-if="voiceGateEnabled(form)" label="最多允许多少时间无人说话" prop="policy.captureRules.maximumNoSpeechPercent"><div class="number-field"><el-input-number v-model="form.captureRules.maximumNoSpeechPercent" :min="0" :max="100" :precision="0" :controls="false" :disabled="!form.recordingEnabled" aria-label="无人声占比上限" @change="form.captureRules.enforceNoSpeechLimit = true" /><span>%</span></div><p class="field-note">以 10 分钟录音为例，最多允许 {{ Math.floor((form.captureRules.maximumNoSpeechPercent ?? 0) / 10) }} 分 {{ ((form.captureRules.maximumNoSpeechPercent ?? 0) * 6) % 60 }} 秒无人说话，超过即判无效。</p></el-form-item>
                 <el-form-item label="录音中断上限" prop="policy.maximumClipGapSeconds"><div class="number-field"><el-input-number v-model="form.maximumClipGapSeconds" :min="0" :max="3600" :controls="false" :disabled="!form.recordingEnabled" aria-label="录音中断上限" /><span>秒</span></div><p class="field-note">0 表示不限中断时长。大于 0 时，单次中断超过所设秒数需复核。恢复后录音继续累计。</p></el-form-item>
               </div>
               <p class="clip-note"><el-icon><Microphone /></el-icon><span>现场录音自动保存并支持断网补传，短录音也会保留；每次拜访展示一份完整录音。</span></p>
@@ -88,6 +90,7 @@
       <div class="diff-heading">本次修改<span>{{ changes.length }} 项</span></div>
       <ul class="change-list"><li v-for="change in changes" :key="change.key"><span>{{ change.label }}</span><div><span class="previous-value">{{ change.previous }}</span><el-icon aria-label="变更为"><ArrowRight /></el-icon><strong>{{ change.value }}</strong></div></li></ul>
       <p class="review-notice">新开始的拜访使用新版本。进行中与历史拜访保留原规则。</p>
+      <el-alert v-if="form.recordingEnabled && voiceGateEnabled(form) && form.captureRules.maximumNoSpeechPercent === 0" title="上限为 0%，检测到任何无人声时段都会判无效。" type="warning" :closable="false" />
       <template #footer><el-button :disabled="saving" @click="reviewOpen = false">返回编辑</el-button><el-button type="primary" :loading="saving" :disabled="!canPublish || !dirty || needsRecheck" @click="publish">发布新版本</el-button></template>
     </el-drawer>
     <el-dialog v-model="renameOpen" title="编辑规则名称" width="440px" class="visit-policy-dialog" :close-on-click-modal="false">
@@ -110,7 +113,7 @@ import { useAuthStore } from '@/stores/auth'
 import { salesVisitPolicyApi, type VisitPolicy, type VisitPolicyVersion } from '@/api/core/sales-visit-policy'
 import CrmPoolPolicyEditor from '../crm/CrmPoolPolicyEditor.vue'
 import SalesFieldPolicy from './SalesFieldPolicy.vue'
-import { copyVisitPolicy, policyChanges, policyFields, policyScope } from './visit-policy-editor'
+import { voiceGateEnabled, copyVisitPolicy, policyChanges, policyFields, policyScope } from './visit-policy-editor'
 
 const ruleArea = ref('visit')
 const auth = useAuthStore()
@@ -121,7 +124,7 @@ const policyCode = ref('VISIT-DEFAULT'), version = ref(0), scopeType = ref('ALL'
 const history = ref<VisitPolicyVersion[]>([]), baseline = ref<VisitPolicyVersion | null>(null), detail = ref<VisitPolicyVersion | null>(null)
 const activeTab = ref('settings'), reviewOpen = ref(false), formRef = ref<FormInstance>(), scrollArea = ref<HTMLElement>()
 const renameOpen = ref(false), nameDraft = ref(''), nameError = ref('')
-const form = reactive<VisitPolicy>({ id: '', radiusMeters: 200, minimumDwellMinutes: 10, requiredPhotoCount: 1, recordingEnabled: true, minimumRecordingSeconds: 600, maximumClipGapSeconds: 0, aiAsrEnabled: true, aiRelevanceEnabled: true, aiDuplicateEnabled: true, aiAutoConfirmThreshold: null, captureRules: { maximumNoSpeechPercent: 50, requireLocationOnOpen: false, maximumLocationAccuracyMeters: 50, requireVoiceEnrollment: true, automaticRecording: true, allowPhotoImport: false, allowRecordingImport: false, automaticCheckout: true, automaticCheckoutRadiusMeters: 500 } })
+const form = reactive<VisitPolicy>({ id: '', radiusMeters: 200, minimumDwellMinutes: 10, requiredPhotoCount: 1, recordingEnabled: true, minimumRecordingSeconds: 600, maximumClipGapSeconds: 0, aiAsrEnabled: true, aiRelevanceEnabled: true, aiDuplicateEnabled: true, aiAutoConfirmThreshold: null, captureRules: { enforceNoSpeechLimit: false, maximumNoSpeechPercent: 50, requireLocationOnOpen: false, maximumLocationAccuracyMeters: 50, requireVoiceEnrollment: true, automaticRecording: true, allowPhotoImport: false, allowRecordingImport: false, automaticCheckout: true, automaticCheckoutRadiusMeters: 500 } })
 const initialPolicy = copyVisitPolicy(form)
 const minimumRecordingMinutes = computed({
   get: () => Number.isFinite(form.minimumRecordingSeconds) ? form.minimumRecordingSeconds / 60 : undefined,

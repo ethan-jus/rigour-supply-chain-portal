@@ -37,7 +37,7 @@ export function voiceReviewLabel(reason: RecordingVoiceActivity['reviewReason'])
   if (reason === 'HIGH_NO_SPEECH') return '无人声占比偏高'
   return ''
 }
-export interface VisitRecordings { voiceActivity?: RecordingVoiceActivity | null; clips:RecordingClip[]; recordingDurationMs?:number|null; silence?:RecordingSilence|null }
+export interface VisitRecordings { voiceActivityEnabled?: boolean | null; voiceActivity?: RecordingVoiceActivity | null; clips:RecordingClip[]; recordingDurationMs?:number|null; silence?:RecordingSilence|null }
 export interface RecordingPlayback { version:string; durationMs:number; parts:{clipId:string;offsetMs:number;durationMs:number}[] }
 // The player joins files without the wall-clock gaps between recordings.
 export function silentPlaybackRanges(recordings: VisitRecordings, playback: RecordingPlayback) {

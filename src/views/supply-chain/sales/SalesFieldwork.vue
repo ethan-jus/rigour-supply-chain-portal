@@ -664,7 +664,7 @@ const rosterSort = computed(() => q('rosterSort') || 'created')
 const rosterAscending = computed(() => q('rosterAscending') === '1')
 const requestFilters = computed(() => tab.value === 'overview'
   ? {
-      ...reportFilters.value, sort: rosterSort.value, ascending: rosterAscending.value,
+      ...reportFilters.value, teamRoster: true, sort: rosterSort.value, ascending: rosterAscending.value,
       checkInFrom: q('checkInFrom') || undefined, checkInTo: q('checkInTo') || undefined,
       visitResult: q('visitResult') || undefined,
     }

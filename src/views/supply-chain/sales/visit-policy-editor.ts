@@ -1,5 +1,9 @@
 import type { VisitPolicy } from '@/api/core/sales-visit-policy'
 
+export function voiceGateEnabled(policy: VisitPolicy) {
+  return policy.captureRules.enforceNoSpeechLimit ?? (policy.captureRules.maximumNoSpeechPercent ?? 50) > 0
+}
+
 export function copyVisitPolicy(policy: VisitPolicy): VisitPolicy {
   return {
     ...policy,
@@ -32,7 +36,8 @@ export function policyFields(name: string, policy: VisitPolicy) {
     { key: 'automaticRecording', label: '自动开始与停止', value: enabled(capture.automaticRecording) },
     { key: 'recordingImport', label: '录音来源', value: capture.allowRecordingImport ? '允许导入录音' : '仅 APP 现场录音' },
     { key: 'minimumRecordingSeconds', label: '有效拜访最低录音时长', value: policy.minimumRecordingSeconds === 0 ? '不设门槛' : `${Math.floor(policy.minimumRecordingSeconds / 60)} 分钟${policy.minimumRecordingSeconds % 60 ? ` ${policy.minimumRecordingSeconds % 60} 秒` : ''}` },
-    { key: 'maximumNoSpeechPercent', label: '无人声占比上限', value: (capture.maximumNoSpeechPercent ?? 50) + '%' },
+    { key: 'maximumNoSpeechPercent', label: '无人声超限时判拜访无效', value: voiceGateEnabled(policy) ? (capture.maximumNoSpeechPercent ?? 50) + '%' : '已关闭' },
+    { key: 'voiceMeasurement', label: '无人声统计', value: capture.enforceNoSpeechLimit == null && capture.maximumNoSpeechPercent === 0 ? '未启用' : '供风控查看' },
     { key: 'maximumClipGapSeconds', label: '录音中断上限', value: policy.maximumClipGapSeconds === 0 ? '不限中断（0 秒）' : `${policy.maximumClipGapSeconds} 秒` },
     { key: 'aiAsrEnabled', label: '录音转写', value: enabled(policy.aiAsrEnabled) },
   ]

@@ -1,6 +1,7 @@
 <template>
   <div class="voice-summary">
-    <template v-if="activity">
+    <span v-if="enabled === false">本次规则已关闭无人声占比核验</span>
+    <template v-else-if="activity">
       <strong v-if="activity.reviewReason">{{ voiceReviewLabel(activity.reviewReason) }} · 超过规则上限 {{ activity.maximumNoSpeechPercent }}%</strong>
       <span>无人声 {{ activity.noSpeechMs > 0 && activity.noSpeechMs < 1000 ? '不足 1 秒' : audioClock(activity.noSpeechMs) }}（{{ noSpeechPercentText(activity) }}）</span>
       <span>已分析录音 {{ audioClock(activity.measuredMs) }}</span>
@@ -11,7 +12,7 @@
 
 <script setup lang="ts">
 import { audioClock, noSpeechPercentText, voiceReviewLabel, type RecordingVoiceActivity } from '@/api/core/sales-fieldwork-review'
-defineProps<{ activity?: RecordingVoiceActivity | null }>()
+withDefaults(defineProps<{ activity?: RecordingVoiceActivity | null; enabled?: boolean | null }>(), { enabled: null })
 </script>
 
 <style scoped>

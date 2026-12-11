@@ -5,6 +5,7 @@ export interface VisitAppealRow { storeId:string; storeName:string; visitId:stri
 export interface VisitAppealQueue { items:VisitAppealRow[]; total:number; page:number; pageSize:number }
 const options={cacheBypass:true,errorFeedback:'inline' as const}
 export function readAppeals(status:string,page:number,pageSize:number,signal?:AbortSignal) { return apiClient.get<VisitAppealQueue>('/crm/visit-appeals',{...options,signal,params:{status,page,pageSize}}) }
+export function startVoiceReview(capture:string) { return apiClient.post(`/crm/visit-appeals/voice-reviews/${encodeURIComponent(capture)}`,{},options) }
 export function readVerification(store:string,visit:string) { return apiClient.get<VisitVerification>(`/crm/stores/${store}/visits/${visit}/verification`,options) }
 export function decideAppeal(store:string,visit:string,revision:number,decision:string,reason:string,reviewedRecordingVersion?:string) { return apiClient.post(`/crm/stores/${store}/visits/${visit}/review`,{revision,decision,reason,...(reviewedRecordingVersion ? {reviewedRecordingVersion} : {})},options) }
 export function appealDecision(value:string|null) {

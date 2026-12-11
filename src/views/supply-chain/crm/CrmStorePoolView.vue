@@ -1594,7 +1594,11 @@ async function reload() {
     const result = await crmStoreApi.context(effectiveView.value)
     if (generation !== loadGeneration) return
     context.value = result
-    if (view.value === 'LEADS') await loadLeads()
+    if (view.value === 'LEADS') {
+      if (initializeLeadTab || !can('crm:lead:review')) reviewMode.value = can('crm:lead:review')
+      initializeLeadTab = false
+      await loadLeads()
+    }
     else await search()
     if (typeof route.query.storeId === 'string' && isList.value) {
       try {
@@ -1861,7 +1865,11 @@ function openCreate() {
   createOpen.value = true
 }
 async function onIntakeSaved() {
-  if (view.value === 'LEADS') await loadLeads()
+  if (view.value === 'LEADS') {
+      if (initializeLeadTab || !can('crm:lead:review')) reviewMode.value = can('crm:lead:review')
+      initializeLeadTab = false
+      await loadLeads()
+    }
   else await loadRows()
 }
 async function navigateStore(target: StoreView, id?: string) {
@@ -1936,6 +1944,7 @@ async function onStoreSaved() {
   if (row && detailOpen.value && selected.value?.id === row.id) await openDetail(row)
   await loadRows()
 }
+let initializeLeadTab = true
 let activatedOnce = false
 watch(displayMode, (mode) => {
   if (mode === 'list' && context.value && isList.value) void loadRows()
@@ -1954,7 +1963,7 @@ watch(
     reviewing.value = null
     team.value = view.value==='MINE' && route.query.team==='1'
     columns.value = [...defaultColumns.value]
-    reviewMode.value = false
+    initializeLeadTab = true
     Object.keys(filters).forEach((key) => {
       filters[key as keyof typeof filters] = ''
     })

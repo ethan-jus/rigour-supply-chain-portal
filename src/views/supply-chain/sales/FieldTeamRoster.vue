@@ -7,10 +7,17 @@
         >{{ metric.label }}
       </dt>
       <dd>
-        <strong>{{ metric.value ?? '—' }}</strong> {{ metric.unit }}
+        <button v-if="'roster' in metric" type="button" class="field-link" @click="memberList = String(metric.roster)"><strong>{{ metric.value ?? '—' }}</strong> 人</button>
+        <template v-else><strong>{{ metric.value ?? '—' }}</strong> {{ metric.unit }}</template>
       </dd>
     </div>
   </dl>
+  <el-drawer :model-value="!!memberList" :title="memberList" @close="memberList = ''">
+    <el-table v-if="memberList" :data="shownMembers" empty-text="当前范围没有符合条件的人员">
+      <el-table-column prop="name" label="姓名" /><el-table-column prop="department" label="部门" />
+      <el-table-column prop="position" label="参与岗位" /><el-table-column label="外勤档案"><template #default="{ row }">{{ row.profileId ? '已建档' : '待开通' }}</template></el-table-column>
+    </el-table>
+  </el-drawer>
   <section class="field-panel team-list">
     <div class="field-table-wrap" role="region" aria-label="团队成员出勤与拜访进展" tabindex="0">
       <table class="field-table team-table">
@@ -115,7 +122,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
 import { fieldClock } from '@/api/core/sales-fieldwork'
 import { type DailyReport, type ReportEmployee } from '@/api/core/sales-fieldwork-report'
@@ -154,17 +161,26 @@ const columnHints: Record<string, string> = {
   门店里程: '按到访顺序累加相邻门店的坐标直线距离，不含签到到首店',
 }
 const rows = computed(() => props.report.items.map(teamMemberRow))
+const memberList = ref('')
+const shownMembers = computed(() => (props.report.rosterMembers ?? []).filter(m =>
+  memberList.value === '已建外勤档案' ? !!m.profileId : memberList.value === '待开通外勤' ? !m.profileId : true))
 const metrics = computed(() => {
   const { summary, total } = props.report
   const complete = rows.value.length === total
+  const positions = [...new Set(props.report.rosterMembers?.map(m => m.position) ?? [])].join('、')
+  const staffLabel = positions && positions !== '业务员' ? '在职外勤人员' : '在职业务员'
   return [
-    {
+    ...(props.report.rosterMembers ? [
+      { label: staffLabel, roster: staffLabel, value: props.report.rosterMembers.length },
+      { label: '已建外勤档案', roster: '已建外勤档案', value: props.report.rosterMembers.filter(m => m.profileId).length },
+      { label: '待开通外勤', roster: '待开通外勤', value: props.report.rosterMembers.filter(m => !m.profileId).length },
+    ].map(m => ({ ...m, unit: '人', icon: 'people', hint: '按查询日期统计，参与岗位：' + (positions || '当前范围无人') })) : [{
       label: '团队人数',
       value: summary.people,
       unit: '人',
       icon: 'people',
       hint: '当前筛选范围内的业务员',
-    },
+    }]),
     {
       label: '当日已签到',
       value:
@@ -201,7 +217,7 @@ const metrics = computed(() => {
 }
 .team-totals {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
   margin: 0;
   padding: 8px 0;
 }

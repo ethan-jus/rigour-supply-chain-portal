@@ -25,7 +25,7 @@
               <el-button v-else :icon="VideoPlay" :loading="mediaLoading" :disabled="!playback" @click="playAt(0)">播放</el-button>
               <el-tag v-if="analysis" type="info">{{ analysisState }}</el-tag>
             </div>
-            <RecordingVoiceSummary v-if="clips.length" :activity="voiceActivity" />
+            <RecordingVoiceSummary v-if="clips.length" :activity="recordingEvidence?.voiceActivity" :enabled="recordingEvidence?.voiceActivityEnabled" />
             <div v-if="transcript.length || failed" class="transcript-search"><el-input v-model="query" clearable :prefix-icon="Search" aria-label="搜索录音文字" placeholder="搜索录音文字" /><el-button v-if="failed && analysis?.processingEnabled && canRetry" :loading="retrying" @click="retry">重新转写</el-button></div>
             <p v-if="transcript.length && !hasNamedSales" class="evidence-note">{{ hasPossibleSales ? '有相近声纹，身份尚未确认。带片段号的说话人编号仅在该段内有效。' : '尚未匹配到已确认的销售声音。带片段号的说话人编号仅在该段内有效。' }}</p>
             <div class="transcript-lines"><button v-for="(line,index) in lines" :key="`${line.startMs}-${index}`" :class="{active:line.startMs<=currentMs&&line.endMs>currentMs}" @click="playAt(line.startMs)"><time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId,analysis?.speakers||[],line.localSpeakerId,line.clipIndex) }}：</strong><span>{{ line.text }}</span></button><p v-if="!transcript.length" class="evidence-note">{{ transcriptEmpty }}</p><p v-else-if="query && !lines.length" class="evidence-note">没有匹配的转写内容</p></div>
@@ -36,7 +36,7 @@
         <SalesVisitHistory v-else-if="inline && tab === 'history' && canRisk" :visit-id="visit.visitId" :from-fieldwork="fromFieldwork" through-visit @open-capture="emit('capture', $event)" />
         <div v-else-if="!inline" class="position-detail"><div><span>到店</span><strong>{{ fieldClock(visit.checkedInAt) }}</strong></div><div><span>离店</span><strong>{{ fieldClock(visit.checkedOutAt) }}</strong></div><div><span>停留</span><strong>{{ visit.dwellMinutes }}分钟</strong></div><div><span>门店坐标</span><strong>{{ visit.longitude==null?'未获得':`${visit.longitude}, ${visit.latitude}` }}</strong></div></div>
       <section v-if="inline && tab === 'rules' && canRisk" aria-label="核查事项">
-          <RecordingVoiceSummary v-if="canAudio && riskHasRecordings" :activity="voiceActivity" />
+          <RecordingVoiceSummary v-if="canAudio && riskHasRecordings" :activity="recordingEvidence?.voiceActivity" :enabled="recordingEvidence?.voiceActivityEnabled" />
           <p v-if="riskSignalError" role="alert">{{ riskSignalError }}</p>
           <el-alert v-if="caseError" :title="caseError" type="error" :closable="false" />
           <p v-else-if="extraLoading" role="status">正在读取核查事项…</p>
@@ -58,11 +58,11 @@ import { prepareRecording,recordingBlob,recordingTranscript,type RecordingPlayba
 import type { HistoryCapture } from '@/api/core/sales-fieldwork-evidence'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
 import RecordingVoiceSummary from './RecordingVoiceSummary.vue'
-import type { RecordingVoiceActivity } from '@/api/core/sales-fieldwork-review'
+import type { VisitRecordings } from '@/api/core/sales-fieldwork-review'
 const SalesVisitHistory=defineAsyncComponent(()=>import('./SalesVisitHistory.vue'))
 const props=defineProps<{visit:TrackVisit;employeeName:string;inline?:boolean;fromFieldwork?:boolean;totalMillis?:number|null}>(),emit=defineEmits<{back:[];history:[visit:TrackVisit];capture:[item:HistoryCapture];changed:[item:FieldworkCase]}>(),auth=useAuthStore()
 const panel = ref<HTMLElement | null>(null)
-const voiceActivity = ref<RecordingVoiceActivity | null>(null), riskHasRecordings = ref(false)
+const recordingEvidence = ref<VisitRecordings | null>(null), riskHasRecordings = ref(false)
 const riskSignalError = ref('')
 let audioRequested = false
 const tab=ref(props.inline ? 'content' : 'audio'),loading=ref(false),error=ref(''),caseError=ref(''),query=ref(''),analysis=ref<VisitAnalysis|null>(null),clips=ref<RecordingClip[]>([]),photos=ref<PhotoEvidence[]>([]),cases=ref<FieldworkCase[]>([])
@@ -109,10 +109,10 @@ watch([refreshPending, () => props.visit.visitId, owner], ([pending, visit], _, 
     try {
       const next = await visitAnalysis(visit, request.signal)
       if (request.signal.aborted) return
-      if (next.clips.some(c => c.status === 'SUCCEEDED') && !voiceActivity.value) {
+      if (next.clips.some(c => c.status === 'SUCCEEDED') && recordingEvidence.value?.voiceActivityEnabled !== false && !recordingEvidence.value?.voiceActivity) {
         try {
           const recordings = await visitRecordings(visit, request.signal)
-          if (!request.signal.aborted) voiceActivity.value = recordings.voiceActivity ?? null
+          if (!request.signal.aborted) recordingEvidence.value = recordings
         } catch { /* The transcript is available independently of the activity summary. */ }
       }
       if (!request.signal.aborted) analysis.value = next
@@ -126,12 +126,12 @@ const photoRequests=new Set<string>()
 function resetAudio(){mediaGeneration++;player.value?.pause();if(audioUrl.value)URL.revokeObjectURL(audioUrl.value);audioUrl.value='';currentMs.value=-1;seekTo=0;mediaLoading.value=false}
 function clearMedia(){mediaRequest.abort();mediaRequest=new AbortController();resetAudio();Object.values(photoUrls.value).forEach(URL.revokeObjectURL);photoUrls.value={};photoRequests.clear();loadingPhoto.value=''}
 async function load(){
-  voiceActivity.value = null; riskHasRecordings.value = false; riskSignalError.value = ''
+  recordingEvidence.value = null; riskHasRecordings.value = false; riskSignalError.value = ''
   const current=++generation;aborter?.abort();aborter=new AbortController();clearMedia();error.value='';caseError.value='';analysis.value=null;playback.value=null;clips.value=[];photos.value=[];cases.value=[];loading.value=true
   const errors:string[]=[]
   const tasks:Promise<void>[]=[]
   if(canAudio.value){
-    tasks.push(visitRecordings(props.visit.visitId,aborter.signal).then(recordings=>{if(current!==generation)return;voiceActivity.value=recordings.voiceActivity ?? null;clips.value=props.inline ? recordings.clips.filter(clip => clip.uploadStatus === 'RECEIVED').sort((a,b) => a.clipIndex-b.clipIndex) : recordings.clips;if(clips.value.length)return prepareRecording(props.visit.visitId,aborter!.signal).then(result=>{if(current===generation)playback.value=result})}).catch(e=>{errors.push(e instanceof Error?e.message:'录音读取失败')}))
+    tasks.push(visitRecordings(props.visit.visitId,aborter.signal).then(recordings=>{if(current!==generation)return;recordingEvidence.value=recordings;clips.value=props.inline ? recordings.clips.filter(clip => clip.uploadStatus === 'RECEIVED').sort((a,b) => a.clipIndex-b.clipIndex) : recordings.clips;if(clips.value.length)return prepareRecording(props.visit.visitId,aborter!.signal).then(result=>{if(current===generation)playback.value=result})}).catch(e=>{errors.push(e instanceof Error?e.message:'录音读取失败')}))
     tasks.push(visitAnalysis(props.visit.visitId,aborter.signal).then(result=>{if(current===generation)analysis.value=result}).catch(e=>{errors.push(e instanceof Error?e.message:'原文读取失败')}))
   }
   if(!props.inline && canPhotos.value)tasks.push(visitPhotos(props.visit.visitId,aborter.signal).then(result=>{if(current===generation)photos.value=result.photos}).catch(e=>{errors.push(e instanceof Error?e.message:'照片读取失败')}))
@@ -164,7 +164,7 @@ watch(tab, async (value, _, onCleanup) => {
         }).catch(e => { if (!request.signal.aborted) caseError.value = e instanceof Error ? e.message : '核查事项读取失败' }),
         canAudio.value && visitRecordings(props.visit.visitId, request.signal).then(recordings => {
           if (request.signal.aborted) return
-          voiceActivity.value = recordings.voiceActivity ?? null
+          recordingEvidence.value = recordings
           riskHasRecordings.value = recordings.clips.length > 0
         }).catch(() => { if (!request.signal.aborted) riskSignalError.value = '暂时无法读取录音人声分析结果' }),
       ])

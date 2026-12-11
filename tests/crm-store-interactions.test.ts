@@ -719,7 +719,8 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     })
     vi.mocked(crmStoreApi.leads).mockResolvedValue({ total: 1, items: [lead], page: 1, size: 20 })
     await mountPage('leads')
-    await wrapper!.get('input[type="radio"][value="true"]').setValue(true)
+    expect(crmStoreApi.leads).toHaveBeenNthCalledWith(1, expect.objectContaining({ review: true }))
+    expect((wrapper!.get('input[type="radio"][value="true"]').element as HTMLInputElement).checked).toBe(true)
     await flushPromises()
     expect(crmStoreApi.leads).toHaveBeenLastCalledWith(
       expect.objectContaining({ review: true, page: 1, status: undefined }),

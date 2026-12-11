@@ -79,6 +79,34 @@ describe('拜访规则编辑与发布', () => {
     await button('发布新版本')
     expect(mocks.publish.mock.calls[0]![3].maximumClipGapSeconds).toBe(0)
   })
+  it('独立开关显示已关闭，发布时保留转写和录音要求', async () => {
+    await start()
+    await wrapper.get('#voice-gate').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('input[aria-label="无人声占比上限"]').exists()).toBe(false)
+    await openReview()
+    expect(document.querySelector('.change-list')?.textContent).toContain('已关闭')
+    await button('发布新版本')
+    expect(mocks.publish.mock.calls[0]![3]).toMatchObject({
+      recordingEnabled: true, aiAsrEnabled: true, captureRules: { enforceNoSpeechLimit: false, maximumNoSpeechPercent: 50 },
+    })
+  })
+  it('旧版本关闭状态可单独升级为仅供风控统计', async () => {
+    mocks.list.mockResolvedValueOnce([{ ...fixture, policy: { ...fixture.policy, captureRules: { ...fixture.policy.captureRules, maximumNoSpeechPercent: 0 } } }])
+    await start()
+    await button('仅启用风控统计')
+    await openReview(); await button('发布新版本')
+    expect(mocks.publish.mock.calls[0]![3].captureRules).toMatchObject({ enforceNoSpeechLimit: false, maximumNoSpeechPercent: 0 })
+  })
+  it('开启并明确设为 0% 时警示并保存严格阈值', async () => {
+    await start()
+    const input = wrapper.get('input[aria-label="无人声占比上限"]')
+    await input.setValue('0'); await input.trigger('change')
+    await openReview()
+    expect(document.body.textContent).toContain('检测到任何无人声时段都会判无效')
+    await button('发布新版本')
+    expect(mocks.publish.mock.calls[0]![3].captureRules).toMatchObject({ enforceNoSpeechLimit: true, maximumNoSpeechPercent: 0 })
+  })
   it('无人声上限默认 50%，可独立修改并发布', async () => {
     await start()
     const input = wrapper.get('input[aria-label="无人声占比上限"]')
