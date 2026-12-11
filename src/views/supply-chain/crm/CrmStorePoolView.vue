@@ -632,9 +632,9 @@
             >待我审核</el-radio-button
           ><el-radio-button v-if="can('crm:lead:review')" value="history">审核记录</el-radio-button
           ></el-radio-group
-        ><span class="muted">手动提报通过后进入公海，退回后可修改重提</span>
+        ><span class="muted">{{ reviewMode === true ? '优先显示等待最久的提报' : '手动提报通过后进入公海，退回后可修改重提' }}</span>
       </div>
-      <CrmLeadHistory v-if="reviewMode === 'history'" :key="historyVersion" @detail="viewLead" />
+      <CrmLeadHistory :can-revoke="can('crm:lead:revoke')" v-if="reviewMode === 'history'" :key="historyVersion" @detail="viewLead" />
       <template v-else>
       <OrderRegisterFilterCard
         class="lead-filters"
@@ -715,6 +715,9 @@
               dateTime(row.submittedAt)
             }}</template></el-table-column
           >
+          <el-table-column v-if="reviewMode === true" label="已等待" width="110">
+            <template #default="{ row }">{{ waitTime(row.submittedAt) }}</template>
+          </el-table-column>
           <el-table-column label="审核时间" width="166"
             ><template #default="{ row }">{{ dateTime(row.reviewedAt) }}</template></el-table-column
           >
@@ -1454,6 +1457,13 @@ function typeName(code: string | null) {
 }
 function typePath(code: string | null) {
   return code ? (classificationCatalog.value.paths.get(code) ?? typeName(code)) : '未分类'
+}
+function waitTime(value: string | null) {
+  if (!value) return '—'
+  const minutes = Math.floor((Date.now() - Date.parse(value)) / 60_000)
+  if (!Number.isFinite(minutes)) return '—'
+  if (minutes < 1) return '不足 1 分钟'
+  return minutes < 60 ? minutes + ' 分钟' : Math.floor(minutes / 60) + ' 小时 ' + minutes % 60 + ' 分钟'
 }
 const dateTime = (value: string | null) =>
   value

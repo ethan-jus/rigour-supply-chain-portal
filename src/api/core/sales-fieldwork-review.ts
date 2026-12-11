@@ -1,7 +1,7 @@
 import { apiClient } from './client'
 export interface CaseEvent { id:string; type:string; decision:string|null; note:string; employeeStatement:boolean; createdAt:string }
 export interface FieldworkCase { id:string; salesProfileId:string; workDayId:string; visitId:string|null; kind:string; title:string; evidenceJson:string; status:string; version:number; detectedAt:string; updatedAt:string; events:CaseEvent[] }
-export interface TranscriptSegment { startMs:number; endMs:number; text:string; speakerId:number|null }
+export interface TranscriptSegment { startMs:number; endMs:number; text:string; speakerId:number|null; localSpeakerId?:number|null; clipIndex?:number }
 export interface RecordingAnalysis { clipId:string; clipIndex:number; status:string; transcript:string|null; segments:TranscriptSegment[]; summaryStatus:string; summary:string|null; summaryModel:string|null; errorCode:string|null; updatedAt:string }
 export interface VisitAnalysis { visitId:string; processingEnabled:boolean; clips:RecordingAnalysis[]; speakers:RecordingSpeaker[] }
 export interface RecordingClip {
@@ -67,7 +67,7 @@ export function recordingTranscript(analysis:VisitAnalysis|null,playback:Recordi
     const clip=analysis?.clips.find(c=>c.clipId===part.clipId)
     if(!clip)return []
     const lines=clip.segments.length ? clip.segments : clip.transcript ? [{startMs:0,endMs:part.durationMs,text:clip.transcript,speakerId:null}] : []
-    return lines.filter(line=>line.startMs<part.durationMs).map(line=>({...line,startMs:part.offsetMs+line.startMs,endMs:part.offsetMs+Math.min(part.durationMs,line.endMs)}))
+    return lines.filter(line=>line.startMs<part.durationMs).map(line=>({...line,clipIndex:clip.clipIndex,startMs:part.offsetMs+line.startMs,endMs:part.offsetMs+Math.min(part.durationMs,line.endMs)}))
   }) ?? []
 }
 export interface PhotoEvidence { evidenceId:string; captureSource:string; capturedAt:string; distanceToTargetMeters:number|null; evidenceStatus:string }
@@ -97,6 +97,7 @@ export function caseStatus(status:string) { return ({OPEN:'待核查',AWAITING_S
 export function audioClock(ms:number) { const seconds=Math.max(0,Math.floor(ms/1000)); return `${Math.floor(seconds/60).toString().padStart(2,'0')}:${(seconds%60).toString().padStart(2,'0')}` }
 
 export interface RecordingSpeaker { id:number; name:string; role:string }
-export function recordingSpeaker(id:number|null,speakers:RecordingSpeaker[]) {
+export function recordingSpeaker(id:number|null,speakers:RecordingSpeaker[],local?:number|null,clip?:number) {
+  if (id == null && local != null && clip != null) return `第${clip}段·说话人${local+1}`
   return speakers.find(s=>s.id===id)?.name || '待辨认'
 }

@@ -38,7 +38,7 @@
       <el-table-column label="处理时间" min-width="172"><template #default="{ row }">{{ formatTime(row.time) }}</template></el-table-column>
       <el-table-column prop="reason" label="处理意见" min-width="210" show-overflow-tooltip />
       <el-table-column label="操作" width="116"><template #default="{ row }">
-        <el-button v-if="row.currentApproval && (row.admission === 'CREATED' || row.admission === 'LINKED')" link type="danger" :disabled="correcting" @click="revoke(row as ReviewEntry)">撤销通过</el-button>
+        <el-button v-if="canRevoke && row.currentApproval && (row.admission === 'CREATED' || row.admission === 'LINKED')" link type="danger" :disabled="correcting" @click="revoke(row as ReviewEntry)">撤销通过</el-button>
         <span v-else-if="row.currentApproval">需人工核对</span><span v-else>—</span>
       </template></el-table-column>
     </el-table>
@@ -57,6 +57,7 @@ import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard
 import CompactPagination from '@/components/supply/CompactPagination.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 
+defineProps<{ canRevoke: boolean }>()
 const emit = defineEmits<{ detail: [lead: StoreLead] }>()
 const decisions: Record<string, string> = { APPROVED: '已通过', REJECTED: '已退回', APPROVAL_REVOKED: '已撤销通过' }
 const admission: Record<string, string> = { CREATED: '新建门店', LINKED: '关联已有门店', UNKNOWN: '入库方式待核对' }

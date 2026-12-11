@@ -655,7 +655,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     }
     const entry = { eventId: '100', type: 'APPROVED', actor: '审核甲', time: lead.reviewedAt!, reason: '同店',
       admission: 'LINKED' as const, resultId: '42', currentApproval: true, lead }
-    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:lead:read', 'crm:lead:review'] })
+    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:lead:read', 'crm:lead:review', 'crm:lead:revoke'] })
     vi.mocked(crmStoreApi.reviewHistory).mockResolvedValue({ items: [entry], total: 1, submitters: ['销售甲'], reviewers: ['审核甲'] })
     await mountPage('leads')
     await wrapper!.get('input[type="radio"][value="history"]').setValue(true)

@@ -48,7 +48,7 @@
           @loadedmetadata="startAtPeriod" @timeupdate="reportListening" @ended="reportListening" />
         <el-button v-if="lines.length" link @click="expanded = !expanded">{{ expanded ? '收起全文' : '展开全文' }}</el-button>
         <div v-for="(line, index) in lines" :key="index" class="transcript-line">
-          <time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId, analysis?.speakers || []) }}：</strong><span>{{ line.text }}</span>
+          <time>{{ audioClock(line.startMs) }}</time><strong>{{ recordingSpeaker(line.speakerId, analysis?.speakers || [], line.localSpeakerId, line.clipIndex) }}：</strong><span>{{ line.text }}</span>
         </div>
       </div>
     </section>
