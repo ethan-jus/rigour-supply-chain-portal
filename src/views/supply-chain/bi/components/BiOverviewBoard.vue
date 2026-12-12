@@ -19,7 +19,7 @@
               <el-tree-select
                 :model-value="periodTreeValue"
                 :data="periodTreeOptions"
-                :props="{ value: 'value', label: 'label', children: 'children' }"
+                :props="{ label: 'label', children: 'children' }"
                 :default-expanded-keys="defaultExpandedPeriodKeys"
                 popper-class="bi-scope-tree-popper bi-period-tree-popper"
                 :show-arrow="false"

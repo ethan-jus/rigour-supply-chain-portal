@@ -104,13 +104,13 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
       from: '2025-01-01T00:00:00+08:00',
       to: '2025-12-31T23:59:59.999999+08:00',
     })
-    expect(overviewPeriods(2026, null, now).previous.to).toBe('2025-09-23T23:59:59.999999+08:00')
+    expect(overviewPeriods(2026, null, now).previous?.to).toBe('2025-09-23T23:59:59.999999+08:00')
   })
   it('闰年同比与短月环比不会查询不存在的日期', () => {
-    expect(overviewPeriods(2024, null, new Date('2024-02-29T08:00:00Z')).previous.to).toBe(
+    expect(overviewPeriods(2024, null, new Date('2024-02-29T08:00:00Z')).previous?.to).toBe(
       '2023-02-28T23:59:59.999999+08:00',
     )
-    expect(overviewPeriods(2026, 3, new Date('2026-03-30T08:00:00Z')).previous.to).toBe(
+    expect(overviewPeriods(2026, 3, new Date('2026-03-30T08:00:00Z')).previous?.to).toBe(
       '2026-02-28T23:59:59.999999+08:00',
     )
     expect(() => overviewPeriods(2027, 1, new Date('2026-09-23T08:00:00Z'))).toThrow('尚未开始')
