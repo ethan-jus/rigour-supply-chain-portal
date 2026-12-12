@@ -328,12 +328,17 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
         loading: false,
         error: '',
       },
-      global: { stubs: { EchartsChart: true, ElDialog: true } },
+      global: { stubs: { EchartsChart: true, ElDialog: true, ElTreeSelect: true } },
     })
     expect(wrapper.text()).toContain('60.0%')
     expect(wrapper.text()).toContain('按到账日期，包含历史订单本期到账')
-    await wrapper.get('[aria-label="统计月份"]').setValue('8')
+    const periodSelect = wrapper.getComponent({ name: 'ElTreeSelect' })
+    periodSelect.vm.$emit('update:modelValue', '2026-08')
     expect(wrapper.emitted('period')?.at(-1)).toEqual([2026, 8])
+    periodSelect.vm.$emit('update:modelValue', '2026')
+    expect(wrapper.emitted('period')?.at(-1)).toEqual([2026, null])
+    periodSelect.vm.$emit('update:modelValue', 'ALL')
+    expect(wrapper.emitted('period')?.at(-1)).toEqual([null, null])
     const receipts = wrapper.findAll('button').find((b) => b.text() === '本期到账排名')!
     await receipts.trigger('click')
     expect(receipts.classes()).toContain('active')

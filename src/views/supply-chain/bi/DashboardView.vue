@@ -2,7 +2,18 @@
   <el-alert v-if="filterError" type="error" :closable="false">
     {{ filterError }} <el-button link @click="scope.load">重试</el-button>
   </el-alert>
-  <p v-else-if="!directory" role="status">正在读取部门范围…</p>
+  <div v-else-if="!directory" class="bi-boot-skeleton" role="status" aria-label="正在读取部门范围">
+    <div class="bi-boot-hero">
+      <div class="sk-line sk-title" />
+      <div class="sk-kpis">
+        <div v-for="i in 5" :key="i" class="sk-kpi" />
+      </div>
+    </div>
+    <div class="bi-boot-body">
+      <div class="sk-card sk-chart" />
+      <div class="sk-card sk-goals" />
+    </div>
+  </div>
   <BiSalesMeetingPresentation
     v-else-if="section === 'sales'"
     :key="route.fullPath"
@@ -78,3 +89,47 @@ function openSection(page: number, filters: SupplyDashboardQuery) {
   navigate('overview', filters, page)
 }
 </script>
+
+<style scoped lang="scss">
+.bi-boot-skeleton {
+  min-height: 100%;
+  background: #f1f5f9;
+  padding: 20px 24px;
+}
+.bi-boot-hero {
+  margin-bottom: 16px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0f172a 0%, #172554 100%);
+}
+.sk-line {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.sk-title {
+  width: 180px;
+  height: 24px;
+  margin-bottom: 18px;
+}
+.sk-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.sk-kpi {
+  height: 86px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.bi-boot-body {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 16px;
+}
+.sk-card {
+  height: 360px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+</style>

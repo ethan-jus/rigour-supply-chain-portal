@@ -48,7 +48,18 @@ export async function submitBrowserLogin(credentials: LoginCredentials): Promise
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams({ ...credentials, [session.csrfParameter]: session.csrfToken }),
   })
-  if (response.status === 401) throw new Error('用户名或密码不正确，请重新输入。')
+  if (response.status === 401) {
+    let message = '用户名或密码不正确，请重新输入。'
+    try {
+      const body = await response.json() as { message?: unknown }
+      if (typeof body?.message === 'string' && body.message.trim()) {
+        message = body.message.trim()
+      }
+    } catch {
+      // 兼容空响应体或非 JSON 401
+    }
+    throw new Error(message)
+  }
   if (response.status === 403) throw new Error('登录页面已过期，请重新提交。')
   if (response.status !== 204) throw new Error(UNAVAILABLE)
 }

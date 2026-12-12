@@ -94,18 +94,25 @@ const month = ref(
       ? new Date(Date.parse(`${maxMonth}-01`) - 86400000).toISOString().slice(0, 7)
       : maxMonth,
 )
-const year = ref(Number(month.value.slice(0, 4)))
-const overviewMonth = ref<number | null>(
+const year = ref<number | null>(
   props.query.from &&
     props.query.to &&
-    businessDate(props.query.from).slice(0, 7) !== businessDate(props.query.to).slice(0, 7)
+    businessDate(props.query.from).slice(0, 4) !== businessDate(props.query.to).slice(0, 4)
+    ? null
+    : Number(month.value.slice(0, 4)),
+)
+const overviewMonth = ref<number | null>(
+  year.value == null ||
+    (props.query.from &&
+      props.query.to &&
+      businessDate(props.query.from).slice(0, 7) !== businessDate(props.query.to).slice(0, 7))
     ? null
     : Number(month.value.slice(5)),
 )
-function changePeriod(value: number, selected: number | null) {
+function changePeriod(value: number | null, selected: number | null) {
   year.value = value
-  overviewMonth.value = selected
-  if (selected) month.value = `${value}-${String(selected).padStart(2, '0')}`
+  overviewMonth.value = value == null ? null : selected
+  if (value != null && selected) month.value = `${value}-${String(selected).padStart(2, '0')}`
   snapshot.value = null
   citySnapshot.value = null
   void load()
@@ -134,11 +141,13 @@ async function load(cacheBypass = false) {
       ...periods.current,
       ...(cityMode.value ? { regionCode: undefined } : {}),
     }
-    const previousQuery = {
-      ...props.query,
-      ...periods.previous,
-      ...(cityMode.value ? { regionCode: undefined } : {}),
-    }
+    const previousQuery = periods.previous
+      ? {
+          ...props.query,
+          ...periods.previous,
+          ...(cityMode.value ? { regionCode: undefined } : {}),
+        }
+      : null
     if (scope && cityMode.value) {
       const departments = scope.options.value?.departments || []
       const regions = departments.map(d => ({ optionType: 'REGION', optionValue: d.code,
@@ -146,7 +155,7 @@ async function load(cacheBypass = false) {
       const selected = props.query.regionCode
       if (selected && !departments.some(d => d.code === selected)) throw new Error('所选部门不在可查看范围')
       const base = { ...query, regionCode: selected }
-      const previous = { ...previousQuery, regionCode: selected }
+      const previous = previousQuery ? { ...previousQuery, regionCode: selected } : null
       await loadDepartment(request, base, previous, regions, cacheBypass)
       return
     }
@@ -168,7 +177,7 @@ async function load(cacheBypass = false) {
       regionsResult,
     ] = await Promise.allSettled([
       getSupplyDashboardOverview(query, { cacheBypass }),
-      getSupplyDashboardOverview(previousQuery, { cacheBypass }),
+      previousQuery ? getSupplyDashboardOverview(previousQuery, { cacheBypass }) : Promise.resolve(null),
       access.globalGovernance ? getSupplyDashboardDataTrust() : Promise.resolve(null),
       getSupplyDashboardOperatingAnalysis(query, { cacheBypass }),
       getSupplyDashboardFilterOptions(),
@@ -183,7 +192,7 @@ async function load(cacheBypass = false) {
       current: currentResult.value,
       previous: previousResult.status === 'fulfilled' ? previousResult.value : null,
       query,
-      previousQuery,
+      previousQuery: previousQuery || {},
       analysis: analysisResult.status === 'fulfilled' ? analysisResult.value : null,
       analysisError:
         analysisResult.status === 'rejected' ? '复购与城市到账数据读取失败，请刷新重试' : undefined,
@@ -220,7 +229,7 @@ async function load(cacheBypass = false) {
 async function loadDepartment(
   request: number,
   query: SupplyDashboardQuery,
-  previousQuery: SupplyDashboardQuery,
+  previousQuery: SupplyDashboardQuery | null,
   regions: NonNullable<MeetingSnapshot['regions']>,
   cacheBypass: boolean,
 ) {
@@ -238,18 +247,22 @@ async function loadDepartment(
   try {
     const current = getSupplyDashboardOverview(query, feedback, 'CITY')
     const background = Promise.all([
-      getSupplyDashboardOverview(previousQuery, feedback, 'CITY_COMPARISON').then(
-        (previous) => apply({ previous }),
-        () => apply({ comparisonError: '前期比较读取失败' }),
-      ),
+      previousQuery
+        ? getSupplyDashboardOverview(previousQuery, feedback, 'CITY_COMPARISON').then(
+            (previous) => apply({ previous }),
+            () => apply({ comparisonError: '前期比较读取失败' }),
+          )
+        : Promise.resolve(),
       getSupplyDashboardOperatingAnalysis(query, feedback, true).then(
         (analysis) => apply({ analysis }),
         () => apply({ analysisError: '复购与部门到账数据读取失败，请刷新重试' }),
       ),
-      getSupplyDashboardOperatingAnalysis(previousQuery, feedback, true).then(
-        (previousAnalysis) => apply({ previousAnalysis }),
-        () => apply({ comparisonError: '前期比较读取失败' }),
-      ),
+      previousQuery
+        ? getSupplyDashboardOperatingAnalysis(previousQuery, feedback, true).then(
+            (previousAnalysis) => apply({ previousAnalysis }),
+            () => apply({ comparisonError: '前期比较读取失败' }),
+          )
+        : Promise.resolve(),
       getSalesDashboardAnalysis(query, cacheBypass, 'RANKING', feedback).then(
         (personalGoals) => apply({ personalGoals }),
         () => apply({ personalGoals: null }),
@@ -258,7 +271,7 @@ async function loadDepartment(
     const data = await current
     if (request !== sequence) return
     departmentSnapshot = snapshot.value = citySnapshot.value = {
-      current: data, previous: null, query, previousQuery, regions, cacheBypass,
+      current: data, previous: null, query, previousQuery: previousQuery || {}, regions, cacheBypass,
       deferRankings: true, trust: null, ...pending,
     }
     loading.value = false
@@ -272,7 +285,7 @@ async function loadDepartment(
 async function loadOperatingOverview(
   request: number,
   query: SupplyDashboardQuery,
-  previousQuery: SupplyDashboardQuery,
+  previousQuery: SupplyDashboardQuery | null,
   cacheBypass: boolean,
 ) {
   const controller = new AbortController()
@@ -287,17 +300,19 @@ async function loadOperatingOverview(
       getSupplyDashboardOverview(query, feedback, 'OPERATING'),
     ])
     if (request !== sequence) return
-    snapshot.value = { current, previous: null, query, previousQuery, cacheBypass, trust: null }
+    snapshot.value = { current, previous: null, query, previousQuery: previousQuery || {}, cacheBypass, trust: null }
     loading.value = false
 
     const apply = (updates: Partial<MeetingSnapshot>) => {
       if (request === sequence && snapshot.value) snapshot.value = { ...snapshot.value, ...updates }
     }
     await Promise.all([
-      getSupplyDashboardOverview(previousQuery, feedback, 'OPERATING_COMPARISON').then(
-        (previous) => apply({ previous }),
-        (reason) => apply({ comparisonError: biErrorMessage(reason, '前期比较读取失败') }),
-      ),
+      previousQuery
+        ? getSupplyDashboardOverview(previousQuery, feedback, 'OPERATING_COMPARISON').then(
+            (previous) => apply({ previous }),
+            (reason) => apply({ comparisonError: biErrorMessage(reason, '前期比较读取失败') }),
+          )
+        : Promise.resolve(),
       access.globalGovernance
         ? getSupplyDashboardDataTrust({ signal: controller.signal }).then(
             (trust) => apply({ trust }),

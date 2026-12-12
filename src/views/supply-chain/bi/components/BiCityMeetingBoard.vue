@@ -2,8 +2,8 @@
   <div class="city-board-shell" :class="{ 'is-embedded': embedded }">
     <BiOverviewBoard
       :snapshot="snapshot"
-      :year="year || Number(month.slice(0, 4))"
-      :selected-month="annual ? null : Number(month.slice(5, 7))"
+      :year="year === undefined ? Number(month.slice(0, 4)) : year"
+      :selected-month="year === null || annual ? null : Number(month.slice(5, 7))"
       :scope-label="demo ? '设计演示 · 非真实经营数据' : scopeLabel"
       :city-context="cityContext"
       :loading="loading || false"
@@ -17,16 +17,41 @@
     >
       <template #comparison>
         <section v-if="childDepartments.length" class="child-departments">
-          <h2>下级部门</h2>
-          <div>
+          <div class="child-departments-head">
+            <div class="child-departments-title">
+              <h2>下级部门</h2>
+              <span class="child-count-badge">{{ childDepartments.length }} 个部门</span>
+            </div>
+            <span class="child-departments-hint">点击部门卡片下钻查看业绩明细</span>
+          </div>
+          <div class="child-departments-grid">
             <button
               v-for="city in childDepartments"
               :key="city.code"
+              class="child-dept-card"
+              :class="{ 'is-zero': !city.sales && !city.receipts }"
               @click="chooseCity(city.code)"
             >
-              <strong>{{ city.name }}</strong>
-              <span>本期交易额 {{ moneyYuan(city.sales) }} 元</span>
-              <span>本期到账 {{ moneyYuan(city.receipts) }} 元</span>
+              <div class="child-dept-top">
+                <strong>{{ city.name }}</strong>
+                <span class="child-dept-share">
+                  <em v-if="childSalesTotal > 0">{{ Math.round(((city.sales || 0) / childSalesTotal) * 100) }}%</em>
+                  <ArrowRight />
+                </span>
+              </div>
+              <div class="child-dept-metrics">
+                <div class="child-metric">
+                  <span>本期交易额</span>
+                  <b class="is-sales">{{ moneyYuan(city.sales) }}<small>元</small></b>
+                </div>
+                <div class="child-metric">
+                  <span>本期到账</span>
+                  <b class="is-receipt">{{ moneyYuan(city.receipts) }}<small>元</small></b>
+                </div>
+              </div>
+              <div class="child-dept-bar" aria-hidden="true">
+                <i :style="{ width: `${childSalesMax > 0 && city.sales ? Math.max(4, Math.round((city.sales / childSalesMax) * 100)) : 0}%` }" />
+              </div>
             </button>
           </div>
         </section>
@@ -51,7 +76,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Close } from '@element-plus/icons-vue'
+import { ArrowRight, Close } from '@element-plus/icons-vue'
 import type { MeetingSnapshot } from '../meeting-model'
 import { citySelectionOptions } from '../city-meeting-model'
 import { moneyYuan } from '../meeting-model'
@@ -63,7 +88,7 @@ const props = defineProps<{
   allSnapshot: MeetingSnapshot | null
   regionCode: string
   month: string
-  year?: number
+  year?: number | null
   annual?: boolean
   maxMonth: string
   scopeLabel: string
@@ -74,7 +99,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   city: [code: string]
-  period: [year: number, month: number | null]
+  period: [year: number | null, month: number | null]
   refresh: []
   close: []
 }>()
@@ -101,46 +126,23 @@ const childDepartments = computed(() =>
           ?.receiptAmount ?? (props.snapshot?.analysis ? 0 : null),
     })),
 )
+const childSalesTotal = computed(() =>
+  childDepartments.value.reduce((sum, city) => sum + Math.max(0, Number(city.sales) || 0), 0),
+)
+const childSalesMax = computed(() =>
+  Math.max(...childDepartments.value.map((city) => Math.max(0, Number(city.sales) || 0)), 0),
+)
 function chooseCity(code?: string) {
   if (code && cityContext.value.options.some((row) => row.code === code)) emit('city', code)
 }
 </script>
 
 <style lang="scss">
-.child-departments {
-  margin-bottom: 24px;
-  > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 16px;
-  }
-  button {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    text-align: left;
-    padding: 16px 20px;
-    color: #d4e3f0;
-    background: #10263a;
-    border: 1px solid #32516a;
-    border-radius: 4px;
-    cursor: pointer;
-    &:hover {
-      border-color: #278dff;
-    }
-    strong {
-      color: #fff;
-      font-size: 16px;
-    }
-  }
-}
-
 .city-board-shell {
   position: fixed;
   inset: 0;
   z-index: 3000;
-  background: #071d2c;
+  background: #eef2f7;
   &.is-embedded {
     position: relative;
     height: 100%;
@@ -150,45 +152,53 @@ function chooseCity(code?: string) {
 }
 .city-board-close {
   position: absolute;
-  right: 8px;
-  top: 8px;
-  border: 0;
-  background: #10263a;
-  color: #eaf3ff;
+  right: 12px;
+  top: 12px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  &:hover {
+    color: #0f172a;
+    border-color: #94a3b8;
+    background: #f8fafc;
+  }
   svg {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
   }
 }
 .bi-overview.is-city-overview {
   .city-context {
-    padding: 20px 32px 0;
     label {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       color: var(--ov-muted);
     }
     select {
-      background: #10263a;
-      border: 1px solid #32516a;
-      border-radius: 4px;
-      padding: 8px 30px 8px 12px;
+      background: var(--ov-surface);
+      border: 1px solid var(--ov-line-strong);
+      border-radius: 6px;
+      padding: 0 28px 0 10px;
       min-width: 140px;
+      height: 32px;
+      color: var(--ov-ink);
     }
     h2 {
-      font-size: 28px;
-      margin-top: 24px;
+      font-size: 18px;
+      margin-top: 0;
     }
-  }
-  .overview-kpis {
-    padding-top: 22px;
-    padding-bottom: 24px;
   }
   .overview-cities table,
   .overview-cities table.with-cohort {
-    min-width: 1100px;
+    min-width: 1040px;
     th,
     td {
       width: auto;
@@ -198,25 +208,22 @@ function chooseCity(code?: string) {
     }
     th:first-child,
     td:first-child {
-      width: 6%;
+      width: 60px;
       text-align: center;
     }
     th:nth-child(2),
     td:nth-child(2) {
-      width: 11%;
+      width: 120px;
       text-align: left;
-      padding-left: 16px;
+      padding-left: 14px;
     }
     th:last-child,
     td:last-child {
-      width: 17%;
+      width: 180px;
     }
     .city-completion {
       justify-content: flex-end;
     }
-  }
-  .kpi-value {
-    font-size: clamp(28px, 3.2vw, 42px);
   }
   .goal-meta {
     gap: 4px;
@@ -227,16 +234,18 @@ function chooseCity(code?: string) {
     white-space: nowrap;
   }
   .overview-cities .amount-increase {
-    color: #55efb4;
+    color: #059669;
+    font-weight: 600;
   }
   .overview-cities .amount-decrease {
-    color: #ff7180;
+    color: #dc2626;
+    font-weight: 600;
   }
   .sales-scope {
     color: var(--ov-muted);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
-    margin-left: 14px;
+    margin-left: 10px;
   }
   .sales-target-note {
     font-size: 12px;
@@ -244,12 +253,9 @@ function chooseCity(code?: string) {
     margin-top: 8px;
   }
   @media (max-width: 760px) {
-    .city-context {
-      padding: 18px;
-    }
     .sales-scope {
       display: block;
-      margin: 8px 0 0;
+      margin: 6px 0 0;
     }
   }
 }

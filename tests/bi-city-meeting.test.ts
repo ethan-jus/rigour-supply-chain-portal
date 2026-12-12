@@ -137,7 +137,7 @@ describe('城市看板口径与主流程', () => {
         scopeLabel: '当前授权范围',
         embedded: true,
       },
-      global: { stubs: { EchartsChart: true, ElDialog: true } },
+      global: { stubs: { EchartsChart: true, ElDialog: true, ElTreeSelect: true } },
     })
     expect(wrapper.findAll('.city-screen')).toHaveLength(0)
     expect(wrapper.text()).toContain('销售业绩对比')
@@ -146,10 +146,13 @@ describe('城市看板口径与主流程', () => {
     expect(wrapper.get('[aria-label="选择部门"]').findAll('option')).toHaveLength(6)
     await wrapper.get('[aria-label="选择部门"]').setValue('CITY-2')
     expect(wrapper.emitted('city')!.at(-1)).toEqual(['CITY-2'])
-    await wrapper.get('[aria-label="统计月份"]').setValue('')
+    const periodSelect = wrapper.getComponent({ name: 'ElTreeSelect' })
+    periodSelect.vm.$emit('update:modelValue', '2026')
     expect(wrapper.emitted('period')!.at(-1)).toEqual([2026, null])
-    await wrapper.get('[aria-label="统计年份"]').setValue('2025')
+    periodSelect.vm.$emit('update:modelValue', '2025-09')
     expect(wrapper.emitted('period')!.at(-1)).toEqual([2025, 9])
+    periodSelect.vm.$emit('update:modelValue', 'ALL')
+    expect(wrapper.emitted('period')!.at(-1)).toEqual([null, null])
     await wrapper
       .findAll('button')
       .find((b) => b.text() === '本期到账排名')!

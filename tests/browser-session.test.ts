@@ -47,6 +47,13 @@ describe('Web 同源认证边界', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(session)).mockResolvedValueOnce(new Response(null, { status })))
     await expect(submitBrowserLogin({ username: 'u', password: 'p' })).rejects.toThrow(message)
   })
+  it.each([
+    [{ code: 'CREDENTIAL_LOCKED', message: '密码连续输错次数过多，账号已暂时锁定 15 分钟，请稍后重试或联系企业管理员重置。' }, '已暂时锁定 15 分钟'],
+    [{ code: 'PRINCIPAL_UNAVAILABLE', message: '当前账号已停用或不可用，请联系企业管理员。' }, '已停用或不可用'],
+  ])('401 返回具体失败原因时优先展示服务端提示', async (payload, expected) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(session)).mockResolvedValueOnce(Response.json(payload, { status: 401 })))
+    await expect(submitBrowserLogin({ username: 'u', password: 'p' })).rejects.toThrow(expected)
+  })
   it('未知代理路径返回的 HTML 不能当作成功会话', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Web</html>')))
     await expect(readBrowserSession()).rejects.toThrow('暂时不可用')

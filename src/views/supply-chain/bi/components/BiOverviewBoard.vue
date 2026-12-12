@@ -6,91 +6,154 @@
     :aria-busy="loading"
     @scroll.passive="onScroll"
   >
-    <header class="overview-header">
-      <div class="overview-heading">
-        <strong>供应链数字化平台</strong>
-        <h1>{{ cityContext ? '部门经营' : '经营总览' }}</h1>
-      </div>
-      <div class="overview-filters">
-        <BiDepartmentFilters :period="snapshot?.query.from && snapshot.query.to ? { from: snapshot.query.from, to: snapshot.query.to } : undefined" />
-        <span>{{ scopeLabel }}</span>
-        <label
-          >年份
-          <select aria-label="统计年份" :value="year" @change="selectYear">
-            <option v-for="value in years" :key="value" :value="value">{{ value }}年</option>
-          </select></label
-        >
-        <label
-          >月份
-          <select aria-label="统计月份" :value="selectedMonth ?? ''" @change="selectMonth">
-            <option value="">全年</option>
-            <option
-              v-for="value in 12"
-              :key="value"
-              :value="value"
-              :disabled="year === thisYear && value > thisMonth"
+    <div class="overview-hero">
+      <div class="overview-container">
+        <header class="overview-header">
+          <div class="overview-heading">
+            <h1>{{ cityContext ? '部门经营' : '经营总览' }}</h1>
+            <span class="scope-pill">{{ scopeLabel }}</span>
+          </div>
+          <div class="overview-filters">
+            <BiDepartmentFilters :period="snapshot?.query.from && snapshot.query.to ? { from: snapshot.query.from, to: snapshot.query.to } : undefined" />
+            <div class="bi-scope-field bi-scope-dark period-tree-field">
+              <el-tree-select
+                :model-value="periodTreeValue"
+                :data="periodTreeOptions"
+                :props="{ value: 'value', label: 'label', children: 'children' }"
+                :default-expanded-keys="defaultExpandedPeriodKeys"
+                popper-class="bi-scope-tree-popper bi-period-tree-popper"
+                :show-arrow="false"
+                node-key="value"
+                check-strictly
+                clearable
+                :render-after-expand="false"
+                aria-label="统计周期"
+                placeholder="全部时间"
+                class="bi-period-select"
+                @update:model-value="selectPeriodTree"
+              />
+            </div>
+            <div class="toolbar-actions">
+              <button
+                class="icon-button"
+                aria-label="刷新经营数据"
+                title="刷新经营数据"
+                :disabled="loading"
+                @click="emit('refresh')"
+              >
+                <Refresh />
+              </button>
+              <button
+                class="icon-button"
+                :aria-label="cityContext ? '全屏部门看板' : '全屏经营总览'"
+                :title="cityContext ? '全屏部门看板' : '全屏经营总览'"
+                @click="toggleFullscreen"
+              >
+                <FullScreen />
+              </button>
+            </div>
+          </div>
+          <p class="overview-period">
+            {{ periodLabel }}
+            <span v-if="snapshot && previousLabel">· 对比 {{ previousLabel }}</span>
+            <span v-if="snapshot">· 数据范围截至 {{ cutoff }}</span>
+          </p>
+        </header>
+        <div v-if="cityContext" class="city-context">
+          <label v-if="!departmentScope"
+            >当前部门
+            <select
+              aria-label="选择部门"
+              :value="cityContext.code"
+              :disabled="!cityContext.options.length"
+              @change="emit('city', ($event.target as HTMLSelectElement).value)"
             >
-              {{ value }}月
-            </option>
-          </select></label
-        >
-        <button class="outline" :class="{ active: annual }" @click="emit('period', year, null)">
-          全年
-        </button>
-        <button
-          class="icon-button"
-          aria-label="刷新经营数据"
-          :disabled="loading"
-          @click="emit('refresh')"
-        >
-          <Refresh />
-        </button>
-        <button
-          v-if="cityContext"
-          class="icon-button"
-          aria-label="全屏部门看板"
-          @click="toggleFullscreen"
-        >
-          <FullScreen />
-        </button>
+              <option v-if="!cityContext.options.length" value="">暂无可查看部门</option>
+              <option v-for="city in cityContext.options" :key="city.code" :value="city.code">
+                {{ city.name }}
+              </option>
+            </select>
+          </label>
+          <h2>{{ cityContext.name || '部门经营' }}</h2>
+        </div>
+        <section v-if="!loading && !error && snapshot" id="overview-summary" class="overview-kpis" aria-label="经营指标">
+          <article
+            v-for="(kpi, index) in kpis"
+            :key="kpi.code"
+            :class="[
+              'kpi-card',
+              { 'is-hero': index === 0, 'is-finance': index === 1 || index === 2, 'is-ops': index >= 3 },
+            ]"
+          >
+            <div class="kpi-head">
+              <div class="kpi-title-wrap">
+                <span class="kpi-dot" :class="`dot-${index}`" aria-hidden="true" />
+                <h2>{{ kpi.label }}</h2>
+              </div>
+              <span
+                v-if="kpi.code !== 'settledPerformance' && !allTime"
+                :class="['kpi-delta', kpiDeltaClass(kpi.value, kpi.previous)]"
+                :title="comparisonLabel"
+              >
+                <span v-if="kpiDeltaClass(kpi.value, kpi.previous) === 'is-up'" aria-hidden="true">↑</span>
+                <span v-else-if="kpiDeltaClass(kpi.value, kpi.previous) === 'is-down'" aria-hidden="true">↓</span>
+                {{ changeLabel(kpi.value, kpi.previous) }}
+              </span>
+              <span
+                v-else-if="settledGoalRate != null"
+                class="kpi-delta is-goal"
+                title="绩效回款达成率"
+              >
+                达成 {{ percentage(settledGoalRate) }}
+              </span>
+            </div>
+            <p :class="['kpi-value', { blue: index === 0, cyan: kpi.code === 'settledPerformance' }]">
+              {{ index < 3 ? moneyWan(kpi.value) : count(kpi.value)
+              }}<small>{{ index < 3 ? '万元' : index === 3 ? '家' : '单' }}</small>
+            </p>
+            <div v-if="index === 0 && salesGoalRate != null" class="kpi-mini-progress">
+              <div class="kpi-mini-track">
+                <i :style="{ width: `${Math.max(0, Math.min(100, salesGoalRate))}%` }" />
+              </div>
+              <span>目标达成 <b>{{ percentage(salesGoalRate) }}</b></span>
+            </div>
+            <div v-if="index === 2 && settledGoalRate != null" class="kpi-mini-progress is-cyan">
+              <div class="kpi-mini-track">
+                <i :style="{ width: `${Math.max(0, Math.min(100, settledGoalRate))}%` }" />
+              </div>
+              <span>回款目标 <b>{{ moneyWan(goals?.receipt) }}</b> 万元</span>
+            </div>
+            <div v-if="index === 3" class="repeat-inline">
+              复购客户 <b>{{ count(repeat) }}</b> 家
+              <span>复购率 <b>{{ percentage(repeatRate) }}</b></span>
+            </div>
+            <p v-if="kpi.code !== 'settledPerformance' && !allTime" class="kpi-comparison">
+              {{ comparisonLabel }}
+              <b v-if="kpi.previous != null">
+                {{ index < 3 ? `${moneyWan(kpi.previous)} 万` : count(kpi.previous) }}
+              </b>
+            </p>
+            <p v-if="index === 1" class="metric-note">按到账日期，包含历史订单本期到账</p>
+            <p v-if="kpi.code === 'settledPerformance'" class="metric-note">按结清日期计入，含以前月份到账的贡献</p>
+          </article>
+        </section>
       </div>
-      <p class="overview-period">
-        {{ periodLabel }}
-        <span v-if="snapshot">· 对比 {{ previousLabel }} · 数据范围截至 {{ cutoff }}</span>
-      </p>
-    </header>
-    <nav class="overview-anchors" :aria-label="cityContext ? '部门经营章节' : '经营总览章节'">
-      <button
-        v-for="(section, index) in sections"
-        :key="section.id"
-        :class="{ active: activeSection === index }"
-        @click="go(index)"
-      >
-        {{ section.label }}
-      </button>
-    </nav>
-    <div v-if="cityContext" class="city-context">
-      <label v-if="!departmentScope"
-        >当前部门
-        <select
-          aria-label="选择部门"
-          :value="cityContext.code"
-          :disabled="!cityContext.options.length"
-          @change="emit('city', ($event.target as HTMLSelectElement).value)"
-        >
-          <option v-if="!cityContext.options.length" value="">暂无可查看部门</option>
-          <option v-for="city in cityContext.options" :key="city.code" :value="city.code">
-            {{ city.name }}
-          </option>
-        </select>
-      </label>
-      <h2>{{ cityContext.name || '部门经营' }}</h2>
     </div>
-    <div v-if="loading" class="overview-state" role="status">正在读取经营数据…</div>
-    <div v-else-if="error" class="overview-state is-error" role="alert">
-      {{ error }} <button @click="emit('refresh')">重新读取</button>
+    <div v-if="loading" class="overview-container">
+      <div class="overview-skeleton" role="status" aria-label="正在读取经营数据">
+        <div class="sk-row">
+          <div class="sk-panel sk-lg" />
+          <div class="sk-panel sk-sm" />
+        </div>
+        <div class="sk-panel sk-wide" />
+      </div>
     </div>
-    <template v-else-if="snapshot">
+    <div v-else-if="error" class="overview-container">
+      <div class="overview-state is-error" role="alert">
+        {{ error }} <button @click="emit('refresh')">重新读取</button>
+      </div>
+    </div>
+    <div v-else-if="snapshot" class="overview-body overview-container">
       <p
         v-if="snapshot.analysisError || snapshot.comparisonError"
         class="overview-notice"
@@ -98,26 +161,6 @@
       >
         {{ snapshot.analysisError || snapshot.comparisonError }}；缺失指标显示为 —。
       </p>
-      <section id="overview-summary" class="overview-kpis" aria-label="经营指标">
-        <article v-for="(kpi, index) in kpis" :key="kpi.code">
-          <h2>{{ kpi.label }}</h2>
-          <p :class="['kpi-value', { blue: index === 0, cyan: kpi.code === 'settledPerformance' }]">
-            {{ index < 3 ? moneyWan(kpi.value) : count(kpi.value)
-            }}<small>{{ index < 3 ? '万元' : index === 3 ? '家' : '单' }}</small>
-          </p>
-          <div v-if="index === 3" class="repeat-inline">
-            复购客户 <b>{{ count(repeat) }}</b> 家
-            <span
-              >复购率 <b>{{ percentage(repeatRate) }}</b></span
-            >
-          </div>
-          <p v-if="kpi.code !== 'settledPerformance'" class="kpi-comparison">
-            {{ comparisonLabel }} <b>{{ changeLabel(kpi.value, kpi.previous) }}</b>
-          </p>
-          <p v-if="index === 1" class="metric-note">按到账日期，包含历史订单本期到账</p>
-          <p v-if="kpi.code === 'settledPerformance'" class="metric-note">按结清日期计入，含以前月份到账的贡献</p>
-        </article>
-      </section>
       <section id="overview-trend" class="overview-trend-goals" aria-label="趋势与指标">
         <article class="overview-trend">
           <div class="section-title">
@@ -129,58 +172,92 @@
               </button>
             </div>
           </div>
-          <div class="trend-summary">
-            本期合计
-            <strong :class="receiptMode ? 'cyan' : 'blue'"
-              >{{ money(metric(receiptMode ? 'receipt_amount' : 'sales_amount'))
-              }}<small>{{ amountUnit }}</small></strong
-            >
+          <div class="trend-summary-bar">
+            <div class="trend-summary">
+              <span>本期合计</span>
+              <strong :class="receiptMode ? 'cyan' : 'blue'"
+                >{{ money(metric(receiptMode ? 'receipt_amount' : 'sales_amount'))
+                }}<small>{{ amountUnit }}</small></strong
+              >
+            </div>
+            <div v-if="trendCompareSummary" class="trend-compare-chips">
+              <span class="trend-chip">
+                {{ annual ? '上年同期' : '上月同期' }}
+                <b>{{ money(trendCompareSummary.previous) }}{{ shortAmountUnit }}</b>
+              </span>
+              <span :class="['trend-chip', 'is-delta', trendCompareSummary.deltaClass]">
+                {{ trendCompareSummary.deltaText }}
+              </span>
+            </div>
           </div>
           <div class="trend-chart-scroll"><EchartsChart :option="chart" :height="360" /></div>
           <p v-if="partial" class="trend-notes">进行中 · 截至 {{ cutoff }}，按相同截止日期对比</p>
         </article>
         <aside class="overview-goals" aria-label="指标达成">
-          <h2>{{ annual ? '年度' : '本月' }}指标达成</h2>
+          <h2>{{ allTime ? '累计' : annual ? '年度' : '本月' }}指标达成</h2>
           <p class="section-description">
             {{
               goals
                 ? cityContext
-                  ? `${cityContext.name} · ${annual ? '12个月累计' : '部门指标'}`
-                  : `覆盖 ${goals.cityCount} 个部门 · ${annual ? '12个月累计' : '按部门汇总'}`
+                  ? `${cityContext.name} · ${allTime ? '历史累计' : annual ? '12个月累计' : '部门指标'}`
+                  : `覆盖 ${goals.cityCount} 个部门 · ${allTime ? '历史累计' : annual ? '12个月累计' : '按部门汇总'}`
                 : '指标覆盖范围暂未就绪'
             }}
           </p>
           <div class="goal-grid">
-            <article v-for="goal in goalCards" :key="goal.key" class="overview-goal">
-              <h3 :title="goal.note">{{ goal.label }}</h3>
-              <div
-                role="img"
-                :aria-label="`${goal.label}指标达成率 ${percentage(rate(goal.actual, goal.target))}`"
-              >
-                <EchartsChart :option="targetGauge(goal.actual, goal.target)" :height="114" />
-              </div>
-              <p class="goal-values">
-                <strong :class="goal.key === 'receipt' ? 'cyan' : 'blue'">{{
-                  goal.unit === '元' ? money(goal.actual) : count(goal.actual)
-                }}</strong>
-                <span>{{ goal.unit === '元' ? amountUnit : '家' }}</span>
-              </p>
-              <p class="goal-meta">
-                <span
-                  >指标 {{ goal.unit === '元' ? money(goal.target) : count(goal.target)
-                  }}{{ goal.unit === '元' ? shortAmountUnit : '家' }}</span
+            <article
+              v-for="goal in goalCards"
+              :key="goal.key"
+              class="overview-goal"
+              :class="{ 'is-exempt': goal.target === 0 }"
+            >
+              <div class="goal-head">
+                <h3 :title="goal.note">{{ goal.label }}</h3>
+                <div
+                  class="goal-rate-badge"
+                  role="img"
+                  :aria-label="`${goal.label}指标达成率 ${percentage(rate(goal.actual, goal.target))}`"
                 >
-                <span v-if="goal.target === 0">不考核</span>
-                <span v-else-if="goal.actual != null && goal.target != null">
-                  {{ goal.actual >= goal.target ? '超额' : '差额' }}
-                  {{
-                    goal.unit === '元'
-                      ? money(Math.abs(goal.actual - goal.target))
-                      : count(Math.abs(goal.actual - goal.target))
-                  }}{{ goal.unit === '元' ? shortAmountUnit : '家' }}
-                </span>
-                <span v-else>数据暂未就绪</span>
-              </p>
+                  <span v-if="goal.target === 0" class="goal-exempt-tag">不考核</span>
+                  <strong
+                    v-else
+                    :style="{ color: completionGradient(rate(goal.actual, goal.target), 'light').end }"
+                  >
+                    {{ percentage(rate(goal.actual, goal.target)) }}
+                  </strong>
+                </div>
+              </div>
+              <div class="goal-values-row">
+                <p class="goal-values">
+                  <strong :class="goal.key === 'receipt' ? 'cyan' : 'blue'">{{
+                    goal.unit === '元' ? money(goal.actual) : count(goal.actual)
+                  }}</strong>
+                  <span>{{ goal.unit === '元' ? amountUnit : '家' }}</span>
+                </p>
+                <p class="goal-meta">
+                  <span
+                    >目标 {{ goal.unit === '元' ? money(goal.target) : count(goal.target)
+                    }}{{ goal.unit === '元' ? shortAmountUnit : '家' }}</span
+                  >
+                  <span v-if="goal.target !== 0 && goal.actual != null && goal.target != null">
+                    {{ goal.actual >= goal.target ? '超额' : '差额' }}
+                    {{
+                      goal.unit === '元'
+                        ? money(Math.abs(goal.actual - goal.target))
+                        : count(Math.abs(goal.actual - goal.target))
+                    }}{{ goal.unit === '元' ? shortAmountUnit : '家' }}
+                  </span>
+                  <span v-else-if="goal.target !== 0">数据暂未就绪</span>
+                </p>
+              </div>
+              <div v-if="goal.target !== 0" class="goal-bar-track" aria-hidden="true">
+                <i
+                  :style="{
+                    width: `${Math.max(0, Math.min(100, rate(goal.actual, goal.target) ?? 0))}%`,
+                    background: completionGradient(rate(goal.actual, goal.target), 'light').css,
+                  }"
+                />
+              </div>
             </article>
           </div>
           <p class="goal-explanation">
@@ -199,6 +276,28 @@
             <button class="text-button" @click="emit('city')">
               进入部门经营看板 <ArrowRight />
             </button>
+          </div>
+          <div v-if="cityHighlights" class="city-highlights" aria-label="部门经营亮点">
+            <div class="highlight-item">
+              <span class="highlight-label">领跑部门</span>
+              <strong>{{ cityHighlights.leader.name }}</strong>
+              <span class="highlight-val blue">{{ moneyYuan(cityHighlights.leader.amount) }} 元</span>
+            </div>
+            <div v-if="cityHighlights.fastest" class="highlight-item">
+              <span class="highlight-label">增长最快</span>
+              <strong>{{ cityHighlights.fastest.name }}</strong>
+              <span class="highlight-val positive">+{{ moneyYuan(cityHighlights.fastest.delta) }} 元</span>
+            </div>
+            <div v-if="cityHighlights.bestCompletion" class="highlight-item">
+              <span class="highlight-label">绩效达成领先</span>
+              <strong>{{ cityHighlights.bestCompletion.name }}</strong>
+              <span class="highlight-val cyan">{{ percentage(cityHighlights.bestCompletion.completion) }}</span>
+            </div>
+            <div class="highlight-item">
+              <span class="highlight-label">活跃部门</span>
+              <strong>{{ cityHighlights.activeCount }} / {{ cityCount }}</strong>
+              <span class="highlight-val">本期有成交</span>
+            </div>
           </div>
           <div class="ranking-toolbar">
             <div class="segmented">
@@ -236,16 +335,17 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(city, index) in visibleDepartments" :key="city.code">
+                <tr
+                  v-for="(city, index) in visibleDepartments"
+                  :key="city.code"
+                  :class="{ 'is-top-row': index < 3 }"
+                >
                   <td>
                     <span
                       :class="['rank', ['gold', 'silver', 'bronze'][index]]"
-                      :aria-label="`第${index + 1}名${['，金牌', '，银牌', '，铜牌'][index] || ''}`"
+                      :aria-label="`第${index + 1}名`"
                     >
-                      <span v-if="index < 3" class="rank-medal" aria-hidden="true">{{
-                        ['🥇', '🥈', '🥉'][index]
-                      }}</span>
-                      <span v-else>{{ index + 1 }}</span>
+                      {{ index + 1 }}
                     </span>
                   </td>
                   <th>
@@ -260,10 +360,16 @@
                   <td class="performance-value">{{ moneyYuan(city.performance) }}</td>
                   <td :class="['amount-cell', { cyan: cityReceipt }]">{{ moneyYuan(city.amount) }}</td>
                   <td v-if="!cityReceipt" class="cohort-amount">{{ moneyYuan(city.paid) }}</td>
-                  <td v-if="!cityReceipt">{{ percentage(rate(city.paid, city.amount)) }}</td>
+                  <td v-if="!cityReceipt">
+                    <span :class="['rate-badge', collectionRateClass(rate(city.paid, city.amount))]">
+                      {{ percentage(rate(city.paid, city.amount)) }}
+                    </span>
+                  </td>
                   <td>{{ moneyYuan(city.previous) }}</td>
                   <td
                     :class="{
+                      positive:
+                        city.previous != null && city.amount != null && city.amount > city.previous,
                       negative:
                         city.previous != null && city.amount != null && city.amount < city.previous,
                     }"
@@ -294,7 +400,7 @@
                         <i
                           :style="{
                             width: `${Math.max(0, Math.min(100, rate(city.performance, city.target) ?? 0))}%`,
-                            background: completionGradient(rate(city.performance, city.target)).css,
+                            background: completionGradient(rate(city.performance, city.target), 'light').css,
                           }"
                         />
                       </div>
@@ -318,23 +424,38 @@
       </section>
       <section id="overview-customers" class="overview-customers-products" aria-label="客户与商品">
         <article>
-          <h2>客户分析</h2>
+          <div class="section-title">
+            <h2>客户分析</h2>
+            <span v-if="repeatRate != null" class="section-badge is-cyan">
+              复购率 {{ percentage(repeatRate) }}
+            </span>
+          </div>
           <div class="customer-metrics">
             <div>
               <strong>{{ count(customers) }}</strong
               ><span>成交客户（家）</span>
             </div>
             <div>
-              <strong>{{ count(repeat) }}</strong
+              <strong class="cyan">{{ count(repeat) }}</strong
               ><span>复购客户（家）</span>
             </div>
             <div>
-              <strong>{{ percentage(repeatRate) }}</strong
+              <strong class="blue">{{ percentage(repeatRate) }}</strong
               ><span>复购率</span>
             </div>
             <div>
               <strong>{{ count(newCustomers) }}</strong
               ><span>新增合作客户（家）</span>
+            </div>
+          </div>
+          <div v-if="customerComposition" class="customer-mix">
+            <div class="mix-head">
+              <span>成交客户结构</span>
+              <span>复购 {{ customerComposition.repeatPct }}% · 新客 {{ customerComposition.newPct }}%</span>
+            </div>
+            <div class="mix-bar" aria-hidden="true">
+              <i class="mix-repeat" :style="{ width: `${customerComposition.repeatPct}%` }" />
+              <i class="mix-new" :style="{ width: `${customerComposition.newPct}%` }" />
             </div>
           </div>
           <p class="section-description">
@@ -368,8 +489,18 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="product in products" :key="product.dimensionCode">
-                <td>{{ product.dimensionName }}</td>
+              <tr v-for="(product, idx) in products" :key="product.dimensionCode">
+                <td>
+                  <div class="product-row-cell">
+                    <span :class="['product-rank', { 'is-top': idx < 3 }]">{{ idx + 1 }}</span>
+                    <div class="product-row-main">
+                      <span class="product-name">{{ product.dimensionName }}</span>
+                      <div class="product-bar-track" aria-hidden="true">
+                        <i :style="{ width: `${productBarWidth(product.salesAmount)}%` }" />
+                      </div>
+                    </div>
+                  </div>
+                </td>
                 <td>{{ moneyYuan(product.salesAmount) }}</td>
               </tr>
             </tbody>
@@ -389,7 +520,7 @@
               role="img"
               :aria-label="`本期回款率 ${percentage(rate(metric('paid_amount'), metric('sales_amount')))}`"
             >
-              <EchartsChart :option="collectionDonut(snapshot.current)" :height="210" />
+              <EchartsChart :option="collectionDonut(snapshot.current, 'light')" :height="210" />
             </div>
             <div class="collection-basis">
               <p>
@@ -402,7 +533,7 @@
                 <span>本期回款额</span
                 ><b
                   :style="{
-                    color: completionGradient(rate(metric('paid_amount'), metric('sales_amount')))
+                    color: completionGradient(rate(metric('paid_amount'), metric('sales_amount')), 'light')
                       .end,
                   }"
                   >{{ money(metric('paid_amount')) }}<small>{{ amountUnit }}</small></b
@@ -464,7 +595,7 @@
           查看统计口径 <ArrowRight />
         </button>
       </footer>
-    </template>
+    </div>
     <el-dialog
       v-model="showDefinitions"
       :title="cityContext ? '部门经营统计口径' : '经营总览统计口径'"
@@ -529,7 +660,6 @@ import {
   completionGradient,
   overviewLine,
   overviewPeriods,
-  targetGauge,
 } from '../overview-model'
 import EchartsChart from './EchartsChart.vue'
 import BiReceiptDetails from './BiReceiptDetails.vue'
@@ -540,7 +670,7 @@ const receiptDetail = ref<'receipts' | 'unpaid' | null>(null)
 
 const props = defineProps<{
   snapshot: MeetingSnapshot | null
-  year: number
+  year: number | null
   selectedMonth: number | null
   scopeLabel: string
   loading: boolean
@@ -549,7 +679,7 @@ const props = defineProps<{
   cityContext?: { code: string; name: string; options: { code: string; name: string }[] }
 }>()
 const emit = defineEmits<{
-  period: [year: number, month: number | null]
+  period: [year: number | null, month: number | null]
   refresh: []
   city: [code?: string]
 }>()
@@ -561,8 +691,47 @@ const root = ref<HTMLElement | null>(null)
 const today = businessDate(new Date()),
   thisYear = Number(today.slice(0, 4)),
   thisMonth = Number(today.slice(5, 7))
-const years = Array.from({ length: thisYear - 1999 }, (_, i) => thisYear - i)
-const annual = computed(() => props.selectedMonth == null)
+const allTime = computed(() => props.year == null)
+const annual = computed(() => props.year != null && props.selectedMonth == null)
+const periodTreeValue = computed(() => {
+  if (props.year == null) return 'ALL'
+  if (props.selectedMonth == null) return String(props.year)
+  return `${props.year}-${String(props.selectedMonth).padStart(2, '0')}`
+})
+const defaultExpandedPeriodKeys = computed(() => [String(props.year ?? thisYear)])
+const periodTreeOptions = computed(() => {
+  const yearNodes = Array.from({ length: Math.max(1, thisYear - 2019) }, (_, i) => {
+    const y = thisYear - i
+    const maxM = y === thisYear ? thisMonth : 12
+    const children = Array.from({ length: maxM }, (_, idx) => {
+      const m = maxM - idx
+      return {
+        value: `${y}-${String(m).padStart(2, '0')}`,
+        label: `${y}年${m}月`,
+      }
+    })
+    return {
+      value: String(y),
+      label: `${y}年`,
+      children,
+    }
+  })
+  return [{ value: 'ALL', label: '全部时间' }, ...yearNodes]
+})
+function selectPeriodTree(value: string | undefined | null) {
+  if (!value || value === 'ALL') {
+    emit('period', null, null)
+    return
+  }
+  const parts = String(value).split('-')
+  const selectedYear = Number(parts[0])
+  if (!Number.isFinite(selectedYear)) {
+    emit('period', null, null)
+    return
+  }
+  const selectedMonth = parts.length > 1 ? Number(parts[1]) : null
+  emit('period', selectedYear, selectedMonth && Number.isFinite(selectedMonth) ? selectedMonth : null)
+}
 const receiptMode = ref(false),
   cityReceipt = ref(false),
   departmentsExpanded = ref(false),
@@ -580,13 +749,15 @@ const metric = (code: string) => meetingMetric(props.snapshot?.current, code)
 const comparisonLabel = computed(() => (annual.value ? '较上年同期' : '较上月同期'))
 const cutoff = computed(() => (props.snapshot ? businessDate(props.snapshot.current.to) : '—'))
 const periodLabel = computed(() =>
-  props.snapshot
-    ? `${businessDate(props.snapshot.current.from)} — ${cutoff.value}`
-    : `${props.year}年${props.selectedMonth ? `${props.selectedMonth}月` : '全年'}`,
+  allTime.value
+    ? '全部历史数据'
+    : props.snapshot
+      ? `${businessDate(props.snapshot.current.from)} — ${cutoff.value}`
+      : `${props.year}年${props.selectedMonth ? `${props.selectedMonth}月` : '全年'}`,
 )
 const previousLabel = computed(() =>
-  props.snapshot
-    ? `${businessDate(props.snapshot.previousQuery.from!)} — ${businessDate(props.snapshot.previousQuery.to!)}`
+  !allTime.value && props.snapshot?.previousQuery?.from && props.snapshot?.previousQuery?.to
+    ? `${businessDate(props.snapshot.previousQuery.from)} — ${businessDate(props.snapshot.previousQuery.to)}`
     : '',
 )
 const partial = computed(() => {
@@ -621,6 +792,70 @@ const newCustomers = computed(() =>
     : null,
 )
 const repeatRate = computed(() => rate(repeat.value, customers.value))
+const kpiDeltaClass = (current: number | null | undefined, previous: number | null | undefined) => {
+  if (current == null || previous == null || previous === 0) return 'is-flat'
+  if (current > previous) return 'is-up'
+  if (current < previous) return 'is-down'
+  return 'is-flat'
+}
+const collectionRateClass = (val: number | null | undefined) => {
+  if (val == null) return 'is-muted'
+  if (val >= 80) return 'is-high'
+  if (val >= 50) return 'is-mid'
+  return 'is-low'
+}
+const salesGoalRate = computed(() =>
+  goals.value && goals.value.sales > 0 ? rate(metric('sales_amount'), goals.value.sales) : null,
+)
+const settledGoalRate = computed(() =>
+  goals.value && goals.value.receipt > 0 ? rate(settledPerformance.value, goals.value.receipt) : null,
+)
+const trendCompareSummary = computed(() => {
+  const code = receiptMode.value ? 'receipt_amount' : 'sales_amount'
+  const current = metric(code)
+  const previous = meetingMetric(props.snapshot?.previous, code)
+  if (previous == null) return null
+  return {
+    previous,
+    deltaClass: kpiDeltaClass(current, previous),
+    deltaText: changeLabel(current, previous),
+  }
+})
+const customerComposition = computed(() => {
+  const total = customers.value
+  if (!total || total <= 0) return null
+  const rep = Math.max(0, repeat.value ?? 0)
+  const neu = Math.max(0, newCustomers.value ?? 0)
+  const repeatPct = Math.min(100, Math.round((rep / total) * 100))
+  const newPct = Math.min(100 - repeatPct, Math.round((neu / total) * 100))
+  return { repeatPct, newPct }
+})
+const maxProductSales = computed(() =>
+  Math.max(...products.value.map((p) => Number(p.salesAmount) || 0), 0),
+)
+const productBarWidth = (amount: number | null | undefined) => {
+  if (!maxProductSales.value || !amount || amount <= 0) return 0
+  return Math.max(6, Math.round((amount / maxProductSales.value) * 100))
+}
+const cityHighlights = computed(() => {
+  if (!cityRows.value.length) return null
+  const withAmount = cityRows.value.filter((c) => c.amount != null && c.amount > 0)
+  if (!withAmount.length) return null
+  const leader = withAmount[0]!
+  let fastest: { name: string; delta: number } | null = null
+  let bestCompletion: { name: string; completion: number } | null = null
+  for (const c of cityRows.value) {
+    if (c.amount != null && c.previous != null) {
+      const delta = c.amount - c.previous
+      if (delta > 0 && (!fastest || delta > fastest.delta)) fastest = { name: c.name, delta }
+    }
+    const comp = rate(c.performance, c.target)
+    if (comp != null && (!bestCompletion || comp > bestCompletion.completion)) {
+      bestCompletion = { name: c.name, completion: comp }
+    }
+  }
+  return { leader, fastest, bestCompletion, activeCount: withAmount.length }
+})
 const kpis = computed(() =>
   [
     { code: 'sales_amount', label: '本期交易额' },
@@ -666,6 +901,8 @@ const chart = computed(() =>
     annual.value,
     receiptMode.value,
     !!props.cityContext,
+    'light',
+    allTime.value,
   ),
 )
 const allCityRows = computed(() => {
@@ -842,18 +1079,6 @@ function selectRanking(category: boolean) {
 async function toggleFullscreen() {
   if (document.fullscreenElement) await document.exitFullscreen()
   else await root.value?.requestFullscreen?.()
-}
-function selectYear(event: Event) {
-  const year = Number((event.target as HTMLSelectElement).value)
-  emit(
-    'period',
-    year,
-    year === thisYear && (props.selectedMonth || 0) > thisMonth ? null : props.selectedMonth,
-  )
-}
-function selectMonth(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
-  emit('period', props.year, value ? Number(value) : null)
 }
 function go(index: number) {
   activeSection.value = index
