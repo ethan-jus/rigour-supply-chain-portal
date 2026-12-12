@@ -269,11 +269,14 @@
           :data="rows"
           row-key="id"
           class="store-table"
+          :key="view"
+          :default-sort="directoryList ? directorySort : undefined"
+          @sort-change="changeDirectorySort"
           scrollbar-always-on
           empty-text="当前授权范围和筛选条件下暂无门店"
           height="100%"
         >
-          <el-table-column label="门店名称" width="220" :fixed="compactViewport ? false : 'left'">
+          <el-table-column label="门店名称" v-bind="directorySortColumn('name')" width="220" :fixed="compactViewport ? false : 'left'">
             <template #default="{ row }">
               <button class="store-name" :title="row.name" @click="openDetail(row as StoreRow)">
                 {{ row.name }}
@@ -352,13 +355,13 @@
               }}</span></template
             >
           </el-table-column>
-          <el-table-column v-if="shown('province')" label="省份" width="132" show-overflow-tooltip>
+          <el-table-column v-if="shown('province')" label="省份" v-bind="directorySortColumn('province')" width="132" show-overflow-tooltip>
             <template #default="{ row }">{{ row.provinceName || '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="shown('city')" label="市" width="116" show-overflow-tooltip>
+          <el-table-column v-if="shown('city')" label="市" v-bind="directorySortColumn('city')" width="116" show-overflow-tooltip>
             <template #default="{ row }">{{ row.cityName || '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="shown('county')" label="区县" width="116" show-overflow-tooltip>
+          <el-table-column v-if="shown('county')" label="区县" v-bind="directorySortColumn('county')" width="116" show-overflow-tooltip>
             <template #default="{ row }">{{ row.countyName || '—' }}</template>
           </el-table-column>
           <el-table-column
@@ -431,7 +434,7 @@
           </el-table-column>
           <el-table-column
             v-if="view !== 'PUBLIC' && (view !== 'MINE' || team)"
-            label="负责人"
+            label="负责人" v-bind="directorySortColumn('ownerName')"
             min-width="130"
           >
             <template #default="{ row }">{{ ownerLabel(row as StoreRow) }}</template>
@@ -497,13 +500,13 @@
           <el-table-column v-if="shown('createdBy')" label="创建人" min-width="130">
             <template #default="{ row }">{{ actor(row.createdBy) }}</template>
           </el-table-column>
-          <el-table-column v-if="shown('createdAt')" label="创建时间" width="180">
+          <el-table-column v-if="shown('createdAt')" label="创建时间" v-bind="directorySortColumn('createdAt')" width="180">
             <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
           </el-table-column>
           <el-table-column v-if="shown('updatedBy')" label="修改人" min-width="130">
             <template #default="{ row }">{{ actor(row.updatedBy) }}</template>
           </el-table-column>
-          <el-table-column v-if="shown('updatedAt')" label="修改时间" width="180">
+          <el-table-column v-if="shown('updatedAt')" label="修改时间" v-bind="directorySortColumn('updatedAt')" width="180">
             <template #default="{ row }">{{ dateTime(row.updatedAt) }}</template>
           </el-table-column>
           <el-table-column
@@ -1117,6 +1120,7 @@ import {
   type StoreLead,
   type StoreOwnership,
   type StoreQuery,
+  type StoreSortField,
   type StoreRow,
   type StoreView,
   type StoreVisit,
@@ -1226,13 +1230,30 @@ const optionalColumns = [
   { key: 'updatedBy', label: '修改人' },
   { key: 'updatedAt', label: '修改时间' },
 ]
+const directoryList = computed(() => view.value === 'ALL' || view.value === 'COOPERATED')
+type DirectorySort = { prop: StoreSortField; order: 'ascending' | 'descending' }
+const defaultDirectorySort: DirectorySort = { prop: 'createdAt', order: 'descending' }
+const directorySort = ref<DirectorySort>(defaultDirectorySort)
+const sortOrders: DirectorySort['order'][] = ['ascending', 'descending']
+function directorySortColumn(prop: StoreSortField) {
+  return { prop, sortable: directoryList.value && 'custom' as const, sortOrders }
+}
+watch(view, () => { directorySort.value = defaultDirectorySort })
+function changeDirectorySort({ prop, order }: { prop: string | null; order: string | null }) {
+  if (!directoryList.value || !prop || (order !== 'ascending' && order !== 'descending')) return
+  if (directorySort.value.prop === prop && directorySort.value.order === order) return
+  directorySort.value = { prop: prop as StoreSortField, order }
+  pageIndex.value = 0
+  cursors.value = [undefined]
+  void loadRows()
+}
 const defaultColumns = computed(() =>
   view.value === 'MINE'
     ? ['address', 'tags', 'lastVisit', 'phone']
     : view.value === 'COOPERATED'
-      ? ['address', 'lastOrder', 'phone']
+      ? ['address', 'lastOrder', 'phone', 'createdAt']
       : view.value === 'ALL'
-        ? ['poi', 'type', 'province', 'city', 'county', 'address', 'tags', 'updatedBy', 'updatedAt']
+        ? ['poi', 'type', 'province', 'city', 'county', 'address', 'tags', 'createdAt', 'updatedBy', 'updatedAt']
         : ['poi', 'type', 'province', 'city', 'county', 'address', 'tags'],
 )
 const columns = ref([...defaultColumns.value]),
@@ -1563,6 +1584,10 @@ async function loadRows() {
     } else {
       const result = await crmStoreApi.list({
         ...mapQuery.value!,
+        ...(directoryList.value && {
+          sortBy: directorySort.value.prop,
+          sortDirection: directorySort.value.order === 'ascending' ? 'asc' : 'desc',
+        }),
         cursor: cursors.value[pageIndex.value],
         size: pageSize.value,
       })

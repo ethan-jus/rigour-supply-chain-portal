@@ -57,7 +57,10 @@ export interface StoreRow {
   latestVisitAt?: string | null
   validVisitCount?: number | null
 }
+export type StoreSortField = 'name' | 'province' | 'city' | 'county' | 'ownerName' | 'createdAt' | 'updatedAt'
 export interface StoreQuery {
+  sortBy?: StoreSortField
+  sortDirection?: 'asc' | 'desc'
   view: StoreView
   keyword?: string
   region?: string

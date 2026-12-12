@@ -172,6 +172,22 @@ async function display(mode: 'list' | 'map') {
   await flushPromises()
 }
 describe('门店列表、详情和地图的真实组件交互', () => {
+  it('门店名录按创建时间倒序，换列后从第一页查询并在翻页时保留排序', async () => {
+    const page = await mountPage('library')
+    const list = vi.mocked(crmStoreApi.list)
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({sortBy:'createdAt',sortDirection:'desc'}))
+    const name = page.findAll('th').find(th => th.text().trim() === '门店名称')!
+    await name.trigger('click')
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({sortBy:'name',sortDirection:'asc',cursor:undefined}))
+    await page.get('.btn-next').trigger('click')
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({sortBy:'name',sortDirection:'asc',cursor:'TEST-100'}))
+    await name.trigger('click')
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({sortBy:'name',sortDirection:'desc',cursor:undefined}))
+  })
+
   it('街道地图批量添加图钉，平移复用未变化标记，只替换变化门店', async () => {
     const layer = { add: vi.fn(), remove: vi.fn(), clear: vi.fn() }
     const labels: { on: ReturnType<typeof vi.fn> }[] = []
