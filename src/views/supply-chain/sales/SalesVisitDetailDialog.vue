@@ -114,7 +114,7 @@
       <el-button
         v-if="
           visit &&
-          canMap &&
+          visit.reason !== 'TEMPORARY_H5' && canMap &&
           (!sameDayMap || (visit.date === props.date && visit.profileId === record?.profileId))
         "
         link

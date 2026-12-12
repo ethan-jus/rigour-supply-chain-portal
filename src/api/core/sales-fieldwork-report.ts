@@ -211,6 +211,7 @@ export const workNames: Record<string, string> = {
   MISSING_CHECKOUT: '缺签退',
 }
 export function visitAssessmentReason(visit: ReportVisit) {
+  if (visit.reason === 'TEMPORARY_H5') return '临时打卡历史记录'
   if (!visit.reason || ['EFFECTIVE', 'INEFFECTIVE', 'INVALID'].includes(visit.reason)) return ''
   return verificationReason(visit.reason)
 }
@@ -244,7 +245,7 @@ export function visitDepartureText(visit: ReportVisit) {
   return visit.departed ? fieldClock(visit.departed) : visit.status === 'CHECKED_IN' ? '拜访中' : '未记录'
 }
 export function visitDwellMinutes(visit: ReportVisit) {
-  if (!visit.departed) return null
+  if (!visit.departed || visit.reason === 'TEMPORARY_H5') return null
   const elapsed = Date.parse(visit.departed) - Date.parse(visit.arrived)
   return Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed / 60_000)) : null
 }

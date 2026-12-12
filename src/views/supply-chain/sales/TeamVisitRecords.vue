@@ -207,7 +207,7 @@
                 ><span aria-hidden="true"> – </span>
               </td>
               <td class="departure-time">
-                <time v-if="row.departed">{{ fieldClock(row.departed) }}</time>
+                <time v-if="row.departed">{{ fieldClock(row.departed) }}<small v-if="row.reason === 'TEMPORARY_H5'"> 提交</small></time>
                 <span v-else>进行中</span>
               </td>
               <td>{{ visitType(row.id) }}</td>
@@ -267,7 +267,8 @@
                 <small v-else-if="assessment === 'VOICE_ONLY' && row.recordingRiskReview === 'PENDING'">已进入待处理队列</small>
               </td>
               <td v-if="canMap">
-                <button
+                <span v-if="row.reason === 'TEMPORARY_H5'">—</span>
+                <button v-else
                   type="button"
                   class="field-link map-link"
                   :aria-label="storeName(row) + '的工作日地图'"
