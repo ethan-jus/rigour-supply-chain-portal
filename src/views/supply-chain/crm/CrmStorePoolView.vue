@@ -962,7 +962,9 @@
 
               </el-timeline-item>
             </el-timeline>
-            <el-empty v-if="!storeVisits.length" description="暂无拜访记录" />
+            <el-empty v-if="!storeVisits.length" description="暂无销售 App 拜访记录" />
+            <TemporaryCheckinHistory v-if="detailOpen && detailTab === 'visits'" :key="selected.id" :store="selected.id"
+              :view="effectiveView" :permissions="context?.permissions ?? []" />
           </el-tab-pane>
           <el-tab-pane v-if="can('crm:store:history-read')" label="归属历史" name="ownership"
             ><p class="muted">最近100次归属；回公海不会删除历史。</p>
@@ -1097,6 +1099,7 @@ import {
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import CrmStoreMap from './CrmStoreMap.vue'
 import CrmVisitEvidence from './CrmVisitEvidence.vue'
+import TemporaryCheckinHistory from './TemporaryCheckinHistory.vue'
 import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import CrmStoreEditor from './CrmStoreEditor.vue'
 import CrmStoreContacts from './CrmStoreContacts.vue'
