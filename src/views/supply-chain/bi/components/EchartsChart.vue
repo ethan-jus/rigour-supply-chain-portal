@@ -93,12 +93,26 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeChart)
   resizeObserver?.disconnect()
-  chart.value?.dispose()
+  try {
+    chart.value?.dispose()
+  } catch {
+    // 无 Canvas 环境下忽略销毁异常
+  }
   chart.value = null
 })
 
+function hasCanvas2dContext() {
+  if (typeof document === 'undefined') return false
+  try {
+    const canvas = document.createElement('canvas')
+    return Boolean(canvas && typeof canvas.getContext === 'function' && canvas.getContext('2d'))
+  } catch {
+    return false
+  }
+}
+
 function renderChart() {
-  if (!chartElement.value) return
+  if (!chartElement.value || !hasCanvas2dContext()) return
   if (!chart.value) {
     chart.value = init(chartElement.value)
     chart.value.on('click', (params) => emit('chart-click', params))
