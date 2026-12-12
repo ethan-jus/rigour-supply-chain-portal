@@ -162,7 +162,9 @@ describe('合同驱动的供应链页面', () => {
     } })
 
     expect(wrapper.get('nav').text()).toContain('销售订单')
-    expect(wrapper.get('a').attributes('href')).toBe('/supply-chain/order/sales-orders')
+    expect(wrapper.get('a').attributes('href')).toMatch(
+      /^\/supply-chain\/order\/sales-orders\?month=\d{4}-\d{2}$/,
+    )
     expect(wrapper.text()).not.toMatch(/新业务主流程|当前落地范围|业务新表|下一步|未接入/)
     expect(wrapper.text()).not.toContain('当前没有待处理事项')
     expect(wrapper.text()).not.toContain('今日订单金额')

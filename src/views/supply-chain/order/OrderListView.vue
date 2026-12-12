@@ -1257,6 +1257,12 @@ watch(
       search()
       return
     }
+    if (typeof month==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && !task && typeof orderNo !== 'string') {
+      clearFilters()
+      filters.orderDateRange=businessMonthRange(month)
+      search()
+      return
+    }
     if (task !== 'shipment' && task !== 'unpaid' && typeof orderNo !== 'string') return
     clearFilters()
     pageFilters.orderStatusCode = task === 'shipment' ? 'SUBMITTED' : ''
@@ -1269,7 +1275,12 @@ watch(
 onMounted(() => {
   void loadOrderDictionaries()
   void loadOptions()
-  if (!route.query.orderNo && !route.query.ownerStaffCode && !['shipment', 'unpaid'].includes(String(route.query.homeTask)))
+  if (
+    !route.query.orderNo &&
+    !route.query.ownerStaffCode &&
+    !(typeof route.query.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(route.query.month)) &&
+    !['shipment', 'unpaid'].includes(String(route.query.homeTask))
+  )
     void loadOrders()
 })
 

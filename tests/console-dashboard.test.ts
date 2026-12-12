@@ -98,7 +98,19 @@ beforeEach(() => {
   mocks.scope.mockResolvedValue({ accessLevel: 'TENANT' })
   mocks.overview.mockResolvedValue(fixture.current)
   mocks.analysis.mockResolvedValue(fixture.analysis)
-  mocks.orders.mockResolvedValue({ total: 12, items: [] })
+  mocks.orders.mockResolvedValue({
+    total: 12,
+    items: [
+      {
+        id: 'ord-1',
+        orderNo: 'ORD-1',
+        customerName: '测试客户A',
+        unpaidAmount: 1200,
+        totalAmount: 2400,
+        orderDate: '2026-09-22T10:00:00+08:00',
+      },
+    ],
+  })
   mocks.payments.mockResolvedValue({
     total: 8,
     items: [
@@ -138,11 +150,17 @@ describe('供应链工作台', () => {
       expect.objectContaining({ paymentStatusCode: 'RECEIVED' }),
       { errorFeedback: 'inline' },
     )
+    expect(wrapper.get('.primary-action').attributes('href')).toMatch(
+      /\/supply-chain\/order\/sales-orders\?month=\d{4}-\d{2}/,
+    )
+    expect(wrapper.get('.task-row-action').attributes('href')).toContain(
+      'homeTask=unpaid&orderNo=ORD-1',
+    )
+    await wrapper.get('#home-task-payment').trigger('click')
     expect(wrapper.get('.task-row-action').attributes('href')).toContain(
       'homeTask=payment&orderNo=OLDER-ORDER',
     )
-    await wrapper.get('#home-task-unpaid').trigger('click')
-    expect(wrapper.get('.task-footer a').attributes('href')).toContain('homeTask=unpaid')
+    expect(wrapper.get('.task-footer a').attributes('href')).toContain('homeTask=payment')
   })
   it('loads all four home metrics from the city board for a department-only manager', async () => {
     mocks.scope.mockResolvedValue({ accessLevel: 'SCOPED' })
@@ -181,24 +199,25 @@ describe('供应链工作台', () => {
     fixture.current.cityTargetCompletions = []
     mocks.overview.mockResolvedValue(fixture.current)
     mocks.analysis.mockRejectedValue(new Error('unavailable'))
-    mocks.payments.mockRejectedValue(new Error('private details'))
+    mocks.orders.mockRejectedValue(new Error('private details'))
     const { wrapper } = await render()
     expect(wrapper.text()).toContain('尚未设置目标')
     expect(wrapper.get('.summary-metric--retention strong').text()).toBe('—')
     expect(wrapper.text()).toContain('复购数据暂不可用')
     expect(wrapper.text()).toContain('待办加载失败')
     expect(wrapper.text()).not.toContain('private details')
-    expect(wrapper.text()).not.toContain('暂无待核回款事项')
+    expect(wrapper.text()).not.toContain('暂无待回款事项')
   })
   it('keeps unavailable services inside their cards and recovers after retry', async () => {
     const unavailable = new ApiError({ code: 'SERVICE_UNAVAILABLE' }, 503)
     mocks.scope.mockRejectedValueOnce(unavailable)
-    mocks.payments.mockRejectedValueOnce(unavailable)
+    mocks.orders.mockRejectedValueOnce(unavailable)
+    mocks.orders.mockRejectedValueOnce(unavailable)
     const { wrapper } = await render()
     expect(wrapper.text()).toContain('经营数据服务暂不可用，请稍后重试')
     expect(wrapper.text()).toContain('待办服务暂不可用，请稍后重试')
     expect(wrapper.text()).not.toContain('检查数据权限')
-    expect(wrapper.text()).not.toContain('暂无待核回款事项')
+    expect(wrapper.text()).not.toContain('暂无待回款事项')
     expect(mocks.scope).toHaveBeenCalledWith({ errorFeedback: 'inline' })
     await wrapper.get('[aria-label="刷新首页数据"]').trigger('click')
     await flushPromises()

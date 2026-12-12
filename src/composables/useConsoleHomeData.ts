@@ -72,9 +72,8 @@ export function useConsoleHomeData(entries: Ref<ConsoleEntry[]>) {
   })
   const canReadSummary = computed(() => summaryBoard.value !== null)
   const availableTasks = computed<HomeTask[]>(() => [
-    ...(has('/supply-chain/order/sales-orders') ? ['shipment' as const] : []),
+    ...(has('/supply-chain/order/sales-orders') ? ['unpaid' as const, 'shipment' as const] : []),
     ...(has('/supply-chain/order/sales-payments') ? ['payment' as const] : []),
-    ...(has('/supply-chain/order/sales-orders') ? ['unpaid' as const] : []),
   ])
   let generation = 0
   async function loadSummary(version: number) {
