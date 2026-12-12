@@ -470,8 +470,8 @@
             :width="view === 'MINE' ? 154 : 132"
           >
             <template #default="{ row }"
-              ><span>{{ date(row.lastVisitAt) }}</span
-              ><span v-if="view === 'MINE'" class="secondary-line">{{
+              ><span>{{ date(view === 'MINE' ? row.lastVisitAt : row.latestVisitAt) }}</span
+              ><span class="secondary-line">累计拜访 {{ row.totalVisitCount ?? 0 }} 次</span><span v-if="view === 'MINE'" class="secondary-line">{{
                 row.validVisitCount == null
                   ? '有效次数待核实'
                   : `累计有效 ${row.validVisitCount} 次`
@@ -941,7 +941,7 @@
           </el-tab-pane>
           <el-tab-pane v-if="can('crm:store:history-read')" label="拜访记录" name="visits">
             <p class="muted">
-              展示最近 100 条记录。有效拜访按门店累计编号，历任负责人的记录都会保留。
+              展示最近 100 条记录。已提交拜访按门店累计编号，历任负责人的记录都会保留。
             </p>
             <el-timeline>
               <el-timeline-item
@@ -950,21 +950,21 @@
                 :timestamp="dateTime(item.visitedAt)"
               >
                 <strong v-if="item.storeVisitNo">{{ item.visitType === 'INITIAL' ? '初访' : '复访' }} · 第 {{ item.storeVisitNo }} 次</strong>
-                <p>员工 {{ item.salespersonId }} · <VisitStatusBadge :status="item.status" :label="visitLabels[item.status] ?? item.status" /></p>
+                <p>{{ item.salespersonName || ('员工 ' + item.salespersonId) }} · <VisitStatusBadge :status="item.status" :label="visitLabels[item.status] ?? item.status" /></p>
+                <p v-if="item.reviewSource === 'TEMPORARY_H5'">临时打卡历史记录 · 提交于 {{ dateTime(item.submittedAt) }}</p>
                 <p>{{ item.resultSummary || '尚未提交拜访结果' }}</p>
-                <p v-if="item.reviewReason">核验依据：{{ visitReviewReason(item.reviewReason) }}</p>
+                <p v-if="item.reviewReason && item.reviewSource !== 'TEMPORARY_H5'">核验依据：{{ visitReviewReason(item.reviewReason) }}</p>
                 <el-button v-if="item.status === 'EFFECTIVE' && can('crm:store:visit-review')" link type="danger" :disabled="invalidatingVisit !== ''" @click="invalidateVisit(item)">标记无效</el-button>
+                <TemporaryCheckinHistory v-if="item.reviewSource === 'TEMPORARY_H5' && item.captureRef" :visit="item.captureRef" :store="selected.id" :view="effectiveView" :permissions="context?.permissions ?? []" />
                 <CrmVisitEvidence
-                  v-if="item.captureRef"
+                  v-else-if="item.captureRef"
                   :capture-id="item.captureRef"
                   :permissions="context?.permissions ?? []"
                 />
 
               </el-timeline-item>
             </el-timeline>
-            <el-empty v-if="!storeVisits.length" description="暂无销售 App 拜访记录" />
-            <TemporaryCheckinHistory v-if="detailOpen && detailTab === 'visits'" :key="selected.id" :store="selected.id"
-              :view="effectiveView" :permissions="context?.permissions ?? []" />
+            <el-empty v-if="!storeVisits.length" description="暂无拜访记录" />
           </el-tab-pane>
           <el-tab-pane v-if="can('crm:store:history-read')" label="归属历史" name="ownership"
             ><p class="muted">最近100次归属；回公海不会删除历史。</p>

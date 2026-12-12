@@ -100,13 +100,13 @@
             <el-option label="回访" value="RETURN" />
           </el-select>
         </div>
-        <el-tag
-          v-if="q('origin')"
-          closable
-          @close="changeQuery({ origin: undefined, page: undefined })"
-        >
-          {{ q('origin') === 'UNPLANNED' ? '计划外到店' : '计划内到店' }}
-        </el-tag>
+        <div class="list-filter-field list-filter-field--select">
+          <el-select v-model="originFilter" clearable placeholder="全部拜访来源" aria-label="拜访来源">
+            <el-option label="临时打卡历史记录" value="TEMPORARY_H5" />
+            <el-option label="计划内到店" value="PLANNED" />
+            <el-option label="计划外到店" value="UNPLANNED" />
+          </el-select>
+        </div>
         <el-tag
           v-if="q('city')"
           closable
@@ -193,6 +193,7 @@
                 >
                   {{ storeName(row) }}
                 </button>
+                <small v-if="row.reason === 'TEMPORARY_H5'">临时打卡历史记录</small>
               </th>
               <td class="clipped-cell" :title="data?.storeRegions?.[row.id]">
                 {{ data?.storeRegions?.[row.id] || '—' }}
@@ -228,8 +229,9 @@
                 >
               </td>
               <td>
+                <el-button v-if="row.reason === 'TEMPORARY_H5' && row.files && canAudio" link type="primary" @click="openDetail(row)">历史录音</el-button>
                 <VisitRecordingPlayer
-                  v-if="row.files && canAudio"
+                  v-else-if="row.files && canAudio"
                   :key="owner + row.id"
                   :visit="row.id"
                   :store="storeName(row)"
@@ -243,8 +245,9 @@
                 <span v-else>{{ row.files ? '无权限' : '—' }}</span>
               </td>
               <td class="storefront-cell">
+                <el-button v-if="row.reason === 'TEMPORARY_H5' && canPhotos && row.hasStorefrontPhoto" link type="primary" @click="openDetail(row)">历史照片</el-button>
                 <FieldPhotoThumbnail
-                  v-if="canPhotos && (row.hasStorefrontPhoto ?? row.photos > 0)"
+                  v-else-if="canPhotos && (row.hasStorefrontPhoto ?? row.photos > 0)"
                   :key="owner + row.id"
                   :source="{ visitId: row.id }"
                   :label="storeName(row) + '的门头照'"
@@ -382,6 +385,7 @@ const department = ref('')
 const person = ref('')
 const keyword = ref('')
 const status = ref('')
+const originFilter = ref('')
 const typeFilter = ref<'FIRST' | 'RETURN' | ''>('')
 const desc = ref(false)
 const employeeCode = computed(() => q('employeeCode'))
@@ -482,6 +486,7 @@ function search() {
     person: person.value || undefined,
     assessment: status.value || undefined,
     visitType: typeFilter.value || undefined,
+    origin: originFilter.value || undefined,
     keyword: keyword.value.trim() || undefined,
     descendants: department.value && desc.value ? '1' : undefined,
     page: undefined,
@@ -492,6 +497,7 @@ function search() {
 
 function reset() {
   range.value = null
+  originFilter.value = ''
   typeFilter.value = ''
   department.value = person.value = keyword.value = status.value = ''
   desc.value = false
@@ -610,6 +616,7 @@ watch(
     department.value = filters.departmentId
     person.value = filters.person
     keyword.value = filters.keyword
+    originFilter.value = filters.origin || ''
     typeFilter.value = filters.visitType || ''
     status.value = filters.assessment
     desc.value = filters.includeDescendants

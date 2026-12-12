@@ -41,19 +41,24 @@
           <dd>{{ fieldClock(visit.arrived) }}</dd>
         </div>
         <div>
-          <dt>离店</dt>
+          <dt>{{ visit.reason === 'TEMPORARY_H5' ? '提交' : '离店' }}</dt>
           <dd>{{ visitDepartureText(visit) }}</dd>
         </div>
         <div>
           <dt>停留</dt>
-          <dd>{{ dwell == null ? '—' : dwell }}<small v-if="dwell != null"> 分钟</small></dd>
+          <dd>{{ visit.reason === 'TEMPORARY_H5' || dwell == null ? '—' : dwell }}<small v-if="dwell != null && visit.reason !== 'TEMPORARY_H5'"> 分钟</small></dd>
         </div>
         <div>
           <dt>拜访类型</dt>
           <dd>{{ typeLabel || '—' }}</dd>
         </div>
       </dl>
-      <SalesVisitEvidence
+      <section v-if="visit.reason === 'TEMPORARY_H5'">
+        <h4>临时打卡历史记录</h4>
+        <p>{{ visit.result || '未填写拜访结果' }}</p>
+        <TemporaryCheckinHistory :key="visit.id" :visit="visit.id" :permissions="auth.user?.permissions ?? []" />
+      </section>
+      <SalesVisitEvidence v-else
         :key="visit.id"
         :visit="toTrackVisit(visit)"
         :employee-name="visit.name"
@@ -149,6 +154,7 @@ import {
 } from '@/api/core/sales-fieldwork-report'
 import { displayDateTime } from '@/utils/business-date'
 import SalesVisitEvidence from './SalesVisitEvidence.vue'
+import TemporaryCheckinHistory from '../crm/TemporaryCheckinHistory.vue'
 import SalesVisitContent from './SalesVisitContent.vue'
 
 const props = defineProps<{

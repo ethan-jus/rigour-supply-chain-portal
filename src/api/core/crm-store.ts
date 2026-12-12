@@ -53,6 +53,8 @@ export interface StoreRow {
   currentOwnershipId?: string | null
   holdReason?: string | null
   holdUntil?: string | null
+  totalVisitCount?: number
+  latestVisitAt?: string | null
   validVisitCount?: number | null
 }
 export interface StoreQuery {
@@ -214,6 +216,7 @@ export interface StoreEvent {
   reason: string | null
 }
 export interface StoreVisit {
+  salespersonName?: string | null
   captureRef?: string | null
   reviewSource?: string | null
   id: string
