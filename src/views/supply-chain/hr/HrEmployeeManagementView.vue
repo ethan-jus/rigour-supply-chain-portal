@@ -99,6 +99,10 @@
           </template>
         </OrderRegisterFilterCard>
         <el-alert v-if="riskError" :title="riskError" type="error" :closable="false" />
+        <div v-if="unmatched.length" class="binding-risk-banner" role="status">
+          <el-icon><WarningFilled /></el-icon><strong>{{ unmatched.length }} 个订货宝账号未关联</strong>
+          <el-button type="primary" size="small" @click="staffVisible = true">处理账号</el-button>
+        </div>
         <div v-if="risks.length" class="binding-risk-banner" role="status">
           <el-icon><WarningFilled /></el-icon><strong>{{ risks.length }} 条关联待确认</strong>
           <span>来源姓名或手机号与员工档案不一致，请核对关联</span>
@@ -261,6 +265,7 @@
         </ListTableFooter>
       </section>
     </div>
+    <DhbUnmatchedDrawer v-model="staffVisible" :items="unmatched" @resolved="loadRisks" />
     <DhbBindingReviewDrawer
       v-model="reviewVisible"
       :risks="risks"
@@ -568,6 +573,7 @@ import { useRoute } from 'vue-router'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
+import DhbUnmatchedDrawer from './DhbUnmatchedDrawer.vue'
 import DhbBindingReviewDrawer from './DhbBindingReviewDrawer.vue'
 import { WarningFilled, Plus, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
@@ -579,6 +585,8 @@ import PayrollSalaryTemplatePanel from './components/PayrollSalaryTemplatePanel.
 import {
   getHrEmployee,
   getDhbBindingRisks,
+  getUnmatchedStaff,
+  type UnmatchedStaff,
   type DhbBindingRisk,
   getHrPositions,
   type HrPositionRecord,
@@ -615,6 +623,8 @@ const departmentId = ref<number | null>(null),
 const departmentChoices = computed(() =>
   departments.value.map((d) => ({ id: d.id, parentId: d.parentId, label: d.departmentName })),
 )
+const staffVisible = ref(false)
+const unmatched = ref<UnmatchedStaff[]>([])
 const risks = ref<DhbBindingRisk[]>([])
 const riskError = ref(''),
   reviewVisible = ref(false),
@@ -786,6 +796,7 @@ async function loadRisks() {
   riskError.value = ''
   try {
     risks.value = await getDhbBindingRisks()
+    unmatched.value = await getUnmatchedStaff()
   } catch (e) {
     riskError.value = e instanceof Error ? e.message : '关联风险加载失败'
   }

@@ -329,3 +329,27 @@ export function confirmDhbBinding(id: number, expectedVersion: number, targetEmp
     { stayOnUnauthorized: true },
   )
 }
+
+export interface UnmatchedStaff {
+  id: number
+  staffId: string
+  name: string
+  account: string
+  department: string
+  mobile: string
+  reason: string
+  candidateId: number | null
+  candidateName: string | null
+  candidateDepartment: string | null
+}
+const unmatchedPath = '/hr/employees/dhb-link-risks/unmatched'
+export function getUnmatchedStaff() {
+  return apiClient.get<UnmatchedStaff[]>(unmatchedPath, { stayOnUnauthorized: true })
+}
+export function resolveStaff(id: number, employeeId: string | null, reason: string) {
+  return apiClient.post<boolean>(
+    `${unmatchedPath}/${id}`,
+    { employeeId, ignore: employeeId === null, reason },
+    { stayOnUnauthorized: true },
+  )
+}

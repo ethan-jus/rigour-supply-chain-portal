@@ -5,11 +5,14 @@ import { defineComponent, h } from 'vue'
 import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
 import Editor from '@/views/supply-chain/hr/HrEmployeeEditor.vue'
 import Employees from '@/views/supply-chain/hr/HrEmployeeManagementView.vue'
+import UnmatchedDrawer from '@/views/supply-chain/hr/DhbUnmatchedDrawer.vue'
 import ReviewDrawer from '@/views/supply-chain/hr/DhbBindingReviewDrawer.vue'
 import Sidebar from '@/components/supply/DepartmentSidebar.vue'
 import {
   getHrEmployee,
   getDhbBindingRisks,
+  getUnmatchedStaff,
+  resolveStaff,
   confirmDhbBinding,
   getHrEmployees,
   hrOrganizationApi,
@@ -35,6 +38,8 @@ vi.mock('vue-router', () => ({ useRoute: () => links }))
 vi.mock('@/api/core/hr', () => ({
   getHrEmployee: vi.fn(),
   getDhbBindingRisks: vi.fn(),
+  getUnmatchedStaff: vi.fn(),
+  resolveStaff: vi.fn(),
   confirmDhbBinding: vi.fn(),
   getHrEmployees: vi.fn(),
   getHrPositions: vi.fn(),
@@ -78,6 +83,7 @@ beforeEach(() => {
   links.canDelete = false
   links.canWriteSalary = true
   vi.mocked(getDhbBindingRisks).mockResolvedValue([])
+  vi.mocked(getUnmatchedStaff).mockResolvedValue([])
   vi.mocked(hrOrganizationApi.employeeDepartments).mockResolvedValue(deps)
   vi.mocked(getHrPositions).mockResolvedValue({
     items: [{ positionCode: 'SALES', positionName: '业务员' }],
@@ -653,5 +659,55 @@ describe('员工删除', () => {
     expect(ElMessage.error).toHaveBeenCalledWith('员工已修改，请刷新')
     expect(getHrEmployees).toHaveBeenCalledTimes(calls)
     expect(wrapper!.text()).toContain('测试员工')
+  })
+})
+
+describe('未关联订货宝账号', () => {
+  async function open() {
+    wrapper = mount(UnmatchedDrawer, {
+      props: {
+        modelValue: true,
+        items: [
+          {
+            id: 7,
+            staffId: '22',
+            name: '测试账号',
+            department: '运营',
+            account: 'staff',
+            mobile: '',
+            reason: '姓名不一致',
+            candidateId: 1,
+            candidateName: '测试员工',
+            candidateDepartment: '运营',
+          },
+        ],
+      },
+      global: { plugins: [ElementPlus], stubs: { ElDrawer: Dialog } },
+    })
+    await flushPromises()
+  }
+  it('忽略需要填写依据并保留来源账号编号', async () => {
+    await open()
+    expect(wrapper!.text()).toContain('测试员工')
+    expect(
+      wrapper!
+        .findAll('button')
+        .find((b) => b.text() === '确认关联')!
+        .attributes('disabled'),
+    ).toBeDefined()
+    await wrapper!.findAll('input[type="radio"]')[1]!.setValue()
+    await wrapper!.find('textarea').setValue('公共账号')
+    await wrapper!
+      .findAll('button')
+      .find((b) => b.text() === '确认忽略')!
+      .trigger('click')
+    await flushPromises()
+    expect(resolveStaff).toHaveBeenCalledWith(7, null, '公共账号')
+    expect(wrapper!.emitted('resolved')).toHaveLength(1)
+  })
+  it('只有读取权限时不能提交', async () => {
+    links.canUpdate = false
+    await open()
+    expect(wrapper!.text()).not.toContain('确认关联')
   })
 })
