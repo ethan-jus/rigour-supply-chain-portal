@@ -5,6 +5,7 @@ import {
   aggregateGoals,
   collectionDonut,
   targetGauge,
+  overviewLine,
   overviewPeriods,
   periodBuckets,
 } from '@/views/supply-chain/bi/overview-model'
@@ -115,39 +116,89 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
     )
     expect(() => overviewPeriods(2027, 1, new Date('2026-09-23T08:00:00Z'))).toThrow('尚未开始')
   })
-  it('月末29/30/31日都归第四段，逐段总和与真实每日记录一致', () => {
+  it('逐日保留月末和原分段边界，同日记录相加，忽略区间外数据', () => {
     const data = meetingFixture().current
     data.from = '2026-08-01T00:00:00+08:00'
     data.to = '2026-08-31T23:59:59+08:00'
-    data.salesTrend = [1, 7, 8, 14, 15, 21, 22, 28, 29, 30, 31].map((day) => ({
+    const days = [1, 7, 8, 14, 15, 21, 22, 28, 29, 30, 31, 31]
+    data.salesTrend = days.map((day) => ({
       metricCode: 'sales_amount',
       period: `2026-08-${String(day).padStart(2, '0')}`,
       value: day,
       secondaryValue: 0,
     }))
-    expect(periodBuckets(data, false, false)).toEqual([8, 22, 36, 140])
+    data.salesTrend.push({ ...data.salesTrend[0]!, period: '2026-09-01' })
+    const daily = periodBuckets(data, 'day', false)
+    expect(daily).toHaveLength(31)
+    expect(daily.filter(Boolean)).toEqual([...days.slice(0, -2), 62])
+    expect(periodBuckets(data, 'monthSegment', false)).toEqual([8, 22, 36, 171])
   })
-  it('未发生的区间为null，已发生但无交易的区间才为0', () => {
+  it('按日只画到截止日，无交易显示零，缺少指标时保持未知', () => {
     const data = meetingFixture().current
-    data.from = '2026-09-01T00:00:00+08:00'
     data.to = '2026-09-09T23:59:59+08:00'
     data.salesTrend = []
-    expect(periodBuckets(data, false, false)).toEqual([0, 0, null, null])
-    expect(periodBuckets(data, true, false)).toHaveLength(12)
-    expect(periodBuckets(data, true, false).slice(9)).toEqual([null, null, null])
-    expect(periodBuckets(null, false, false)).toEqual([null, null, null, null])
+    expect(periodBuckets(data, 'day', false)).toEqual(Array(9).fill(0))
+    data.metrics = []
+    expect(periodBuckets(data, 'day', false)).toEqual(Array(9).fill(null))
   })
-  it('到账曲线只使用到账序列，不把订单累计回款当作到账', () => {
+  it('年度分别按月汇总交易与到账，未到的月份留空', () => {
     const data = meetingFixture().current
-    data.from = '2026-09-01T00:00:00+08:00'
-    data.to = '2026-09-30T23:59:59+08:00'
-    data.salesTrend = [
-      { metricCode: 'sales_amount', period: '2026-09-05', value: 100, secondaryValue: 0 },
-    ]
+    data.from = '2026-01-01T00:00:00+08:00'
+    data.to = '2026-02-09T23:59:59+08:00'
+    data.salesTrend = ['01-01', '01-31', '02-01', '02-10'].map((day) => ({
+      metricCode: 'sales_amount', period: `2026-${day}`, value: 100, secondaryValue: 0,
+    }))
     data.collectionTrend = [
-      { metricCode: 'receipt_amount', period: '2026-09-08', value: 280, secondaryValue: 0 },
+      { metricCode: 'receipt_amount', period: '2026-02-08', value: 280, secondaryValue: 0 },
     ]
-    expect(periodBuckets(data, false, true)).toEqual([0, 280, 0, 0])
+    expect(periodBuckets(data, 'month', false)).toEqual([200, 100, ...Array(10).fill(null)])
+    expect(periodBuckets(data, 'month', true)).toEqual([0, 280, ...Array(10).fill(null)])
+  })
+  it.each([[2024, 2, 29, 31], [2026, 3, 31, 28], [2026, 1, 31, 31]])(
+    '%i 年 %i 月按相同日号对比到账，短月不补零、长月不溢出',
+    (year, month, days, priorDays) => {
+      const periods = overviewPeriods(year, month, new Date('2026-09-01T00:00:00Z'))
+      const { current, previous } = meetingFixture()
+      for (const [data, range] of [[current, periods.current], [previous!, periods.previous!]] as const) {
+        Object.assign(data, range)
+        data.collectionTrend = [
+          { metricCode: 'receipt_amount', period: range.to.slice(0, 10), value: 280, secondaryValue: 0 },
+        ]
+      }
+      const chart = overviewLine(current, previous, 'day', true, true, 'light')
+      expect(chart.xAxis).toMatchObject({ data: Array.from({ length: days }, (_, i) => `${i + 1}日`) })
+      const [now, prior] = chart.series as { data: ({ value: number } | null)[] }[]
+      expect(now!.data.at(-1)?.value).toBe(280)
+      expect(prior!.data).toHaveLength(days)
+      if (priorDays < days) {
+        expect(prior!.data[priorDays - 1]?.value).toBe(280)
+        expect(prior!.data.slice(priorDays)).toEqual(Array(days - priorDays).fill(null))
+      } else {
+        expect(prior!.data.at(-1)?.value).toBe(priorDays === days ? 280 : 0)
+      }
+    },
+  )
+  it('切换指标和统计周期时同步更新标题、横轴和金额', async () => {
+    const snapshot = meetingFixture()
+    const wrapper = mount(BiOverviewBoard, {
+      props: { snapshot, year: 2026, selectedMonth: 9, scopeLabel: '测试范围', loading: false, error: '' },
+      global: { stubs: { EchartsChart: true, ElDialog: true, ElTreeSelect: true } },
+    })
+    const trend = wrapper.get('.overview-trend')
+    const option = () => trend.getComponent({ name: 'EchartsChart' }).props('option')
+    expect(trend.get('h2').text()).toBe('每日交易额趋势')
+    expect(option().xAxis.data.at(-1)).toBe('21日')
+    expect(option().series[0].data[0].value).toBe(snapshot.current.salesTrend[0]!.value / 10000)
+    await trend.get('.segmented button:last-child').trigger('click')
+    expect(trend.get('h2').text()).toBe('每日到账趋势')
+    expect(option().series[0].data[0].value).toBe(snapshot.current.collectionTrend[0]!.value / 10000)
+    await wrapper.setProps({ selectedMonth: null })
+    expect(trend.get('h2').text()).toBe('每月到账趋势')
+    expect(option().xAxis.data).toEqual(Array.from({ length: 12 }, (_, i) => `${i + 1}月`))
+    await wrapper.setProps({ year: null })
+    expect(option().xAxis.data).toEqual(['2026年'])
+    expect(option().series).toHaveLength(1)
+    wrapper.unmount()
   })
   it('目标逐城市逐月份累加，不平均百分比或重复乘城市数', () => {
     const rows = ['BJ', 'HZ'].flatMap((regionCode) =>

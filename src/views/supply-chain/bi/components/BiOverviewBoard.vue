@@ -164,10 +164,12 @@
       <section id="overview-trend" class="overview-trend-goals" aria-label="趋势与指标">
         <article class="overview-trend">
           <div class="section-title">
-            <h2>{{ receiptMode ? '本期到账趋势' : '交易额趋势' }}</h2>
-            <div class="segmented" aria-label="趋势指标">
-              <button :class="{ active: !receiptMode }" @click="receiptMode = false">交易额</button
-              ><button :class="{ active: receiptMode }" @click="receiptMode = true">
+            <h2>{{ allTime ? '年度' : annual ? '每月' : '每日' }}{{ receiptMode ? '到账' : '交易额' }}趋势</h2>
+            <div class="segmented" role="group" aria-label="趋势指标">
+              <button :class="{ active: !receiptMode }" :aria-pressed="!receiptMode" @click="receiptMode = false">
+                交易额
+              </button>
+              <button :class="{ active: receiptMode }" :aria-pressed="receiptMode" @click="receiptMode = true">
                 本期到账
               </button>
             </div>
@@ -190,8 +192,10 @@
               </span>
             </div>
           </div>
-          <div class="trend-chart-scroll"><EchartsChart :option="chart" :height="360" /></div>
-          <p v-if="partial" class="trend-notes">进行中 · 截至 {{ cutoff }}，按相同截止日期对比</p>
+          <div class="trend-chart-scroll" :class="{ 'is-history': allTime }">
+            <EchartsChart :option="chart" :height="360" />
+          </div>
+          <p v-if="trendNote" class="trend-notes">{{ trendNote }}</p>
         </article>
         <aside class="overview-goals" aria-label="指标达成">
           <h2>{{ allTime ? '累计' : annual ? '年度' : '本月' }}指标达成</h2>
@@ -608,7 +612,7 @@
           本期交易额。绩效回款按订单结清时的回款日期计入，多人回款按各自贡献分摊。绩效达成率 = 绩效回款 ÷ 回款指标。交易额按有效订单日期统计折后订单金额；本期到账按实际到账日期统计，包含任意历史月份订单在所选期间到账的金额。
         </p>
         <p>
-          只选年份：按全年范围查询，趋势按月；选月份：1–7日、8–14日、15–21日、22日至月底。正在发生的期间按当前截止日对齐比较，未来时间留空。
+          选月份时按日展示，与上月相同日期对比。选年份时按月展示，与上年相同月份对比。全部时间按年汇总。完整月份的合计按各自整月统计，趋势仅对比双方都有的日期。
         </p>
         <p>
           新增合作客户在期间内首次有效下单；复购客户在本月下单且月初前已有有效订单。年度复购为各月符合复购条件的客户全年去重。
@@ -641,7 +645,7 @@ import { getOperatingOverviewRanking, type OverviewRankingKind, type SupplyDashb
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
 import { settledTotal } from '../sales-dashboard-model'
 import { useDashboardFilters } from '../department-filters'
-import { businessDate, businessDateTime } from '@/utils/business-date'
+import { businessDate, businessDateTime, businessMonthRange } from '@/utils/business-date'
 import {
   changeLabel,
   count,
@@ -659,7 +663,6 @@ import {
   collectionDonut,
   completionGradient,
   overviewLine,
-  overviewPeriods,
 } from '../overview-model'
 import EchartsChart from './EchartsChart.vue'
 import BiReceiptDetails from './BiReceiptDetails.vue'
@@ -760,12 +763,17 @@ const previousLabel = computed(() =>
     ? `${businessDate(props.snapshot.previousQuery.from)} — ${businessDate(props.snapshot.previousQuery.to)}`
     : '',
 )
-const partial = computed(() => {
-  try {
-    return overviewPeriods(props.year, props.selectedMonth).partial
-  } catch {
-    return false
+const trendNote = computed(() => {
+  if (!props.snapshot || allTime.value) return ''
+  const previous = props.snapshot.previous
+  const priorCutoff = previous ? businessDate(previous.to) : ''
+  const end = annual.value ? `${props.year}-12-31` : businessMonthRange(cutoff.value.slice(0, 7))[1]
+  if (cutoff.value < end) {
+    return `本期截至 ${cutoff.value}` + (priorCutoff ? `，同期截至 ${priorCutoff}` : '')
   }
+  if (annual.value || !priorCutoff || priorCutoff.slice(8) === cutoff.value.slice(8)) return ''
+  const days = Math.min(Number(cutoff.value.slice(8)), Number(priorCutoff.slice(8)))
+  return `两个月的合计均按整月统计，图中仅对比 1–${days} 日的同期数据。`
 })
 const analysisReady = computed(() => metric('sales_amount') != null)
 const analysis = computed(() => props.snapshot?.current.operatingDetails ?? props.snapshot?.analysis)
@@ -898,11 +906,10 @@ const chart = computed(() =>
   overviewLine(
     props.snapshot?.current || null,
     props.snapshot?.previous || null,
-    annual.value,
+    allTime.value ? 'year' : annual.value ? 'month' : 'day',
     receiptMode.value,
     !!props.cityContext,
     'light',
-    allTime.value,
   ),
 )
 const allCityRows = computed(() => {

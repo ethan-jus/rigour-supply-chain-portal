@@ -1,7 +1,7 @@
 import type { EChartsCoreOption } from 'echarts/core'
 import type { SupplyDashboardOverview, SupplyDashboardOperatingAnalysis } from '@/api/core/bi'
 import { businessDate, businessDateRange, businessMonthRange } from '@/utils/business-date'
-import { finite, meetingMetric, percentage, rate } from './meeting-model'
+import { finite, meetingMetric, moneyYuan, percentage, rate } from './meeting-model'
 
 export const ALL_TIME_START_YEAR = 2020
 
@@ -39,26 +39,30 @@ export function overviewPeriods(year: number | null, month: number | null, now =
   }
 }
 
+type TrendInterval = 'day' | 'month' | 'monthSegment'
+
 export function periodBuckets(
   data: SupplyDashboardOverview | null,
-  annual: boolean,
+  interval: TrendInterval,
   receipt: boolean,
 ) {
-  const size = annual ? 12 : 4
-  const values: (number | null)[] = Array.from({ length: size }, () => null)
+  const cutoff = data ? businessDate(data.to) : ''
+  const position = (date: string) => {
+    if (interval === 'month') return Number(date.slice(5, 7))
+    const day = Number(date.slice(8))
+    return interval === 'day' ? day : Math.min(4, Math.ceil(day / 7))
+  }
+  const elapsed = data ? position(cutoff) : 0
+  const size = interval === 'month' ? 12 : interval === 'day' ? elapsed : 4
+  const values: (number | null)[] = Array(size).fill(null)
   if (!data || meetingMetric(data, receipt ? 'receipt_amount' : 'sales_amount') == null)
     return values
-  const cutoff = businessDate(data.to)
-  const elapsed = annual
-    ? Number(cutoff.slice(5, 7))
-    : Math.min(4, Math.ceil(Number(cutoff.slice(8)) / 7))
-  for (let i = 0; i < elapsed; i++) values[i] = 0
+  const start = businessDate(data.from)
+  values.fill(0, 0, elapsed)
   for (const point of receipt ? data.collectionTrend : data.salesTrend) {
     const day = point.period.slice(0, 10)
-    if (day > cutoff || day < businessDate(data.from) || finite(point.value) == null) continue
-    const index = annual
-      ? Number(day.slice(5, 7)) - 1
-      : Math.min(3, Math.floor((Number(day.slice(8)) - 1) / 7))
+    if (day > cutoff || day < start || finite(point.value) == null) continue
+    const index = position(day) - 1
     if (index >= 0 && index < elapsed) values[index] = (values[index] || 0) + point.value
   }
   return values
@@ -69,18 +73,26 @@ export type OverviewChartTheme = 'dark' | 'light'
 export function overviewLine(
   current: SupplyDashboardOverview | null,
   previous: SupplyDashboardOverview | null,
-  annual: boolean,
+  interval: TrendInterval | 'year',
   receipt: boolean,
   yuan = false,
   theme: OverviewChartTheme = 'dark',
-  allTime = false,
 ): EChartsCoreOption {
   const light = theme === 'light'
-  const monthEnd = current
-    ? businessMonthRange(businessDate(current.from).slice(0, 7))[1].slice(8)
-    : '月底'
-  const yearlyBuckets = (() => {
-    if (!allTime) return null
+  const annual = interval === 'month'
+  const daily = interval === 'day'
+  const allTime = interval === 'year'
+  const calendar = light && (daily || annual)
+  const { values, labels } = (() => {
+    if (interval !== 'year') {
+      const values = periodBuckets(current, interval, receipt)
+      if (interval === 'monthSegment') {
+        const end = current ? businessMonthRange(businessDate(current.from).slice(0, 7))[1].slice(8) : '月底'
+        return { values, labels: ['1–7日', '8–14日', '15–21日', `22–${end}日`] }
+      }
+      return { values, labels: values.map((_, i) => `${i + 1}${annual ? '月' : '日'}`) }
+    }
+
     const endYear = current ? Number(businessDate(current.to).slice(0, 4)) : new Date().getFullYear()
     const map = new Map<number, number>()
     let minYear = endYear
@@ -100,29 +112,26 @@ export function overviewLine(
       values: years.map((y) => map.get(y) ?? 0),
     }
   })()
-  const labels = yearlyBuckets
-    ? yearlyBuckets.labels
-    : annual
-      ? Array.from({ length: 12 }, (_, i) => `${i + 1}月`)
-      : ['1–7日', '8–14日', '15–21日', `22–${monthEnd}日`]
+  const prior = previous && interval !== 'year' ? periodBuckets(previous, interval, receipt) : null
+  const peak = Math.max(0, ...values.map((value) => value ?? 0))
+  const peakIndex = peak > 0 ? values.indexOf(peak) : -1
   const color = light ? (receipt ? '#059669' : '#2563eb') : receipt ? '#55efb4' : '#3288ff'
-  const compareColor = light ? '#94a3b8' : '#8ea7c5'
+  const compareColor = light ? '#64748b' : '#8ea7c5'
   const axisText = light ? '#64748b' : '#a8bcd6'
   const axisLineColor = light ? '#cbd5e1' : '#34506d'
   const splitLineColor = light ? '#e2e8f0' : '#20344b'
   const labelText = light ? '#0f172a' : '#eaf3ff'
-  const series = (data: SupplyDashboardOverview | null, compare: boolean) => {
-    const isMonthlyBar = light && (!annual || allTime) && !compare
-    const rawValues = yearlyBuckets && !compare ? yearlyBuckets.values : periodBuckets(data, annual, receipt)
+  const series = (rawValues: (number | null)[], compare: boolean) => {
+    const isBar = light && !annual && !compare
     return {
       name: compare ? (annual ? '上年同期' : '上月同期') : '本期',
-      type: isMonthlyBar ? 'bar' : 'line',
-      ...(isMonthlyBar
+      type: isBar ? 'bar' : 'line',
+      ...(isBar
         ? {
             barMaxWidth: 52,
-            barMinWidth: 26,
+            ...(daily ? { barWidth: '58%' } : { barMinWidth: 26 }),
             itemStyle: {
-              borderRadius: [6, 6, 0, 0],
+              borderRadius: daily ? [3, 3, 0, 0] : [6, 6, 0, 0],
               color: {
                 type: 'linear' as const,
                 x: 0,
@@ -137,17 +146,18 @@ export function overviewLine(
             },
           }
         : {
-            smooth: light ? 0.25 : false,
+            smooth: false,
             symbol: 'circle',
-            symbolSize: compare ? 6 : 8,
+            symbolSize: daily ? 5 : compare ? 6 : 8,
             connectNulls: false,
             itemStyle: {
               color: compare ? compareColor : color,
-              ...(light && !compare ? { borderColor: '#ffffff', borderWidth: 2 } : {}),
+              ...(light && (!compare || daily) ? { borderColor: '#ffffff', borderWidth: daily ? 1 : 2 } : {}),
             },
             lineStyle: {
               color: compare ? compareColor : color,
               width: compare ? 2 : 2.5,
+              ...(daily ? { shadowColor: '#ffffff', shadowBlur: 2 } : {}),
               type: compare ? 'dashed' : 'solid',
             },
             ...(compare
@@ -170,22 +180,26 @@ export function overviewLine(
                     : { color, opacity: 0.08 },
                 }),
           }),
-      data: rawValues.map((value, index, values) =>
-        value == null
+      data: labels.map((_, index) => {
+        const value = rawValues[index]
+        return value == null
           ? null
           : {
               value: value / (yuan ? 1 : 10000),
               label: {
-                align: isMonthlyBar ? 'center' : index === 0 ? 'left' : index === values.length - 1 ? 'right' : 'center',
+                ...(calendar ? { show: !compare && index === peakIndex } : {}),
+                align: allTime || labels.length === 1
+                  ? 'center'
+                  : index === 0 ? 'left' : index === labels.length - 1 ? 'right' : 'center',
               },
-            },
-      ),
+            }
+      }),
       label: {
         show: !compare,
         position: 'top',
         distance: 8,
         color: labelText,
-        fontSize: annual && !allTime ? 11 : 13,
+        fontSize: annual && !light ? 11 : 13,
         fontWeight: light ? 600 : 400,
         formatter: (p: { value: number | null }) =>
           p.value == null
@@ -215,6 +229,20 @@ export function overviewLine(
             textStyle: { color: '#f8fafc', fontSize: 12 },
           }
         : {}),
+      ...(calendar && current
+        ? {
+            axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(100,116,139,0.08)' } },
+            formatter: (items: { dataIndex: number; seriesIndex: number; marker: string }[]) =>
+              items.map(({ dataIndex, seriesIndex, marker }) => {
+                const source = seriesIndex === 0 ? current : previous
+                const amount = (seriesIndex === 0 ? values : prior)?.[dataIndex]
+                if (!source || amount === undefined) return `${marker} 上月无对应日期`
+                const prefix = businessDate(source.from).slice(0, daily ? 7 : 4)
+                const date = `${prefix}-${String(dataIndex + 1).padStart(2, '0')}`
+                return `${marker} ${date}    ${amount == null ? '—' : moneyYuan(amount) + ' 元'}`
+              }).join('\n'),
+          }
+        : {}),
       valueFormatter: (v: unknown) =>
         v == null
           ? '尚未发生'
@@ -231,10 +259,13 @@ export function overviewLine(
     xAxis: {
       type: 'category',
       data: labels,
-      boundaryGap: light && (!annual || allTime),
+      boundaryGap: light && !annual,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: axisLineColor } },
-      axisLabel: { color: axisText, fontSize: 12, lineHeight: 22, interval: 0 },
+      axisLabel: {
+        color: axisText, fontSize: 12, lineHeight: 22,
+        interval: calendar ? 'auto' : 0, showMinLabel: true, showMaxLabel: true,
+      },
     },
     yAxis: {
       type: 'value',
@@ -244,7 +275,7 @@ export function overviewLine(
       splitLine: { lineStyle: { color: splitLineColor, type: light ? 'dashed' : 'solid' } },
       scale: false,
     },
-    series: [series(current, false), ...(previous ? [series(previous, true)] : [])],
+    series: [series(values, false), ...(prior ? [series(prior, true)] : [])],
   } as EChartsCoreOption
 }
 

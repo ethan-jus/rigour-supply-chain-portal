@@ -847,7 +847,7 @@ const trendChart = computed(() =>
   overviewLine(
     props.detail?.current ?? null,
     props.detail?.previous ?? null,
-    annual.value,
+    annual.value ? 'month' : 'monthSegment',
     receiptTrend.value,
     true,
   ),
