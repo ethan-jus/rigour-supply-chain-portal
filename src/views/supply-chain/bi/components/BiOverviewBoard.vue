@@ -645,7 +645,7 @@ import { getOperatingOverviewRanking, type OverviewRankingKind, type SupplyDashb
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
 import { settledTotal } from '../sales-dashboard-model'
 import { useDashboardFilters } from '../department-filters'
-import { businessDate, businessDateTime, businessMonthRange } from '@/utils/business-date'
+import { businessDate, businessDateTime } from '@/utils/business-date'
 import {
   changeLabel,
   count,
@@ -663,6 +663,7 @@ import {
   collectionDonut,
   completionGradient,
   overviewLine,
+  overviewTrendNote,
 } from '../overview-model'
 import EchartsChart from './EchartsChart.vue'
 import BiReceiptDetails from './BiReceiptDetails.vue'
@@ -763,18 +764,7 @@ const previousLabel = computed(() =>
     ? `${businessDate(props.snapshot.previousQuery.from)} — ${businessDate(props.snapshot.previousQuery.to)}`
     : '',
 )
-const trendNote = computed(() => {
-  if (!props.snapshot || allTime.value) return ''
-  const previous = props.snapshot.previous
-  const priorCutoff = previous ? businessDate(previous.to) : ''
-  const end = annual.value ? `${props.year}-12-31` : businessMonthRange(cutoff.value.slice(0, 7))[1]
-  if (cutoff.value < end) {
-    return `本期截至 ${cutoff.value}` + (priorCutoff ? `，同期截至 ${priorCutoff}` : '')
-  }
-  if (annual.value || !priorCutoff || priorCutoff.slice(8) === cutoff.value.slice(8)) return ''
-  const days = Math.min(Number(cutoff.value.slice(8)), Number(priorCutoff.slice(8)))
-  return `两个月的合计均按整月统计，图中仅对比 1–${days} 日的同期数据。`
-})
+const trendNote = computed(() => allTime.value ? '' : overviewTrendNote(props.snapshot, annual.value))
 const analysisReady = computed(() => metric('sales_amount') != null)
 const analysis = computed(() => props.snapshot?.current.operatingDetails ?? props.snapshot?.analysis)
 const previousAnalysis = computed(

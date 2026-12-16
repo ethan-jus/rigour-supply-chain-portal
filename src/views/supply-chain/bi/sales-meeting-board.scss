@@ -460,12 +460,12 @@
     display: flex;
     flex-direction: column;
   }
+  .sales-trend > .echarts-chart {
+    flex-grow: 1;
+  }
   .sales-trend > .sales-link {
     align-self: flex-end;
-    margin-top: auto;
-  }
-  .sales-trend > .sales-section-heading {
-    margin-bottom: 40px;
+    margin-top: 16px;
   }
   .sales-goals h2 {
     margin-bottom: 18px;
@@ -709,9 +709,6 @@
     .sales-trend {
       border-right: 0;
       border-bottom: 1px solid var(--sales-line);
-    }
-    .sales-trend > .sales-section-heading {
-      margin-bottom: 15px;
     }
     .sales-kpis {
       grid-template-columns: 1fr 1fr;

@@ -131,7 +131,6 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
     const daily = periodBuckets(data, 'day', false)
     expect(daily).toHaveLength(31)
     expect(daily.filter(Boolean)).toEqual([...days.slice(0, -2), 62])
-    expect(periodBuckets(data, 'monthSegment', false)).toEqual([8, 22, 36, 171])
   })
   it('按日只画到截止日，无交易显示零，缺少指标时保持未知', () => {
     const data = meetingFixture().current
