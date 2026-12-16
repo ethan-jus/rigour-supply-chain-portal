@@ -36,6 +36,10 @@
           ><el-radio-button :value="false">我的</el-radio-button
           ><el-radio-button :value="true">团队</el-radio-button></el-radio-group
         >
+        <el-button v-if="view === 'MINE' && can('crm:pool:claim')" @click="showOffers">待我接收</el-button>
+        <el-button v-if="canHandover" :loading="handingOver" :disabled="!handoverRows.length" @click="handover">
+          交接到公海（{{ handoverRows.length }}）
+        </el-button>
         <el-radio-group v-if="isList" v-model="displayMode" aria-label="门店展示方式">
           <el-radio-button value="list"
             ><el-icon><List /></el-icon>列表</el-radio-button
@@ -116,7 +120,7 @@
         <el-input
           v-model="filters.keyword"
           aria-label="门店名称或地址"
-          placeholder="搜索门店名称或地址"
+          :placeholder="canHandover ? '店名、地址或工号:员工编码' : '搜索门店名称或地址'"
           clearable
           :prefix-icon="Search"
           class="keyword-input"
@@ -267,6 +271,7 @@
         <el-table
           v-loading="loading"
           :data="rows"
+          @selection-change="setHandoverRows"
           row-key="id"
           class="store-table"
           :key="view"
@@ -276,6 +281,7 @@
           empty-text="当前授权范围和筛选条件下暂无门店"
           height="100%"
         >
+          <el-table-column v-if="canHandover" type="selection" width="44" />
           <el-table-column label="门店名称" v-bind="directorySortColumn('name')" width="220" :fixed="compactViewport ? false : 'left'">
             <template #default="{ row }">
               <button class="store-name" :title="row.name" @click="openDetail(row as StoreRow)">
@@ -813,6 +819,15 @@
       </p>
     </div>
 
+    <el-dialog v-if="offersOpen" v-model="offersOpen" title="待我接收" width="min(580px, 94vw)">
+      <el-table :data="offers" empty-text="暂无待接收客户">
+        <el-table-column prop="name" label="客户" />
+        <el-table-column prop="address" label="地址" />
+        <el-table-column width="90">
+          <template #default="{ row }"><el-button type="primary" link @click="acceptTransfer(row as TransferOffer)">接收</el-button></template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
     <el-drawer
       v-model="detailOpen"
       :title="selected?.name || '门店详情'"
@@ -830,6 +845,8 @@
           }}</el-tag
           ><el-tag type="info">{{ activityLabels[selected.activityStatus] }}</el-tag>
         </div>
+        <el-button v-if="isOwnStore(selected) && can('crm:pool:release')" size="small" @click="offerTransfer(selected)">交接给同事</el-button>
+        <el-button v-if="can('crm:store:manage')" size="small" @click="addAlias(selected)">添加搜索别名</el-button>
         <section v-if="selected.poolType === 'PRIVATE'" class="ownership-work">
           <div class="ownership-work-heading">
             <strong>{{ phaseLabels[selected.phase ?? ''] ?? '客户跟进' }}</strong>
@@ -1114,6 +1131,7 @@ import CrmLeadHistory from './CrmLeadHistory.vue'
 import CrmStoreLeadReview from './CrmStoreLeadReview.vue'
 import {
   crmStoreApi,
+  type TransferOffer,
   type StoreContext,
   type StoreCoverage,
   type StoreEvent,
@@ -1396,6 +1414,9 @@ const poolPolicyOpen = ref(false)
 const wecomOpen = ref(false)
 const endReasonLabels: Record<string, string> = {
   VOLUNTARY_RETURN: '主动释放',
+  TRANSFER: '同事已接收',
+  EMPLOYEE_LEFT: '离职自动回公海',
+  TEAM_HANDOVER: '团队交接到公海',
   STORE_CLOSED: '门店停业结束归属',
   FIRST_VISIT_TIMEOUT: '首访或成交超期',
   FOLLOWUP_TIMEOUT: '跟进或成交超期',
@@ -1782,6 +1803,66 @@ async function copy(value: string) {
   } catch {
     ElMessage.warning('复制失败，请手动选择复制')
   }
+}
+const offersOpen = ref(false)
+const offers = ref<TransferOffer[]>([])
+async function showOffers() {
+  offers.value = await crmStoreApi.offers()
+  offersOpen.value = true
+}
+async function acceptTransfer(item: TransferOffer) {
+  await crmStoreApi.accept(item)
+  ElMessage.success('已接收，可在我的客户中查看')
+  await showOffers()
+  await search()
+}
+async function offerTransfer(row: StoreRow) {
+  const answer = await ElMessageBox.prompt(
+    '对方在「待我接收」确认后生效。重新指定会替换原交接，留空提交可撤回。', '交接给同事',
+    { inputPlaceholder: '请输入接收人的员工编码', confirmButtonText: '确认', cancelButtonText: '取消' },
+  ).catch(() => null)
+  if (!answer) return
+  const target = answer.value?.trim() || null
+  await crmStoreApi.offer(row,target)
+  ElMessage.success(target ? '交接已发起，等待同事接收' : '已撤回交接')
+  detailOpen.value = false
+  await search()
+}
+const handoverRows = ref<StoreRow[]>([])
+const handingOver = ref(false)
+const canHandover = computed(() => effectiveView.value === 'TEAM' && displayMode.value === 'list'
+  && can('crm:pool:team-read') && can('crm:store:manage'))
+function setHandoverRows(items: StoreRow[]) {
+  handoverRows.value = items
+}
+async function handover() {
+  if (handingOver.value || !canHandover.value || !handoverRows.value.length) return
+  const items = handoverRows.value.slice()
+  const answer = await ElMessageBox.prompt(
+    `将 ${items.length} 家客户释放到公海，其他销售可认领。保留订单和拜访历史。`,
+    '客户交接', { inputPlaceholder: '交接原因', confirmButtonText: '确认释放', cancelButtonText: '取消',
+      inputValidator: (v) => (!!v?.trim() && v.trim().length <= 500) || '请填写500字以内的交接原因' },
+  ).catch(() => null)
+  if (!answer) return
+  handingOver.value = true
+  const failed: string[] = []
+  try {
+    for (const row of items) {
+      try { await crmStoreApi.handover(row, answer.value.trim()) }
+      catch { failed.push(row.name) }
+    }
+    if (failed.length) ElMessage.warning(`已释放 ${items.length - failed.length} 家，${failed.length} 家未确认，请刷新核对（${failed.slice(0,3).join('、')}）`)
+    else ElMessage.success(`已释放 ${items.length} 家客户到公海`)
+    await search()
+  } finally { handingOver.value = false }
+}
+async function addAlias(row: StoreRow) {
+  const answer = await ElMessageBox.prompt('销售可用别名搜索此门店，正式店名保持不变。','添加搜索别名',{
+    inputValidator: (v) => (!!v?.trim() && v.trim().length <= 100) || '请填写100字以内的门店别名',
+  }).catch(() => null)
+  if (!answer) return
+  await crmStoreApi.alias(row,answer.value.trim())
+  ElMessage.success('搜索别名已保存')
 }
 async function release(row: StoreRow) {
   try {

@@ -12,6 +12,7 @@ export interface StoreContext {
   employeeId: string | null
   emptyScopeReason: string | null
 }
+export interface TransferOffer { id: string; name: string; address: string; revision: number }
 export interface StoreRow {
   id: string
   name: string
@@ -336,6 +337,19 @@ export const crmStoreApi = {
       { revision, requestId },
       options,
     ),
+  offers: () => apiClient.get<TransferOffer[]>(`${base}/transfers`, options),
+  offer: (row: StoreRow, targetCode: string | null) =>
+    apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/transfer`,
+      { revision: row.revision, targetCode, requestId: crypto.randomUUID() }, options),
+  accept: (item: TransferOffer) =>
+    apiClient.post<void>(`${base}/${encodeURIComponent(item.id)}/transfer/accept`,
+      { revision: item.revision, requestId: crypto.randomUUID() }, options),
+  handover: (row: StoreRow, reason: string) =>
+    apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/handover`,
+      { revision: row.revision, reason, requestId: crypto.randomUUID() }, options),
+  alias: (row: StoreRow, name: string) =>
+    apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/alias`,
+      { revision: row.revision, reason: name, requestId: crypto.randomUUID() }, options),
   release: (id: string, revision: number, reason: string) =>
     apiClient.post<void>(
       `${base}/${encodeURIComponent(id)}/release`,

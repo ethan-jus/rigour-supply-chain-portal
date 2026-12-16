@@ -8,11 +8,11 @@
     /></el-tabs>
     <el-form inline @submit.prevent="search"
       ><el-form-item label="关键词"
-        ><el-input v-model="keyword" clearable placeholder="操作用户或对象标识" /></el-form-item
+        ><el-input v-model="keyword" clearable :placeholder="action === 'LOGIN_FAILED' ? '输入登录账号' : '操作用户或对象标识'" /></el-form-item
       ><el-form-item label="操作"
         ><el-select v-model="action" clearable style="width: 170px"
           ><el-option
-            v-for="(label, value) in actions"
+            v-for="(label, value) in availableActions"
             :key="value"
             :label="label"
             :value="value" /></el-select></el-form-item
@@ -23,7 +23,9 @@
         ><template #default="{ row }">{{
           displayDateTime(row.occurredAt)
         }}</template></el-table-column
-      ><el-table-column prop="actor" label="操作用户" width="130" /><el-table-column
+      ><el-table-column label="操作用户" width="130"
+        ><template #default="{ row }">{{ row.action === 'LOGIN_FAILED' ? '未登录' : row.actor }}</template></el-table-column
+      ><el-table-column
         label="操作"
         width="150"
         ><template #default="{ row }">{{
@@ -31,12 +33,12 @@
         }}</template></el-table-column
       ><el-table-column
         prop="summary"
-        label="说明"
+        :label="action === 'LOGIN_FAILED' ? '失败原因' : '说明'"
         min-width="260"
         show-overflow-tooltip
       /><el-table-column
         prop="targetId"
-        label="对象标识"
+        :label="action === 'LOGIN_FAILED' ? '登录账号' : '对象标识'"
         min-width="220"
         show-overflow-tooltip
       /><el-table-column label="结果" width="90"
@@ -57,7 +59,7 @@
 <script setup lang="ts">
 import { displayDateTime } from '@/utils/business-date'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { apiClient } from '@/api/core/client'
 import { supplySettingsApi, type SettingsAuditPage } from '@/api/core/supply-settings'
 const module = ref('IAM')
@@ -67,6 +69,8 @@ const loading = ref(false),
   page = ref(1)
 const result = ref<SettingsAuditPage>({ items: [], total: 0, page: 1, pageSize: 20 })
 const actions: Record<string, string> = {
+  LOGIN_FAILED: '登录失败',
+  MEMBER_PASSWORD_RESET: '重置密码',
   SETTINGS_INITIALIZE: '初始化设置',
   MENU_CREATE: '新增菜单',
   MENU_UPDATE: '编辑菜单',
@@ -86,6 +90,11 @@ const actions: Record<string, string> = {
   'dictionary-item:sync': '同步字典项',
   PARAMETER_UPDATE: '修改业务参数',
 }
+const availableActions = computed(() =>
+  module.value === 'IAM'
+    ? actions
+    : Object.fromEntries(Object.entries(actions).filter(([code]) => !['LOGIN_FAILED', 'MEMBER_PASSWORD_RESET'].includes(code))),
+)
 async function load() {
   loading.value = true
   try {

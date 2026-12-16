@@ -10,7 +10,7 @@ export interface LoginCredentials {
   password: string
 }
 
-const UNAVAILABLE = '登录服务暂时不可用，请确认后端服务已启动后重试。'
+const UNAVAILABLE = '登录服务暂时不可用，请稍后重试。'
 
 export function browserAuthTimeoutSignal(): AbortSignal {
   if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(10_000)
@@ -26,7 +26,7 @@ async function request(path: string, options: RequestInit = {}): Promise<Respons
       signal: browserAuthTimeoutSignal(),
     })
   } catch {
-    throw new Error(UNAVAILABLE)
+    throw new Error('网络连接失败，请检查网络后重试。')
   }
 }
 

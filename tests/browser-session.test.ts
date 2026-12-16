@@ -48,11 +48,17 @@ describe('Web 同源认证边界', () => {
     await expect(submitBrowserLogin({ username: 'u', password: 'p' })).rejects.toThrow(message)
   })
   it.each([
+    [{ code: 'CREDENTIAL_LOCKED', message: '账号已锁定，将于北京时间 12月15日 20:01:09 自动解锁。' }, '12月15日 20:01:09'],
+    [{ code: 'INVALID_CREDENTIALS', message: '密码错误，还可尝试 2 次。' }, '还可尝试 2 次'],
     [{ code: 'CREDENTIAL_LOCKED', message: '密码连续输错次数过多，账号已暂时锁定 15 分钟，请稍后重试或联系企业管理员重置。' }, '已暂时锁定 15 分钟'],
     [{ code: 'PRINCIPAL_UNAVAILABLE', message: '当前账号已停用或不可用，请联系企业管理员。' }, '已停用或不可用'],
   ])('401 返回具体失败原因时优先展示服务端提示', async (payload, expected) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(session)).mockResolvedValueOnce(Response.json(payload, { status: 401 })))
     await expect(submitBrowserLogin({ username: 'u', password: 'p' })).rejects.toThrow(expected)
+  })
+  it('网络连接失败时不提示密码错误', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    await expect(readBrowserSession()).rejects.toThrow('网络连接失败')
   })
   it('未知代理路径返回的 HTML 不能当作成功会话', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Web</html>')))
