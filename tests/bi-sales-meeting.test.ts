@@ -24,7 +24,7 @@ const render = (extra = {}) =>
   mount(BiSalesMeetingBoard, {
     props: { ...props(), ...extra },
     global: {
-      stubs: { EchartsChart: { props: ['option'], template: '<div class="chart-stub" />' } },
+      stubs: { EchartsChart: true },
     },
   })
 describe('销售经营看板', () => {
@@ -241,6 +241,44 @@ describe('销售经营看板', () => {
     expect(image.props('src')).toBe('https://img.test/P1.png')
     expect(w.findAll('.sales-products tbody .sales-product-image-empty')).toHaveLength(2)
     expect(w.get('.sales-products tfoot').text()).toContain('36,000.00')
+    w.unmount()
+  })
+  it('个人月度趋势逐日显示交易和到账，保留同期与月度明细入口', async () => {
+    const w = render({ selectedCode: 'S1' })
+    const trend = w.get('.sales-trend')
+    const option = () => trend.getComponent({ name: 'EchartsChart' }).props('option')
+    expect(option().xAxis.data).toEqual(Array.from({ length: 31 }, (_, i) => `${i + 1}日`))
+    expect(trend.get('h2').text()).toBe('每日交易额趋势')
+    expect(option().series[0].type).toBe('bar')
+    expect(option().series[0].data[6].value).toBe(0)
+    expect(option().series[0].data[7].value).toBe(8000)
+    expect(option().series[1]).toMatchObject({ name: '上月同期', type: 'line' })
+    expect(option().series[1].data[0].value).toBe(5000)
+    await trend.get('.sales-tabs button:last-child').trigger('click')
+    expect(trend.get('h2').text()).toBe('每日到账趋势')
+    expect(option().series[0].data[0].value).toBe(4000)
+    await trend.get('.sales-link').trigger('click')
+    expect(w.find('.sales-month-detail').exists()).toBe(true)
+    w.unmount()
+  })
+  it('年初选全年仍按月展示，未发生月份留空', () => {
+    const detail = salesDashboardFixture()
+    Object.assign(detail.current, { from: '2026-01-01', to: '2026-01-16' })
+    Object.assign(detail.previous!, { from: '2025-01-01', to: '2025-01-16' })
+    detail.current.salesTrend = detail.current.salesTrend.map(p => ({
+      ...p, period: p.period.replace('-08-', '-01-'),
+    }))
+    const w = render({
+      selectedCode: 'S1', detail, annualMode: true, period: { from: '2026-01-01', to: '2026-01-16' },
+    })
+    const trend = w.get('.sales-trend')
+    const chart = trend.getComponent({ name: 'EchartsChart' }).props('option')
+    expect(trend.get('h2').text()).toBe('每月交易额趋势')
+    expect(chart.xAxis.data).toEqual(Array.from({ length: 12 }, (_, i) => `${i + 1}月`))
+    expect(chart.series[0].data[0].value).toBe(24000)
+    expect(chart.series[0].data[1]).toBeNull()
+    expect(chart.series[1].name).toBe('上年同期')
+    expect(trend.text()).toContain('同期截至 2025-01-16')
     w.unmount()
   })
   it('日视图隐藏趋势、目标和完成率，保留订单回款率', async () => {

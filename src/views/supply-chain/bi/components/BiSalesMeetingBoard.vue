@@ -270,19 +270,19 @@
         <section v-if="!dayMode" class="sales-performance-grid">
           <article class="sales-trend">
             <div class="sales-section-heading">
-              <h2>{{ receiptTrend ? '本期到账' : '交易额' }}趋势</h2>
-              <div class="sales-tabs">
-                <button :class="{ active: !receiptTrend }" @click="receiptTrend = false">
-                  交易额</button
-                ><button :class="{ active: receiptTrend }" @click="receiptTrend = true">
+              <h2>{{ annual ? '每月' : '每日' }}{{ receiptTrend ? '到账' : '交易额' }}趋势</h2>
+              <div class="sales-tabs" role="group" aria-label="趋势指标">
+                <button :class="{ active: !receiptTrend }" :aria-pressed="!receiptTrend" @click="receiptTrend = false">
+                  交易额
+                </button>
+                <button :class="{ active: receiptTrend }" :aria-pressed="receiptTrend" @click="receiptTrend = true">
                   本期到账
                 </button>
               </div>
             </div>
-            <EchartsChart :option="trendChart" height="360px" /><button
-              class="sales-link"
-              @click="showMonths = !showMonths"
-            >
+            <EchartsChart :option="trendChart" height="360px" />
+            <p v-if="trendNote" class="sales-note">{{ trendNote }}</p>
+            <button class="sales-link" @click="showMonths = !showMonths">
               {{ showMonths ? '收起' : '查看' }}月度明细 <ArrowRight />
             </button>
           </article>
@@ -668,7 +668,7 @@ import { ArrowLeft, ArrowRight, Close, FullScreen, Refresh, Search } from '@elem
 import EchartsChart from './EchartsChart.vue'
 import { businessMonthRange } from '@/utils/business-date'
 import { meetingMetric, money as moneyWan, moneyYuan, percentage, rate } from '../meeting-model'
-import { dashboardIndicators, overviewLine, targetGauge, collectionDonut, completionGradient } from '../overview-model'
+import { dashboardIndicators, overviewLine, overviewTrendNote, targetGauge, collectionDonut, completionGradient } from '../overview-model'
 import {
   personalGoal,
   salesCustomerStats,
@@ -843,11 +843,12 @@ const personRank = (receipt: boolean) =>
   salesDashboardRows(props.snapshot, receipt, month.value).find(
     (p) => p.code === props.selectedCode,
   )?.rank ?? '—'
+const trendNote = computed(() => overviewTrendNote(props.detail, annual.value))
 const trendChart = computed(() =>
   overviewLine(
     props.detail?.current ?? null,
     props.detail?.previous ?? null,
-    annual.value,
+    annual.value ? 'month' : 'day',
     receiptTrend.value,
     true,
   ),
