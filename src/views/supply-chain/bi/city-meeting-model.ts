@@ -110,10 +110,7 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
     (snapshot.analysis?.salesReceipts || []).map((row) => [row.ownerStaffCode, row]),
   )
   const people = new Map(
-    [
-      ...(snapshot.previousAnalysis?.salesPeople || []),
-      ...(snapshot.analysis?.salesPeople || []),
-    ].map((row) => [row.ownerStaffCode, row]),
+    (snapshot.analysis?.salesPeople || []).map((row) => [row.ownerStaffCode, row]),
   )
   const previousSales = new Map(
     (snapshot.previous?.salesRanking || []).map((row) => [row.dimensionCode, row]),
@@ -127,15 +124,11 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
     : meetingMetric(snapshot.previous, 'sales_amount') != null
   const earnings = new Map((snapshot.personalGoals?.people || []).map((p) => [p.code, p]))
   const targets = snapshot.current.salesTargetCompletions || []
-  const codes = new Set([
-    ...people.keys(),
-    ...earnings.keys(),
-    ...previousSales.keys(),
-    ...previousReceipts.keys(),
-    ...sales.keys(),
-    ...receipts.keys(),
-    ...targets.map((row) => row.dimensionCode),
-  ])
+  // 名单只取本期部门人员和本范围内的真实业务。调岗后在原部门结清的订单仍计入。
+  const codes = new Set([...people.keys(), ...sales.keys(), ...receipts.keys()])
+  for (const [code, person] of earnings) {
+    if (finite(person.settledPerformance)) codes.add(code)
+  }
   return [...codes]
     .filter((code) => !['', 'UNKNOWN', 'MULTI'].includes(code.trim().toUpperCase()))
     .map((code) => {
@@ -165,40 +158,36 @@ export function citySalesRows(snapshot: MeetingSnapshot | null, receipt: boolean
             : configured?.periodMonthCount === (annual ? 12 : 1)
               ? configuredValue
               : null
+      const person = earnings.get(code)
+      const settledPerformance = finite(
+        snapshot.personalGoals === undefined ? configured?.actualValue : person?.settledPerformance,
+      )
+      const salesAmount = salesReady ? (order ? finite(order.salesAmount) : 0) : null
+      const receiptAmount = cashReady ? (cash ? finite(cash.paidAmount) : 0) : null
+      const paid = paidReady ? (order ? finite(order.paidAmount) : 0) : null
+      if (!salesAmount && !receiptAmount && !paid && !settledPerformance) return null
       return {
         code,
         name:
           order?.dimensionName ||
           cash?.ownerStaffName ||
           people.get(code)?.ownerStaffName ||
-          earnings.get(code)?.name ||
+          person?.name ||
           configured?.dimensionName ||
-          previousSales.get(code)?.dimensionName ||
-          previousReceipts.get(code)?.ownerStaffName ||
           code,
-        employmentStatus: earnings.get(code)?.employmentStatus ?? people.get(code)?.employmentStatus,
-        settledPerformance: snapshot.personalGoals === undefined ? configured?.actualValue ?? null : earnings.get(code)?.settledPerformance ?? null,
-        amount: receipt
-          ? cashReady
-            ? cash
-              ? finite(cash.paidAmount)
-              : 0
-            : null
-          : salesReady
-            ? order
-              ? finite(order.salesAmount)
-              : 0
-            : null,
+        employmentStatus: person?.employmentStatus ?? people.get(code)?.employmentStatus,
+        settledPerformance,
+        amount: receipt ? receiptAmount : salesAmount,
         previous: previousReady
           ? receipt
             ? finite(previousReceipts.get(code)?.paidAmount ?? 0)
             : finite(previousSales.get(code)?.salesAmount ?? 0)
           : null,
-        paid: paidReady ? (order ? finite(order.paidAmount) : 0) : null,
+        paid,
         target,
       }
     })
-    .filter((row) => !(row.employmentStatus === 'LEFT' && row.amount === 0 && !row.settledPerformance))
+    .filter((row) => row !== null)
     .sort(
       (a, b) => (b.amount ?? -Infinity) - (a.amount ?? -Infinity) || a.code.localeCompare(b.code),
     )

@@ -1,3 +1,4 @@
+import { salesDashboardFixture } from './fixtures/bi-sales-dashboard-data'
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { cityMeetingFixture } from './fixtures/bi-city-meeting-data'
@@ -8,6 +9,7 @@ import {
   rankCities,
 } from '@/views/supply-chain/bi/city-meeting-model'
 import { meetingTarget } from '@/views/supply-chain/bi/meeting-model'
+import BiCitySalesComparison from '@/views/supply-chain/bi/components/BiCitySalesComparison.vue'
 import BiCityMeetingBoard from '@/views/supply-chain/bi/components/BiCityMeetingBoard.vue'
 
 beforeEach(() => {
@@ -254,55 +256,65 @@ describe('城市看板口径与主流程', () => {
   })
 })
 
-describe('销售榜离职人员过滤', () => {
-  it('两榜分别判断零值，保留在职零业绩、历史到账、负值及未知状态人员', () => {
+describe('城市销售榜人员范围', () => {
+  it('两榜只展示本期有业绩的人员，调岗、离职和负值不丢失，个人指标和上期不扩充名单', async () => {
     const source = cityMeetingFixture('CITY-0')
-    const staff = [
-      ['TRADE', 'LEFT', 100, 0],
-      ['CASH', 'LEFT', 0, 30],
-      ['ZERO', 'LEFT', 0, 0],
-      ['ACTIVE', 'ACTIVE', 0, 0],
-      ['UNKNOWN', null, 0, 0],
-      ['NEGATIVE', 'LEFT', -10, -5],
-    ] as const
-    source.analysis!.salesPeople = staff.map(([code, status]) => ({
-      ownerStaffCode: code === 'UNKNOWN' ? 'NO_STATUS' : code,
+    source.analysis!.salesPeople = ['ACTIVE', 'LEFT', 'TRADE'].map((code) => ({
+      ownerStaffCode: code,
       ownerStaffName: code,
-      employmentStatus: status,
+      employmentStatus: code === 'LEFT' ? 'LEFT' : 'ACTIVE',
     }))
-    source.current.salesRanking = staff
-      .filter(([, , amount]) => amount !== 0)
-      .map(([code, , amount]) => ({
-        ...source.current.citySalesRanking[0],
-        dimensionCode: code,
-        dimensionName: code,
-        salesAmount: amount,
-      }))
-    source.current.salesTargetCompletions = []
-    source.analysis!.salesReceipts = staff
-      .filter(([, , , amount]) => amount !== 0)
-      .map(([code, , , amount]) => ({
-        ownerStaffCode: code,
-        ownerStaffName: code,
-        paidAmount: amount,
-        paymentCount: 1,
-        customerCount: 1,
-      }))
-    expect(citySalesRows(source, false, false).map((r) => r.code)).toEqual([
-      'TRADE',
-      'ACTIVE',
-      'NO_STATUS',
-      'NEGATIVE',
-    ])
-    expect(citySalesRows(source, true, false).map((r) => r.code)).toEqual([
-      'CASH',
-      'ACTIVE',
-      'NO_STATUS',
-      'NEGATIVE',
-    ])
-    // 缺失到账来源不能误判为零并删掉离职人员。
+    const order = (code: string, salesAmount: number, paidAmount = 0) => ({
+      ...source.current.citySalesRanking[0],
+      dimensionCode: code,
+      dimensionName: code,
+      salesAmount,
+      paidAmount,
+    })
+    source.current.salesRanking = [
+      order('ACTIVE', 0), order('TRADE', 100), order('TRANSFER', 50),
+      order('NEGATIVE', -10), order('PAID', 0, 20),
+    ]
+    source.previous = { ...source.current, salesRanking: [order('PREVIOUS', 50)] }
+    source.current.salesTargetCompletions = [{
+      dimensionType: 'SALES_OWNER', dimensionCode: 'TARGET', dimensionName: '指标账号',
+      metricCode: 'RECEIPT_AMOUNT', metricName: '结清业绩', targetValue: 60000,
+      actualValue: 500, achievementRate: 0, configuredMonthCount: 1, periodMonthCount: 1,
+    }]
+    source.analysis!.salesReceipts = [{
+      ownerStaffCode: 'CASH', ownerStaffName: '历史订单到账', paidAmount: 30,
+      paymentCount: 1, customerCount: 1,
+    }]
+    expect(citySalesRows(source, false, false).map((r) => r.code)).not.toContain('TARGET')
+    const goals = salesDashboardFixture().sales!
+    source.personalGoals = {
+      ...goals,
+      people: [
+        { ...goals.people[0], code: 'SETTLED', settledPerformance: 624 },
+        { ...goals.people[0], code: 'TARGET', settledPerformance: 0 },
+      ],
+    }
+    for (const receipt of [false, true]) {
+      const rows = citySalesRows(source, receipt, false)
+      expect(rows.map((r) => r.code).sort()).toEqual([
+        'CASH', 'NEGATIVE', 'PAID', 'SETTLED', 'TRADE', 'TRANSFER',
+      ])
+      expect(rows[0].code).toBe(receipt ? 'CASH' : 'TRADE')
+      expect(rows.find((r) => r.code === 'SETTLED')?.settledPerformance).toBe(624)
+    }
+    const board = mount(BiCitySalesComparison, {
+      props: { snapshot: source, annual: false, cityName: '测试部门' },
+    })
+    for (const tab of board.findAll('.segmented button')) {
+      await tab.trigger('click')
+      expect(board.findAll('tbody tr')).toHaveLength(6)
+      expect(board.get('.ranking-footer').text()).toContain('共 6 位销售')
+      expect(board.get('tbody').text()).toContain('624.00')
+      expect(board.get('tbody').text()).not.toMatch(/ACTIVE|LEFT|PREVIOUS|指标账号/)
+    }
+    board.unmount()
     source.analysis!.salesReceipts = undefined as never
-    expect(citySalesRows(source, true, false).find((r) => r.code === 'ZERO')?.amount).toBeNull()
+    expect(citySalesRows(source, true, false).find((r) => r.code === 'TRADE')?.amount).toBeNull()
   })
 })
 
