@@ -77,46 +77,22 @@
           />
         </div>
         <div class="list-filter-field list-filter-field--person">
-          <el-select
+          <RegisterEmployeeSelect
             v-model="filters.ownerEmployeeCode"
-            v-clear-filter-on-empty-input="() => (filters.ownerEmployeeCode = '')"
-            aria-label="业务员"
-            clearable
-            filterable
-            remote
-            reserve-keyword
-            placeholder="搜索业务员"
-            :remote-method="searchEmployees"
+            label="业务员"
+            :options="employeeOptions"
+            :search="searchEmployees"
             :loading="employeeLoading"
-          >
-            <el-option
-              v-for="item in employeeOptions"
-              :key="item.employeeCode"
-              :label="item.employeeName"
-              :value="item.employeeCode"
-            />
-          </el-select>
+          />
         </div>
         <div class="list-filter-field list-filter-field--person">
-          <el-select
+          <RegisterEmployeeSelect
             v-model="pageFilters.paymentOwnerEmployeeCode"
-            v-clear-filter-on-empty-input="() => (pageFilters.paymentOwnerEmployeeCode = '')"
-            aria-label="回款人"
-            clearable
-            filterable
-            remote
-            reserve-keyword
-            placeholder="搜索回款人"
-            :remote-method="searchCollectors"
+            label="回款人"
+            :options="collectorOptions"
+            :search="searchCollectors"
             :loading="employeeLoading"
-          >
-            <el-option
-              v-for="item in collectorOptions"
-              :key="item.employeeCode"
-              :label="item.employeeName"
-              :value="item.employeeCode"
-            />
-          </el-select>
+          />
         </div>
         <div class="list-filter-group">
           <div class="list-filter-field list-filter-field--select">
@@ -796,6 +772,7 @@ import { businessMonth, businessMonthRange } from '@/utils/business-date'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import OrderPackageSyncButton from '@/components/supply/OrderPackageSyncButton.vue'
+import RegisterEmployeeSelect from './components/RegisterEmployeeSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import SalesLogisticsChooser from './components/SalesLogisticsChooser.vue'
 import TransportRecordEditor from '../cost/TransportRecordEditor.vue'

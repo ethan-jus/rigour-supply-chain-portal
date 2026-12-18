@@ -2,10 +2,18 @@ import { apiClient } from './client'
 
 import type { ProductUnitConfig } from '@/utils/product-unit'
 export type RegisterPage = 'orders' | 'lines' | 'payments'
+export interface RegisterEmployee {
+  employeeCode: string
+  employeeName: string
+  regionCode: string | null
+  employmentStatus?: string | null
+  historicalNames?: string[]
+}
+
 export interface PaymentFilterOptions {
   areas: { code: string; name: string }[]
   departments: { id: number; parentId: number | null; departmentName: string; sortOrder: number }[]
-  employees: { employeeCode: string; employeeName: string; regionCode: string | null }[]
+  employees: RegisterEmployee[]
   paymentEmployees?: PaymentFilterOptions['employees']
   creators: string[]
   categories: { id: string; parentId: string | null; categoryName: string }[]

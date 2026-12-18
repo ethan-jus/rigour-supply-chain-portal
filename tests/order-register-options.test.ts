@@ -5,6 +5,27 @@ import { getPaymentFilterOptions } from '@/api/core/payment-filter-options'
 vi.mock('@/api/core/payment-filter-options', () => ({ getPaymentFilterOptions: vi.fn() }))
 
 describe('台账菜单内的筛选', () => {
+  it.each(['orders', 'lines', 'payments'] as const)('%s 按姓名、曾用名、离职状态和工号搜索，按编码区分同名人员', async page => {
+    const departed = { employeeCode: 'E01', employeeName: '王平', regionCode: null, employmentStatus: 'LEFT', historicalNames: ['王小平'] }
+    vi.mocked(getPaymentFilterOptions).mockResolvedValue({
+      areas: [], departments: [], creators: [], categories: [], products: [],
+      employees: [departed, { ...departed, employeeCode: 'E02', employmentStatus: 'ACTIVE', historicalNames: [] }],
+      paymentEmployees: [{ ...departed, employeeCode: 'C01' }],
+    })
+    const filters = usePaymentFilterOptions(page)
+    await filters.loadOptions()
+    for (const text of ['王小平', ' e01 ', '离职', '王平 离职']) {
+      await filters.searchEmployees(text)
+      expect(filters.employeeOptions.value.map(item => item.employeeCode)).toEqual(['E01'])
+    }
+    await filters.searchCollectors('离职')
+    expect(filters.collectorOptions.value.map(item => item.employeeCode)).toEqual(['C01'])
+    await filters.searchEmployees('王平')
+    expect(filters.employeeOptions.value.map(item => item.employeeCode)).toEqual(['E01', 'E02'])
+    await filters.searchEmployees('')
+    expect(filters.employeeOptions.value).toHaveLength(2)
+  })
+
   it('商品明细只请求本页选项，历史销售与跨市回款人分别可选', async () => {
     vi.mocked(getPaymentFilterOptions).mockResolvedValue({
       areas: [{ code: 'SZ', name: '苏州' }],

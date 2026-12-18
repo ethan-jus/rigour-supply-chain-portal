@@ -26,25 +26,13 @@
           />
         </div>
         <div class="list-filter-field list-filter-field--person">
-          <el-select
+          <RegisterEmployeeSelect
             v-model="filters.ownerEmployeeCode"
-            v-clear-filter-on-empty-input="() => (filters.ownerEmployeeCode = '')"
-            aria-label="回款人"
-            clearable
-            filterable
-            remote
-            reserve-keyword
-            placeholder="搜索回款人"
-            :remote-method="searchEmployees"
+            label="回款人"
+            :options="employeeOptions"
+            :search="searchEmployees"
             :loading="employeeLoading"
-          >
-            <el-option
-              v-for="item in employeeOptions"
-              :key="item.employeeCode"
-              :label="item.employeeName"
-              :value="item.employeeCode"
-            />
-          </el-select>
+          />
         </div>
         <div class="list-filter-field">
           <el-input
@@ -526,6 +514,7 @@
 import OrderSyncRemark from './components/OrderSyncRemark.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import OrderPackageSyncButton from '@/components/supply/OrderPackageSyncButton.vue'
+import RegisterEmployeeSelect from './components/RegisterEmployeeSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import { getPaymentAuditStates, type PaymentAuditState } from '@/api/core/payment-voucher-audit'
 import { auditStatusLabel, auditReasonLabel, voucherTimeText } from '@/utils/payment-voucher-audit'

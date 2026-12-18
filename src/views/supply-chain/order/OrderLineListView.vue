@@ -51,46 +51,22 @@
           />
         </div>
         <div class="list-filter-field list-filter-field--person">
-          <el-select
+          <RegisterEmployeeSelect
             v-model="filters.ownerEmployeeCode"
-            v-clear-filter-on-empty-input="() => (filters.ownerEmployeeCode = '')"
-            aria-label="业务员"
-            clearable
-            filterable
-            remote
-            reserve-keyword
-            placeholder="搜索业务员"
-            :remote-method="searchEmployees"
+            label="业务员"
+            :options="employeeOptions"
+            :search="searchEmployees"
             :loading="employeeLoading"
-          >
-            <el-option
-              v-for="item in employeeOptions"
-              :key="item.employeeCode"
-              :label="item.employeeName"
-              :value="item.employeeCode"
-            />
-          </el-select>
+          />
         </div>
         <div class="list-filter-field list-filter-field--person">
-          <el-select
+          <RegisterEmployeeSelect
             v-model="pageFilters.paymentOwnerEmployeeCode"
-            v-clear-filter-on-empty-input="() => (pageFilters.paymentOwnerEmployeeCode = '')"
-            aria-label="回款人"
-            clearable
-            filterable
-            remote
-            reserve-keyword
-            placeholder="搜索回款人"
-            :remote-method="searchCollectors"
+            label="回款人"
+            :options="collectorOptions"
+            :search="searchCollectors"
             :loading="employeeLoading"
-          >
-            <el-option
-              v-for="item in collectorOptions"
-              :key="item.employeeCode"
-              :label="item.employeeName"
-              :value="item.employeeCode"
-            />
-          </el-select>
+          />
         </div>
         <div class="list-filter-group">
           <div class="list-filter-field list-filter-field--select">
@@ -458,6 +434,7 @@ import { loadPaymentDictionaries, paymentDictionaryOptions } from '@/utils/order
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import RegisterEmployeeSelect from './components/RegisterEmployeeSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import OrderRegisterDetailDrawer from './components/OrderRegisterDetailDrawer.vue'
 import TableColumnSettings from '@/components/supply/TableColumnSettings.vue'
