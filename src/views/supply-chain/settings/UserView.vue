@@ -246,15 +246,22 @@
             <el-table-column prop="objectType" label="数据对象" />
             <el-table-column label="范围"
               ><template #default="{ row }">{{
-                scopeName(row.scopeMode)
+                scopeDescription(row as PreviewClause)
               }}</template></el-table-column
             >
             <el-table-column label="部门"
               ><template #default="{ row }">{{
-                formatLimit(row.departments)
+                formatLimit(row as PreviewClause)
               }}</template></el-table-column
             >
           </el-table>
+          <template v-if="previewTree.length">
+            <h4>按部门授权的范围</h4>
+            <el-tree :data="previewTree" node-key="id" default-expand-all />
+          </template>
+          <p v-else-if="permissionPreview.policy.functionAllowed && !permissionPreview.policy.clauses.length">
+            本次没有匹配的数据范围。使用负责部门权限时，请核对组织架构中是否已设置该员工为部门负责人。
+          </p>
           <p>多个角色的数据范围合并，只计算拥有当前功能权限的角色。</p>
         </template>
       </template>
@@ -479,8 +486,51 @@ const scopeName = (mode: string) =>
     ALL: '全部',
     NONE: '无数据',
   })[mode] || mode
-const formatLimit = (limit: { mode: string; references: string[] }) =>
-  limit.mode === 'ALL' ? '全部' : limit.mode === 'NONE' ? '无' : limit.references.join('、')
+type PreviewClause = NonNullable<SupplyPermissionPreview['policy']>['clauses'][number]
+function scopeDescription(row: PreviewClause) {
+  if (row.scopeMode !== 'DEPARTMENT') return scopeName(row.scopeMode)
+  const source = roles.value.find((r) => r.id === row.roleId)?.dataScope?.mode
+  if (source === 'MANAGED') return '负责部门及下级部门'
+  if (source === 'DEPARTMENT_TREE') return '本部门及下级部门'
+  if (source === 'CUSTOM') return '指定部门（角色共用）'
+  return source === 'DEPARTMENT' ? '本部门' : '部门'
+}
+function formatLimit(row: PreviewClause) {
+  if (row.scopeMode === 'SELF') return '仅本人'
+  const limit = row.departments
+  if (limit.mode !== 'SPECIFIED') return limit.mode === 'ALL' ? '全部' : '无'
+  const names = limit.references.map(id => departments.value.find(d => d.key === id)?.name ?? ('部门编号 ' + id))
+  return names.join('、') + (row.includeDescendants ? '（含下级）' : '')
+}
+type PreviewNode = { id: string; label: string; children: PreviewNode[] }
+const previewTree = computed(() => {
+  const clauses = permissionPreview.value?.policy?.clauses ?? []
+  const roots = new Set<string>(), exact = new Set<string>()
+  for (const clause of clauses) {
+    if (clause.scopeMode !== 'DEPARTMENT') continue
+    for (const id of clause.departments.references)
+      (clause.includeDescendants ? roots : exact).add(id)
+  }
+  const parents = new Map(departments.value.map(d => [d.key, d.parentKey]))
+  const visible = new Map<string, PreviewNode>()
+  for (const d of departments.value) {
+    let id: string | null | undefined = d.key
+    const seen = new Set<string>()
+    while (id && !seen.has(id) && !roots.has(id)) {
+      seen.add(id)
+      id = parents.get(id)
+    }
+    if (exact.has(d.key) || (id && roots.has(id)))
+      visible.set(d.key, { id: d.key, label: d.name, children: [] })
+  }
+  const result: PreviewNode[] = []
+  for (const node of visible.values()) {
+    const parent = visible.get(parents.get(node.id) ?? '')
+    if (parent) parent.children.push(node)
+    else result.push(node)
+  }
+  return result
+})
 const access = useSupplyAuthorizationStore(),
   loading = ref(false),
   saving = ref(false),

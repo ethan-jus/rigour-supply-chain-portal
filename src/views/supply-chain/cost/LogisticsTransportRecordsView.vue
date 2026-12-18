@@ -128,11 +128,11 @@
           />
         </div>
         <div class="list-filter-field list-filter-field--employee">
-          <el-select-v2
+          <CostDepartmentSelect
             v-model="filters.orderPlacerDepartment"
             clearable
             filterable
-            :options="departmentOptions"
+            :employees="importEmployees"
             :loading="employeeDirectoryLoading"
             :no-data-text="employeeDirectoryError || '暂无所属部门'"
             placeholder="人员所属部门"
@@ -398,6 +398,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import CostDepartmentSelect from './CostDepartmentSelect.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import {
   computed,
@@ -934,15 +935,6 @@ const employeeOptions = computed(() => {
       (counts.get(employeeName) ?? 0) > 1 ? employeeCode : '',
     ].filter(Boolean).join(' · '),
   }))
-})
-const departmentOptions = computed(() => {
-  const departments = importEmployees.value.flatMap((employee) => {
-    const name = employee.departmentName?.trim()
-    return name ? [name] : []
-  })
-  return [...new Set(departments)]
-    .sort((left, right) => left.localeCompare(right, 'zh-CN'))
-    .map((name) => ({ label: name, value: name }))
 })
 async function loadEmployeeDirectory() {
   employeeDirectoryLoading.value = true

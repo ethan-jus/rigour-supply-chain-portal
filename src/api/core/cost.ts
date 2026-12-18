@@ -50,6 +50,7 @@ export interface CostQuery {
   employeeCode?: string
 }
 export interface CostEmployee {
+  departmentParentId?: number | null
   employeeCode: string
   employeeName: string
   departmentId: number | null

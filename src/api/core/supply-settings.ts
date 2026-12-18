@@ -134,7 +134,7 @@ export interface ScopeRule {
   references: Partial<Record<ScopeDimension, string[]>>
 }
 export interface RoleDataScope {
-  mode: 'ALL' | 'CUSTOM' | 'DEPARTMENT' | 'SELF'
+  mode: 'ALL' | 'CUSTOM' | 'DEPARTMENT' | 'DEPARTMENT_TREE' | 'MANAGED' | 'SELF'
   departmentIds: string[]
 }
 export interface SupplyRole {

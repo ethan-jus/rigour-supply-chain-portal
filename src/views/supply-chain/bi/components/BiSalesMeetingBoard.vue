@@ -56,12 +56,20 @@
           <span v-if="search.trim()">当前筛选 · {{ rows.length }} 位销售</span>
         </div>
         <div class="sales-controls">
-          <select v-if="!departmentScope" :value="regionCode" aria-label="部门" @change="emit('city', value($event))">
-            <option value="">全部授权部门</option>
-            <option v-for="city in cities" :key="city.code" :value="city.code">
-              {{ city.name }}
-            </option></select
-          ><label class="sales-search"
+          <el-tree-select
+            v-if="!departmentScope"
+            :model-value="regionCode"
+            :data="departmentTree(cities)"
+            :props="{ label: 'name', children: 'children' }"
+            node-key="code"
+            check-strictly
+            clearable
+            filterable
+            aria-label="部门"
+            placeholder="全部授权部门"
+            @update:model-value="emit('city', $event || '')"
+          />
+          <label class="sales-search"
             ><Search /><input
               v-model="search"
               placeholder="搜索销售姓名或部门"
@@ -659,7 +667,7 @@
 </template>
 <script setup lang="ts">
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
-import { useDashboardFilters } from '../department-filters'
+import { departmentTree, useDashboardFilters } from '../department-filters'
 const departmentScope = useDashboardFilters()
 import { useId, computed, ref, watch } from 'vue'
 import { ElImage } from 'element-plus'

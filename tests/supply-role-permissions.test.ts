@@ -264,10 +264,20 @@ describe('角色真实权限树与数据范围', () => {
     )
     expect(wrapper.text()).not.toContain('数据范围尚未启用')
   })
-  it('只有四个范围，选择部门不能为空，切换到全部时清除旧部门', async () => {
+  it.each(['MANAGED', 'DEPARTMENT_TREE'])('动态范围 %s 按成员解析，不保存共用部门', async (mode) => {
     await render(undefined, false)
     await scopes()
-    expect(wrapper.findAll('.scope-options input')).toHaveLength(4)
+    await wrapper.get(`.scope-options input[value="${mode}"]`).setValue(true)
+    await save()
+    expect(supplyAccessApi.saveRole).toHaveBeenLastCalledWith(
+      null, expect.objectContaining({ dataScope: { mode, departmentIds: [] } }),
+    )
+  })
+
+  it('提供六种范围，选择部门不能为空，切换到全部时清除旧部门', async () => {
+    await render(undefined, false)
+    await scopes()
+    expect(wrapper.findAll('.scope-options input')).toHaveLength(6)
     await wrapper.get('.scope-options input[value="CUSTOM"]').setValue(true)
     await save()
     expect(supplyAccessApi.saveRole).not.toHaveBeenCalled()

@@ -33,8 +33,12 @@
         </div>
         <BiDepartmentFilters v-if="departmentScope" />
         <div v-else class="dimension-filter">
-          <el-select
+          <el-tree-select
             v-model="queryFilters.region"
+            :data="cityTree"
+            :props="{ label: 'name', children: 'children' }"
+            node-key="code"
+            check-strictly
             aria-label="部门"
             placeholder="全部部门"
             filterable
@@ -45,16 +49,7 @@
             popper-class="risk-dimension-popper"
             no-match-text="未找到匹配部门"
             no-data-text="暂无部门"
-          >
-            <el-option label="全部部门" value="" />
-            <el-option
-              v-for="city in cities"
-              :key="city.key"
-              :value="city.key"
-              :label="city.name"
-              :title="city.name"
-            />
-          </el-select>
+          />
         </div>
         <div class="dimension-filter owner-filter">
           <el-select
@@ -517,7 +512,7 @@
 
 <script setup lang="ts">
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
-import { useDashboardFilters } from '../department-filters'
+import { departmentTree, useDashboardFilters } from '../department-filters'
 const departmentScope = useDashboardFilters()
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -624,6 +619,9 @@ const cities = computed(() => {
     })),
   )
 })
+const cityTree = computed(() => departmentTree(cities.value.map(c => ({
+  code: c.key, name: c.name, parentCode: props.data?.regions?.find(r => r.code === c.key)?.parentCode,
+}))))
 const people = computed(() =>
   props.ownerOptions ?? groupRiskOrders(props.data?.orders || [], (o) => [
     { key: o.ownerStaffCode || unknownKey, name: o.ownerStaffName || '业务员待确认' },

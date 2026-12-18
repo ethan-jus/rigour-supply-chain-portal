@@ -390,7 +390,7 @@ export const getErpInventoryWarehouse = (id: string | number) =>
     options,
   )
 export const getErpWarehouseCostDepartments = () =>
-  apiClient.get<{ id: number; name: string }[]>(
+  apiClient.get<{ id: number; name: string; parentId?: number | null }[]>(
     `${ERP_BASE_PATH}/inventory-warehouses/cost-departments`,
     options,
   )

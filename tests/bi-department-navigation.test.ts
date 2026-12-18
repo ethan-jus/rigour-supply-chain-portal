@@ -22,7 +22,7 @@ vi.mock('@/api/core/bi-sales-dashboard', () => ({
 }))
 
 describe('部门经营导航', () => {
-  it('默认全部部门，保留地区与期间向下两级，返回后恢复父部门', async () => {
+  it('默认唯一负责部门，清空后保留地区与期间向下两级，返回后恢复父部门', async () => {
     const departments = [
       { code: 'TEAM', name: '苏无部', parentCode: null },
       { code: 'SZ', name: '苏州市部', parentCode: 'TEAM' },
@@ -60,6 +60,11 @@ describe('部门经营导航', () => {
     })
     try {
       await flushPromises()
+      const tree = wrapper.findAllComponents(ElTreeSelect)[0]!
+      expect(tree.props('modelValue')).toBe('TEAM')
+      tree.vm.$emit('update:modelValue', '')
+      await flushPromises()
+      expect(router.currentRoute.value.query.regionCode).toBe('')
       expect(wrapper.findAllComponents(ElTreeSelect)[0]!.props('modelValue')).toBeUndefined()
       expect(wrapper.findAllComponents(ElTreeSelect)[0]!.props('placeholder')).toBe('全部部门')
       expect(wrapper.findAll('.bi-scope-field > span')).toHaveLength(0)

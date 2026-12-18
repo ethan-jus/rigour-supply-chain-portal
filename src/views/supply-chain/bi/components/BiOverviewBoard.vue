@@ -62,17 +62,17 @@
         <div v-if="cityContext" class="city-context">
           <label v-if="!departmentScope"
             >当前部门
-            <select
+            <el-tree-select
+              :model-value="cityContext.code"
+              :data="departmentTree(cityContext.options)"
+              :props="{ label: 'name', children: 'children' }"
+              node-key="code"
+              check-strictly
+              filterable
               aria-label="选择部门"
-              :value="cityContext.code"
               :disabled="!cityContext.options.length"
-              @change="emit('city', ($event.target as HTMLSelectElement).value)"
-            >
-              <option v-if="!cityContext.options.length" value="">暂无可查看部门</option>
-              <option v-for="city in cityContext.options" :key="city.code" :value="city.code">
-                {{ city.name }}
-              </option>
-            </select>
+              @update:model-value="emit('city', $event)"
+            />
           </label>
           <h2>{{ cityContext.name || '部门经营' }}</h2>
         </div>
@@ -644,7 +644,7 @@ import { ArrowRight, FullScreen, Refresh } from '@element-plus/icons-vue'
 import { getOperatingOverviewRanking, type OverviewRankingKind, type SupplyDashboardProductSalesItem } from '@/api/core/bi'
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
 import { settledTotal } from '../sales-dashboard-model'
-import { useDashboardFilters } from '../department-filters'
+import { departmentTree, useDashboardFilters } from '../department-filters'
 import { businessDate, businessDateTime } from '@/utils/business-date'
 import {
   changeLabel,

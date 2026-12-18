@@ -439,6 +439,7 @@
           </p>
         </section>
         <CostLedgerSourcePicker
+          :employees="employees"
           v-model="picker"
           :order-type-code="sourceOrderType"
           :selected-keys="plan.sources.map((s) => `${s.orderTypeCode}:${s.orderCode}`)"

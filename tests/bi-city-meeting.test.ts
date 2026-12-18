@@ -145,8 +145,10 @@ describe('城市看板口径与主流程', () => {
     expect(wrapper.text()).toContain('销售业绩对比')
     expect(wrapper.text()).not.toContain('全国城市')
     expect(wrapper.text()).not.toContain('下滑查看')
-    expect(wrapper.get('[aria-label="选择部门"]').findAll('option')).toHaveLength(6)
-    await wrapper.get('[aria-label="选择部门"]').setValue('CITY-2')
+    const department = wrapper.findAllComponents({ name: 'ElTreeSelect' })
+      .find(select => select.attributes('aria-label') === '选择部门')!
+    expect(department.attributes('node-key')).toBe('code')
+    department.vm.$emit('update:modelValue', 'CITY-2')
     expect(wrapper.emitted('city')!.at(-1)).toEqual(['CITY-2'])
     const periodSelect = wrapper.getComponent({ name: 'ElTreeSelect' })
     periodSelect.vm.$emit('update:modelValue', '2026')

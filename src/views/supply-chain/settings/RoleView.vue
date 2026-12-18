@@ -282,7 +282,9 @@ const ALL_MENUS = '__all_menus__'
 type Menu = { id: string; name: string; children: Menu[]; disabled: boolean; kind?: string }
 const scopeOptions = [
   { value: 'ALL', label: '全部数据', description: '当前企业的全部业务数据' },
-  { value: 'CUSTOM', label: '选择部门', description: '仅所选部门归属的业务数据' },
+  { value: 'MANAGED', label: '负责部门及下级部门', description: '按每位成员在组织架构中的负责人身份计算' },
+  { value: 'CUSTOM', label: '指定部门（角色共用）', description: '所有成员共用同一份部门名单' },
+  { value: 'DEPARTMENT_TREE', label: '本部门及下级部门', description: '当前所属部门和它的全部下级部门' },
   { value: 'DEPARTMENT', label: '本部门', description: '跟随用户当前所在部门' },
   { value: 'SELF', label: '本人数据', description: '仅本人负责或归属的业务数据' },
 ] as const
@@ -304,7 +306,7 @@ const departmentIds = computed({
 })
 function scopeLabel(role: SupplyRole) {
   if (role.protectedRole) return '全部数据'
-  if (!role.dataScope) return '全部数据'
+  if (!role.dataScope) return '待设置'
   const label = scopeOptions.find((o) => o.value === role.dataScope?.mode)?.label ?? '待设置'
   return role.dataScope.mode === 'CUSTOM'
     ? `${label} · ${role.dataScope.departmentIds.length} 个`
@@ -314,7 +316,9 @@ const selectedScopeHelp = computed(
   () =>
     ({
       ALL: '该角色可对当前企业全部业务记录执行已授权操作。',
-      CUSTOM: '按业务记录归属部门过滤；勾选几个部门，就能访问这些部门的数据。',
+      MANAGED: '适用于城市总、战区负责人。自动合并本人负责的所有部门及下级部门，重叠部分只计一次。未负责任何部门时，该角色不提供部门数据。',
+      DEPARTMENT_TREE: '以当前所属部门为起点，包含全部下级部门。调岗后随所属部门变化。',
+      CUSTOM: '适用于共同管理固定部门的成员。该角色的所有用户均能查看所选部门，不自动包含下级部门。',
       DEPARTMENT:
         '按登录用户关联员工的当前部门过滤，不自动包含下级部门；没有有效部门时不能访问业务记录。',
       SELF: '客户按主责员工、订单按归属员工、人事按员工本人过滤。自己创建的订单草稿仍可处理，其他已归属记录按归属员工判断。',
@@ -396,7 +400,7 @@ async function edit(row?: SupplyRole) {
               version: row.version,
               menuNodeIds: row.menuNodeIds,
               rules: row.rules,
-              dataScope: row.dataScope ?? { mode: 'ALL', departmentIds: [] },
+              dataScope: row.dataScope ?? { mode: 'SELF', departmentIds: [] },
             }),
           )
         : empty(),

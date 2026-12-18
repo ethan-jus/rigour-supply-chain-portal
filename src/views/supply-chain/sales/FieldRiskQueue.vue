@@ -23,15 +23,12 @@
           :label="cityName(c.name)"
           :value="c.name"
       /></el-select>
-      <el-select
+      <FieldworkDepartmentSelect
         v-model="dept"
-        clearable
-        filterable
-        placeholder="全部部门"
-        aria-label="部门"
+        :departments="options.departments"
+        value-on-clear=""
         @change="changeDept"
-        ><el-option v-for="d in options.departments" :key="d.id" :label="d.name" :value="d.id"
-      /></el-select>
+      />
       <el-select
         v-model="person"
         clearable
@@ -105,6 +102,7 @@ import { readFieldReport, cityName, type DailyReport } from '@/api/core/sales-fi
 import { deviceRisk } from '@/api/core/sales-fieldwork-evidence'
 import { caseStatus, dayCases, type FieldworkCase } from '@/api/core/sales-fieldwork-review'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
+import FieldworkDepartmentSelect from './FieldworkDepartmentSelect.vue'
 import SalesFieldworkCasePanel from './SalesFieldworkCasePanel.vue'
 interface QueueRow {
   id: string

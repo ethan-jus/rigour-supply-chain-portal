@@ -77,7 +77,7 @@
               ><el-input v-model="filters.sourceEmployeeName" clearable @keyup.enter="search"
             /></el-form-item>
             <el-form-item label="归属部门"
-              ><el-input v-model="filters.sourceDepartmentName" clearable @keyup.enter="search"
+              ><CostDepartmentSelect v-model="filters.sourceDepartmentName" :employees="employees"
             /></el-form-item>
             <el-form-item label="物流公司"
               ><CostDictSelect v-model="filters.carrierCode" code="COST_CARRIER" clearable
@@ -632,6 +632,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import CostDepartmentSelect from './CostDepartmentSelect.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'

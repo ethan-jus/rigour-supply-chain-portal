@@ -248,6 +248,7 @@
       ></el-dialog
     >
     <CostLedgerSourcePicker
+      :employees="employees"
       v-model="picker"
       :order-type-code="sourceType"
       :selected-keys="[]"

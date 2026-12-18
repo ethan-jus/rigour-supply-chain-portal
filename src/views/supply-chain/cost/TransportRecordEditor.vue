@@ -745,6 +745,7 @@
       ></el-dialog
     >
     <CostLedgerSourcePicker
+      :employees="employees"
       v-model="picker"
       :selected-keys="form.orderCodes.map((c) => `${type?.orderType}:${c}`)"
       :order-type-code="type?.orderType"

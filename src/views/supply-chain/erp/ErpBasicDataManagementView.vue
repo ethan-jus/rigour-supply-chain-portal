@@ -560,17 +560,16 @@
           </el-col>
           <el-col v-if="pageKind === 'warehouse'" :span="12">
             <el-form-item label="采购成本归属部门"
-              ><el-select
+              ><el-tree-select
                 v-model="form.costDepartmentId"
+                :data="warehouseDepartmentTree"
+                :props="{ label: 'name', children: 'children' }"
+                node-key="id"
+                check-strictly
                 clearable
                 filterable
                 placeholder="选择仓库关联部门"
-                ><el-option
-                  v-for="d in warehouseDepartments"
-                  :key="d.id"
-                  :label="d.name"
-                  :value="d.id" /></el-select
-            ></el-form-item>
+              /></el-form-item>
           </el-col>
           <el-col v-if="pageKind === 'warehouse'" :span="12">
             <el-form-item label="业务归属地区">
@@ -656,6 +655,7 @@
 </template>
 
 <script setup lang="ts">
+import { departmentTree } from '@/utils/hr-department-tree'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { auditActorLabel } from '@/utils/audit-actor'
 import { displayDateTime } from '@/utils/business-date'
@@ -909,7 +909,12 @@ onMounted(() => {
   ])
   void loadRows()
 })
-const warehouseDepartments = ref<{ id: number; name: string }[]>([])
+const warehouseDepartments = ref<{ id: number; name: string; parentId?: number | null }[]>([])
+const warehouseDepartmentTree = computed(() =>
+  departmentTree(warehouseDepartments.value.map((d, sortOrder) => ({
+    ...d, parentId: d.parentId ?? null, sortOrder,
+  }))),
+)
 async function loadWarehouseDepartments() {
   try {
     warehouseDepartments.value = await getErpWarehouseCostDepartments()

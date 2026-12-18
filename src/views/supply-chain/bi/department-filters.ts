@@ -10,9 +10,9 @@ export interface DashboardTreeNode extends DashboardFilterNode {
   children: DashboardTreeNode[]
 }
 
-export function departmentTree(rows: DashboardFilterNode[]) {
+export function departmentTree(rows: { code: string; name: string; parentCode?: string | null }[]) {
   const nodes = new Map(
-    rows.map((row) => [row.code, { ...row, children: [] as DashboardTreeNode[] }]),
+    rows.map((row) => [row.code, { ...row, parentCode: row.parentCode ?? null, children: [] as DashboardTreeNode[] }]),
   )
   const roots: DashboardTreeNode[] = []
   for (const node of nodes.values()) {
@@ -39,7 +39,7 @@ function createFilters() {
   const department = computed(() =>
     typeof route.query.regionCode === 'string'
       ? route.query.regionCode
-      : '',
+      : options.value?.defaultDepartmentCode ?? '',
   )
   const customerRegion = computed(() => String(route.query.customerRegionCode || ''))
   function select(

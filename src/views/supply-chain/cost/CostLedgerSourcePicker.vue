@@ -48,7 +48,8 @@
           v-if="query.orderTypeCode === 'SALES_ORDER'"
           class="list-filter-field list-filter-field--select"
         >
-          <el-input
+          <CostDepartmentSelect
+            :employees="employees ?? []"
             v-model="query.departmentName"
             placeholder="归属部门"
             aria-label="归属部门"
@@ -185,6 +186,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import CostDepartmentSelect from './CostDepartmentSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import { computed, ref } from 'vue'
 import { getLedgerSources, type LedgerSourceQuery } from '@/api/core/cost-ledger'
@@ -195,6 +197,7 @@ import { logisticsOrderTypes } from './cost-transport-types'
 import { money } from './transport-records'
 const visible = defineModel<boolean>({ required: true })
 const props = defineProps<{
+  employees?: import('@/api/core/cost').CostEmployee[]
   allowIncomplete?: boolean
   selectedKeys: string[]
   orderTypeCode?: string

@@ -39,6 +39,7 @@ export function citySelectionOptions(snapshot: MeetingSnapshot | null) {
     ? snapshot.regions.map((row) => ({
         code: row.optionValue,
         name: row.optionLabel,
+        parentCode: row.parentOptionValue ?? null,
         selectable: true,
       }))
     : cityMeetingRows(snapshot).filter((row) => row.selectable)
