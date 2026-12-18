@@ -326,9 +326,10 @@
             v-if="orderColumns.isVisible('paymentOwner')"
             label="回款人"
             width="140"
-            show-overflow-tooltip
           >
-            <template #default="{ row }">{{ row.paymentOwnerNames?.join('、') || '-' }}</template>
+            <template #default="{ row }">
+              <PaymentContributions :names="row.paymentOwnerNames" :entries="row.paymentContributions" />
+            </template>
           </el-table-column>
           <el-table-column
             v-if="orderColumns.isVisible('payableAmount')"
@@ -784,6 +785,7 @@ import TableColumnSettings from '@/components/supply/TableColumnSettings.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
+import PaymentContributions from './components/PaymentContributions.vue'
 import { displayDateTime } from '@/utils/business-date'
 import {
   moneyText,

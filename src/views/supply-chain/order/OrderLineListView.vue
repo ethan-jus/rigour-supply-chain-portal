@@ -260,8 +260,10 @@
           <el-table-column v-if="lineColumns.isVisible('ownerEmployee')" label="业务员" width="120">
             <template #default="{ row }"><strong class="order-party-name">{{ employeeLabel(row.ownerEmployeeCode, row.ownerEmployeeName) }}</strong></template>
           </el-table-column>
-          <el-table-column v-if="lineColumns.isVisible('paymentOwner')" label="回款人" width="140" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.paymentOwnerNames?.join('、') || '-' }}</template>
+          <el-table-column v-if="lineColumns.isVisible('paymentOwner')" label="回款人" width="140">
+            <template #default="{ row }">
+              <PaymentContributions :names="row.paymentOwnerNames" :entries="row.paymentContributions" />
+            </template>
           </el-table-column>
           <el-table-column label="商品" width="240" show-overflow-tooltip>
             <template #default="{ row }">
@@ -441,6 +443,7 @@ import TableColumnSettings from '@/components/supply/TableColumnSettings.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
+import PaymentContributions from './components/PaymentContributions.vue'
 import { displayDateTime } from '@/utils/business-date'
 import { moneyText, numberText, repaymentRateText, orderPaymentStatusLabel, orderPaymentStatusTag } from '@/utils/order-register-status'
 import { businessDictionaryLabel, loadBusinessDictionaries } from '@/utils/business-dictionary'

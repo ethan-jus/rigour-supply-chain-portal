@@ -18,6 +18,14 @@ export interface OrderRegisterCoverage {
   message?: string | null
 }
 
+export interface PaymentContribution {
+  ownerName: string
+  amount: number
+  paymentTime?: string | null
+  departmentName?: string | null
+  basis: 'ORDER_OWNER' | 'CUSTOMER_SNAPSHOT' | 'PENDING' | 'RECORDED'
+}
+
 export interface OrderRegisterCommonQuery {
   begin: number
   step: number
@@ -89,6 +97,7 @@ export interface OrderRegisterOrderItem {
   syncReview?: OrderSyncReview | null
   /** 有效回款的独立归属快照；多人去重，未确认归属显示待补齐。 */
   paymentOwnerNames?: string[]
+  paymentContributions?: PaymentContribution[]
   /** 整单最近一次有效收款日期；未收款为空。 */
   paymentTime?: string | null
   id: string
@@ -155,6 +164,7 @@ export interface OrderRegisterOrderPage {
 export interface OrderRegisterLineItem {
   /** 有效回款的独立归属快照；多人去重，未确认归属显示待补齐。 */
   paymentOwnerNames?: string[]
+  paymentContributions?: PaymentContribution[]
   /** 最近一次实际收款日期；未收款或无有效收款记录时为空。 */
   paymentTime?: string | null
   paymentStatusCode: string
