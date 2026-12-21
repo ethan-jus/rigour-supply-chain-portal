@@ -9,9 +9,13 @@ export async function collectCostExportRows<T>(options: {
   const rows: T[] = [],
     seen = new Set<string>()
   const selected = [...new Set(options.selected || [])]
-  const limit = options.limit ?? 50000
+  const limit = Math.min(50000, options.limit ?? 50000)
   let total: number | undefined
   do {
+    if (rows.length >= 1000) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      if (!options.current()) return null
+    }
     const page = await options.fetchPage(rows.length, 200)
     if (!options.current()) return null
     if (!Number.isInteger(page.total) || page.total < 0 || page.total > limit)

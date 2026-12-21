@@ -1,3 +1,4 @@
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import type { PaymentRiskOrder } from '@/api/core/payment-risk'
 import { attributedProduct, orderAmount, type RiskGrade } from './payment-risk-model'
 
@@ -15,6 +16,7 @@ interface PaymentRiskExportContext {
 export async function buildPaymentRiskExcel(context: PaymentRiskExportContext) {
   if (!context.orders.length) throw new Error('当前查询没有可导出的订单')
   const { default: ExcelJS } = await import('exceljs')
+  checkReportSize(context.orders.length, 16)
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('订单明细', { views: [{ state: 'frozen', ySplit: 1 }] })
   sheet.columns = [
@@ -77,7 +79,7 @@ export async function buildPaymentRiskExcel(context: PaymentRiskExportContext) {
     ['数据时间', '查询时间不代表来源已完整同步。'],
   ])
   scope.getColumn(2).alignment = { wrapText: true, vertical: 'top' }
-  const bytes = new Uint8Array(await workbook.xlsx.writeBuffer())
+  const bytes = new Uint8Array(await writeReport(workbook))
   const filename = `${context.demo ? '演示-' : ''}回款风险订单明细-${context.range.join('_')}.xlsx`
   return { bytes, filename }
 }

@@ -228,6 +228,7 @@
 </template>
 
 <script setup lang="ts">
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import { ArrowRight, Download, InfoFilled, Refresh, Search } from '@element-plus/icons-vue'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -287,8 +288,9 @@ async function exportExcel() {
   exportError.value = ''
   const scope = exportScope.value === 'current' ? scopeTitle.value : '全国行政区划'
   try {
+    checkReportSize(exportRows.value.length, 12)
     const workbook = await buildDivisionWorkbook(catalog.value, exportSelection.value, scope)
-    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer())
+    const bytes = new Uint8Array(await writeReport(workbook))
     clearExportFile()
     exportFile.value = {
       url: URL.createObjectURL(

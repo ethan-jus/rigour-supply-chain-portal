@@ -25,24 +25,27 @@ describe('订单注册读接口契约', () => {
     mocks.get.mockResolvedValue({})
   })
 
-  it('商品集合用单个逗号参数，保持网关签名与后端解析一致', () => {
+  it('列表使用逗号参数，导出通过 JSON 数组保留全部商品', () => {
     void getErpManagedProducts({ begin: 0, step: 200, productIds: [15, 14, 21] })
     expect(mocks.get.mock.calls.at(-1)![1].params.productIds).toBe('15,14,21')
     void getOrderRegisterLines({ begin: 0, step: 20, productIds: [15, 14] })
     expect(mocks.get.mock.calls.at(-1)![1].params.productIds).toBe('15,14')
     void exportOrderRegisterCsv('lines', { productIds: [15, 14] })
-    expect(mocks.get.mock.calls.at(-1)![1].params.productIds).toBe('15,14')
+    expect(mocks.post.mock.calls.at(-1)![1].productIds).toEqual([15, 14])
   })
 
   it('明细和回款的多商品、多规格及导出使用一致参数', () => {
     const filters = { productIds: [15, 14], productVariantIds: [151, 142] }
     for (const get of [getOrderRegisterLines, getOrderRegisterPayments]) {
       void get({ begin: 0, step: 20, ...filters })
-      expect(mocks.get.mock.calls.at(-1)![1].params).toMatchObject({ productIds: '15,14', productVariantIds: '151,142' })
+      expect(mocks.get.mock.calls.at(-1)![1].params).toMatchObject({
+        productIds: '15,14',
+        productVariantIds: '151,142',
+      })
     }
     for (const kind of ['lines', 'payments'] as const) {
       void exportOrderRegisterCsv(kind, filters)
-      expect(mocks.get.mock.calls.at(-1)![1].params).toMatchObject({ productIds: '15,14', productVariantIds: '151,142' })
+      expect(mocks.post.mock.calls.at(-1)![1]).toMatchObject(filters)
     }
   })
 
@@ -64,7 +67,6 @@ describe('订单注册读接口契约', () => {
       params: { begin: 0, step: 20, paymentNo: 'R1' },
       stayOnUnauthorized: true,
     })
-
   })
 
   it('创建人下拉是独立端点', () => {
@@ -74,14 +76,15 @@ describe('订单注册读接口契约', () => {
     })
   })
 
-  it('导出走同筛选的 CSV 端点，返回 Blob 且不吞超时', () => {
+  it('导出走同筛选的后台任务，不发同步下载请求', () => {
     void exportOrderRegisterCsv('orders', { orderNo: 'A001' })
-    expect(mocks.get).toHaveBeenLastCalledWith('/orders/register/orders/export', {
-      params: { orderNo: 'A001' },
-      responseType: 'blob',
-      timeout: 180000,
-      stayOnUnauthorized: true,
-    })
-
+    expect(mocks.post).toHaveBeenLastCalledWith(
+      '/orders/register/exports/orders',
+      { orderNo: 'A001' },
+      {
+        errorFeedback: 'inline',
+        stayOnUnauthorized: true,
+      },
+    )
   })
 })

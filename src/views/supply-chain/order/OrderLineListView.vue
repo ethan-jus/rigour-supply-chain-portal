@@ -449,7 +449,7 @@ import { moneyText, numberText, repaymentRateText, orderPaymentStatusLabel, orde
 import { businessDictionaryLabel, loadBusinessDictionaries } from '@/utils/business-dictionary'
 import { convertLine, type ConvertedLineQuantity } from '@/utils/product-unit'
 import { dateRangeParams, empty, orderRegisterDateParams } from '@/utils/order-register-query'
-import { csvFilename, downloadBlob } from '@/utils/file-download'
+import { submitExport } from '@/utils/export-center'
 import { vClearFilterOnEmptyInput } from '@/utils/filter-select-clear'
 import {
   exportOrderRegisterCsv,
@@ -708,8 +708,7 @@ async function exportCsv() {
     const params: Record<string, unknown> = { ...query }
     delete params.begin
     delete params.step
-    const blob = await exportOrderRegisterCsv('lines', params)
-    downloadBlob(blob, csvFilename('订单明细'))
+    await submitExport(() => exportOrderRegisterCsv('lines', params))
   } catch (reason) {
     toast.error(reason, '导出失败，请稍后重试')
   } finally {

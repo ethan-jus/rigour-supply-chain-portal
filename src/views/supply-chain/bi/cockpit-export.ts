@@ -1,3 +1,4 @@
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import type { DetailRow } from './cockpit-model'
 
 interface DetailExportContext {
@@ -21,6 +22,7 @@ export async function buildCockpitDetailExcel(context: DetailExportContext) {
   if (context.rows.some((row) => row.sample ?? context.sample) && !columns.includes('数据类型'))
     throw new Error('含样例的明细必须保留数据类型字段')
   const { default: ExcelJS } = await import('exceljs')
+  checkReportSize(context.rows.length, columns.length)
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('看板明细', {
     views: [{ state: 'frozen', ySplit: 1 }],
@@ -76,7 +78,7 @@ export async function buildCockpitDetailExcel(context: DetailExportContext) {
     ['样例', '标记为样例的金额不作为实际经营数据或付款依据。'],
   ])
   definitions.getColumn(2).alignment = { wrapText: true, vertical: 'top' }
-  const bytes = new Uint8Array(await workbook.xlsx.writeBuffer())
+  const bytes = new Uint8Array(await writeReport(workbook))
   const filename = `${context.title}.xlsx`.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
   return { bytes, filename }
 }

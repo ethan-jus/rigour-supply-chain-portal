@@ -44,6 +44,7 @@
         </div>
         <div class="topbar__right">
           <ConsoleEntrySearch :entries="entries" />
+          <ConsoleExports v-if="applicationCode === 'SUPPLY_CHAIN'" />
           <ConsoleSalesDownload v-if="applicationCode === 'SUPPLY_CHAIN'" />
           <ConsoleDisplaySettings />
           <span class="tenant-pill"><OfficeBuilding />{{ tenantLabel }}</span>
@@ -81,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import ConsoleExports from '@/components/console/ConsoleExports.vue'
 import ConsoleDisplaySettings from '@/components/console/ConsoleDisplaySettings.vue'
 import ConsoleSalesDownload from '@/components/console/ConsoleSalesDownload.vue'
 import { isPageRenderFailure } from '@/utils/page-error'

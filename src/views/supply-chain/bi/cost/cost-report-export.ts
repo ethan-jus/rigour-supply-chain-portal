@@ -1,4 +1,9 @@
-import { buildCostWorkbook, downloadCostWorkbook } from '../../cost/cost-export'
+import {
+  buildCostWorkbook,
+  downloadCostWorkbook,
+  useCostCsv,
+  downloadCostCsv,
+} from '../../cost/cost-export'
 import { dictionaryCodeForKey, dictionaryValue } from './cost-presentation'
 import { loadCostDictionaryCodes } from '../../cost/cost-dictionaries'
 
@@ -82,11 +87,7 @@ export const costDashboardExportColumns = [...columns, ...optionalColumns].map((
     }[key] ?? key,
 }))
 
-export async function buildCostDashboardWorkbook(
-  content: string,
-  context = '',
-  selectedFields?: string[],
-) {
+async function prepareCostReport(content: string, context = '', selectedFields?: string[]) {
   const parsed = parseCostCsv(content)
   const headerIndex = parsed.findIndex((row) => required.every((label) => row.includes(label)))
   if (headerIndex < 0) throw new Error('导出字段不完整，请重新导出')
@@ -130,18 +131,14 @@ export async function buildCostDashboardWorkbook(
       return label === '费用项目' ? dictionaryValue(value) : value
     }),
   )
-  const workbook = await buildCostWorkbook(
-    '支出明细',
-    outputColumns.map(
-      (label) =>
-        ({
-          '金额（元）': '单据金额（元）',
-          费用所属月: '费用所属月份',
-          城市: '费用归属',
-          确认状态: '单据状态',
-        })[label] ?? label,
-    ),
-    rows,
+  const labels = outputColumns.map(
+    (label) =>
+      ({
+        '金额（元）': '单据金额（元）',
+        费用所属月: '费用所属月份',
+        城市: '费用归属',
+        确认状态: '单据状态',
+      })[label] ?? label,
   )
   const notes = [
     ...(context ? [['导出范围', context]] : []),
@@ -156,6 +153,23 @@ export async function buildCostDashboardWorkbook(
     ['分摊口径', '金额按费用归属列示。已分摊的单据显示该归属分到的金额。'],
     ['付款状态', '货拉拉运输按平台付款资料，薪酬按月度发放登记，其他费用按原单登记。'],
   ]
+  return { labels, rows, notes }
+}
+
+export async function buildCostDashboardWorkbook(
+  content: string,
+  context = '',
+  selectedFields?: string[],
+) {
+  return dashboardWorkbook(await prepareCostReport(content, context, selectedFields))
+}
+
+async function dashboardWorkbook({
+  labels,
+  rows,
+  notes,
+}: Awaited<ReturnType<typeof prepareCostReport>>) {
+  const workbook = await buildCostWorkbook('支出明细', labels, rows)
   const summary = workbook.addWorksheet('导出说明')
   summary.addRow(['项目', '内容'])
   summary.addRows(notes)
@@ -178,6 +192,16 @@ export async function exportCostDashboardWorkbook(
   selectedFields?: string[],
   shouldDownload?: () => boolean,
 ) {
-  const workbook = await buildCostDashboardWorkbook(await blob.text(), context, selectedFields)
+  const data = await prepareCostReport(await blob.text(), context, selectedFields)
+  if (shouldDownload && !shouldDownload()) return
+  if (useCostCsv(data.rows.length, data.labels.length))
+    return downloadCostCsv(
+      '成本数据看板_支出明细',
+      data.labels,
+      data.rows,
+      data.notes,
+      shouldDownload,
+    )
+  const workbook = await dashboardWorkbook(data)
   await downloadCostWorkbook(workbook, '成本数据看板_支出明细', shouldDownload)
 }

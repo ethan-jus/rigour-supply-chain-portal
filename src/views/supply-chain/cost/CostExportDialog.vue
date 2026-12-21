@@ -13,6 +13,7 @@
       <div class="export-scope">
         <span>导出范围</span><strong>{{ scope }}</strong>
       </div>
+      <small>超过 2 万行或 30 万个单元格时，自动下载 CSV 文件。</small>
       <div class="export-fields-title">
         <strong
           >导出字段 <small>已选 {{ fields.length }} / {{ columns.length }} 项</small></strong
