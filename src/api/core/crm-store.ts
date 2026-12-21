@@ -346,7 +346,7 @@ export const crmStoreApi = {
       { revision: item.revision, requestId: crypto.randomUUID() }, options),
   handover: (row: StoreRow, reason: string) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/handover`,
-      { revision: row.revision, reason, requestId: crypto.randomUUID() }, options),
+      { revision: row.revision, reason, requestId: crypto.randomUUID() }, { ...options, errorFeedback: 'inline' }),
   alias: (row: StoreRow, name: string) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/alias`,
       { revision: row.revision, reason: name, requestId: crypto.randomUUID() }, options),
@@ -441,7 +441,7 @@ export const crmStoreApi = {
         businessStatus,
         reason,
       },
-      options,
+      { ...options, errorFeedback: 'inline' },
     ),
   coverage: (params: StoreQuery) =>
     apiClient.get<StoreCoverage>(`${base}/coverage`, { ...options, params }),

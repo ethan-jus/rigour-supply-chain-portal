@@ -11,13 +11,6 @@
     <component :is="icons[notice.tone]" class="symbol" aria-hidden="true" />
     <div class="content">
       <span class="sr-only">{{ labels[notice.tone] }}，</span>{{ notice.message }}
-      <details
-        v-if="notice.requestId"
-        @toggle="expanded = ($event.target as HTMLDetailsElement).open"
-      >
-        <summary>问题追踪编号</summary>
-        <code>{{ notice.requestId }}</code>
-      </details>
     </div>
     <button
       type="button"
@@ -50,7 +43,6 @@ const icons = {
 const labels = { success: '成功', info: '信息', warning: '警告', error: '错误' }
 const hovered = ref(false),
   focused = ref(false),
-  expanded = ref(false),
   hidden = ref(document.hidden)
 function visibility() {
   hidden.value = document.hidden
@@ -66,7 +58,7 @@ watchEffect((cleanup) => {
     revision = n.revision
     remaining = n.duration
   }
-  if (hovered.value || focused.value || expanded.value || hidden.value || !n.duration) return
+  if (hovered.value || focused.value || hidden.value || !n.duration) return
   const started = Date.now()
   const timer = setTimeout(() => dismissNotice(n.id), remaining)
   cleanup(() => {
@@ -147,22 +139,7 @@ button {
     height: 16px;
   }
 }
-details {
-  margin-top: 4px;
-  font: 400 12px/18px var(--app-font-family, sans-serif);
-  color: #52637a;
-}
-summary {
-  cursor: pointer;
-  width: fit-content;
-}
-code {
-  display: block;
-  padding-top: 4px;
-  user-select: all;
-}
-button:focus-visible,
-summary:focus-visible {
+button:focus-visible {
   outline: 2px solid $color-primary;
   outline-offset: -2px;
 }

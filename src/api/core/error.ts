@@ -33,8 +33,10 @@ const ERROR_MESSAGES: Record<string, string> = {
  * @param fallback - 未映射时的回退文本
  */
 export function getErrorMessage(code: string, fallback?: string): string {
-  if (code === 'VALIDATION_ERROR' && fallback) return fallback
-  return ERROR_MESSAGES[code] ?? fallback ?? `未知错误 (${code})`
+  const text = typeof fallback === 'string' ? fallback.trim() : ''
+  const readable = text && text !== code && !/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(text) ? text : undefined
+  if (code === 'VALIDATION_ERROR' && readable) return readable
+  return ERROR_MESSAGES[code] ?? readable ?? '操作未完成，请稍后重试'
 }
 
 /** API 拒绝值也可能是普通对象，不能只读取 Error 实例。 */
@@ -86,7 +88,7 @@ export class ApiError extends Error {
   constructor(body: FailureBody, status?: number, requestId = '', transportCode?: string, silent = false) {
     const timeout = ['ECONNABORTED', 'ETIMEDOUT'].includes(transportCode || '')
     const fallback = status
-      ? HTTP_ERRORS[status] || ['HTTP_ERROR', `请求失败（HTTP ${status}），请稍后重试`]
+      ? HTTP_ERRORS[status] || ['HTTP_ERROR', '请求失败，请稍后重试']
       : timeout ? ['REQUEST_TIMEOUT', '请求超时，请稍后重试'] : ['NETWORK_ERROR', '网络连接失败，请检查网络后重试']
     const code = body.code || fallback[0]!
     const message = status && status >= 500

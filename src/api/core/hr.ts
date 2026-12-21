@@ -275,7 +275,7 @@ function departmentResponse(value: unknown): HrDepartment {
 export const hrOrganizationApi = {
   employeeDepartments: () => apiClient.get<HrDepartmentOption[]>('/hr/employee-departments'),
   departments: async () => {
-    const rows = await apiClient.get<unknown>('/hr/departments')
+    const rows = await apiClient.get<unknown>('/hr/departments', { errorFeedback: 'inline' })
     if (!Array.isArray(rows)) throw new Error('部门列表响应异常，请检查 HR 服务后重试')
     return rows.map(departmentResponse)
   },

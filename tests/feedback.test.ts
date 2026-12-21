@@ -7,7 +7,7 @@ import { apiClient } from '@/api/core/client'
 import FeedbackHost from '@/components/FeedbackHost.vue'
 import ConsoleTabPane from '@/components/console/ConsoleTabPane.vue'
 import { publishRequestFailure, notices, clearNotices } from '@/utils/feedback-state'
-import { ApiError } from '@/api/core/error'
+import { ApiError, getErrorMessage } from '@/api/core/error'
 import { toast, feedbackDialog } from '@/utils/feedback'
 import { inlineFailure } from '@/utils/feedback-state'
 import { isPageRenderFailure } from '@/utils/page-error'
@@ -43,7 +43,8 @@ it('即使调用方捕获错误，接口失败也显示可关闭的错误提示'
     .catch(() => undefined)
   await flushPromises()
   expect(document.body.textContent).toContain('角色编码已存在')
-  expect(document.body.textContent).toContain('trace-test')
+  expect(document.body.textContent).not.toMatch(/trace-test|问题追踪编号|VALIDATION_FAILED/)
+  expect(document.querySelector('.feedback-toast details')).toBeNull()
   const close = document.querySelector<HTMLButtonElement>('[aria-label="关闭错误提示"]')!
   close.click()
   await flushPromises()
@@ -66,6 +67,19 @@ it('合并重复故障，取消请求不提醒，表单校验展示字段原因'
   })
   expect(notices.value).toHaveLength(1)
   expect(notices.value[0]).toMatchObject({ message: '请选择所属页面', revision: 1 })
+})
+
+it('警告先到时升级为一条错误，不显示未知错误码或 HTTP 状态', () => {
+  toast.warning('数据版本已更新')
+  toast.error('数据版本已更新')
+  expect(notices.value).toMatchObject([{ tone: 'error', message: '数据版本已更新' }])
+  expect(getErrorMessage('INTERNAL_DOMAIN_CODE')).toBe('操作未完成，请稍后重试')
+  expect(getErrorMessage('INTERNAL_DOMAIN_CODE', 'INTERNAL_DOMAIN_CODE')).toBe(
+    '操作未完成，请稍后重试',
+  )
+  expect(getErrorMessage('BAD_REQUEST', 'CRM_STORE_NOT_FOUND')).toBe('操作未完成，请稍后重试')
+  expect(new ApiError(JSON.parse('{"code":"BAD_REQUEST","message":123}'), 400).message).toBe('操作未完成，请稍后重试')
+  expect(new ApiError({}, 418).message).not.toMatch(/HTTP|418/)
 })
 
 it('异步按钮接口失败保留页面，不再变成 [object Object] 整页错误', async () => {
@@ -106,7 +120,7 @@ it('只让页面初始化和渲染错误进入兜底，兼容生产错误编号'
   expect(isPageRenderFailure('https://vuejs.org/error-reference/#runtime-6')).toBe(false)
 })
 
-it('接口、业务回调和表单不重复显示同一失败，追踪编号可用', () => {
+it('接口、业务回调和表单不重复显示同一失败，编号只保留在请求对象上', () => {
   const e = new ApiError(
     {
       code: 'VALIDATION_FAILED',
@@ -120,9 +134,9 @@ it('接口、业务回调和表单不重复显示同一失败，追踪编号可�
   toast.error(e, '开户失败')
   toast.warning('请输入账号')
   expect(inlineFailure(e, '开户失败')).toBe('')
-  expect(notices.value).toMatchObject([
-    { message: '请输入账号', requestId: 'trace-1', revision: 0 },
-  ])
+  expect(e.requestId).toBe('trace-1')
+  expect(notices.value).toMatchObject([{ message: '请输入账号', revision: 0 }])
+  expect(notices.value[0]).not.toHaveProperty('requestId')
   const inline = new ApiError({ message: '请填写角色' }, 400, '', undefined, true)
   publishRequestFailure(inline)
   expect(inlineFailure(inline, '保存失败')).toBe('请填写角色')

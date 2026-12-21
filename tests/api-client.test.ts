@@ -330,7 +330,7 @@ describe('API 401分类与会话恢复', () => {
       adapter: unauthorizedAdapter(),
     })).rejects.toMatchObject({
       code: 'BUSINESS_UNAUTHORIZED',
-      message: '当前业务接口暂时无法访问，请稍后重试；如持续出现，请提供请求 ID 排查',
+      message: '当前功能暂时无法访问，请稍后重试。若仍失败，请联系管理员。',
       response: { status: 401 },
     })
     expect(clearSession).not.toHaveBeenCalled()

@@ -937,7 +937,6 @@
             </div>
             <el-button @click="addVariant">新增规格价格</el-button>
           </div>
-          <p v-if="submitNotice" class="form-section__error">{{ submitNotice }}</p>
           <div
             v-for="(variant, index) in form.variants"
             :key="`variant-${index}`"
@@ -1236,8 +1235,6 @@ const route = useRoute()
 const saving = ref(false)
 /** 保存失败原因；显示在弹窗页脚内，避免提示被弹窗遮挡导致"点了没反应"。 */
 const saveError = ref('')
-/** 规格价格规则的内联提示；提交被拦时显示在规格价格区，避免只靠弹窗提示被忽略。 */
-const submitNotice = ref('')
 /** 规格主档（规格 → 规格值），规格行改为从这里选择，支持多选组合与临时输入。 */
 const specificationGroups = ref<Array<{ label: string; options: string[] }>>([])
 let specificationLoaded = false
@@ -1802,7 +1799,6 @@ function openCreate() {
   editingId.value = null
   Object.assign(form, emptyForm())
   saveError.value = ''
-  submitNotice.value = ''
   void loadSpecificationOptions()
   editorVisible.value = true
 }
@@ -1810,7 +1806,6 @@ function openCreate() {
 async function openEdit(row: ErpManagedProductSummary) {
   editingId.value = row.id
   saveError.value = ''
-  submitNotice.value = ''
   void loadSpecificationOptions()
   editorVisible.value = true
   try {
@@ -1826,7 +1821,6 @@ async function saveProduct(submit: boolean) {
   if (saving.value) return
   saving.value = true
   saveError.value = ''
-  submitNotice.value = ''
   let watchdog: number | undefined
   try {
     const command = toCommand(submit)
@@ -1834,9 +1828,7 @@ async function saveProduct(submit: boolean) {
     if (submit) {
       const blockers = submitBlockers(command)
       if (blockers.length) {
-        submitNotice.value = `提交前请先补充：${blockers.join('、')}`
         saveError.value = `无法提交：${blockers.join('、')}`
-        toast.warning('还有必填项未完成，请查看提示')
         return
       }
     }
@@ -2071,12 +2063,10 @@ function removeImage(index: number) {
 }
 
 function addVariant() {
-  submitNotice.value = ''
   form.variants.push(emptyVariant(!form.variants.length))
 }
 
 function removeVariant(index: number) {
-  submitNotice.value = ''
   form.variants.splice(index, 1)
   if (!form.variants.length) form.variants.push(emptyVariant(true))
 }
@@ -3068,15 +3058,6 @@ const formatTime = displayDateTime
   line-height: 20px;
 }
 
-.form-section__error {
-  margin: 8px 0 0;
-  padding: 8px 12px;
-  border: 1px solid #fecaca;
-  border-radius: $border-radius-base;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: var(--app-font-size-base);
-}
 
 /* 保存状态固定在弹窗页脚，保证失败原因一定可见（不被弹窗遮挡）。 */
 .editor-footer {

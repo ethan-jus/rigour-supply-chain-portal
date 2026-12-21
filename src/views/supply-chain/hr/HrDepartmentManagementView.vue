@@ -507,7 +507,6 @@ async function save() {
       rows.value = [...rows.value.filter((row) => row.id !== saved.id), saved]
       expandAll()
       loadError.value = `部门已保存，但列表未完成更新。${loadError.value || '请点击刷新重新读取。'}`
-      toast.warning('部门已保存，请刷新列表确认')
     }
   } catch (error) {
     saveError.value = inlineFailure(error, '部门保存失败，请重试')
@@ -529,7 +528,7 @@ async function remove(row: HrDepartment) {
     await hrOrganizationApi.deleteDepartment(row.id, row.revision)
     rows.value = rows.value.filter((item) => item.id !== row.id)
     if (await load()) toast.success('部门已删除')
-    else toast.warning('部门已删除，请刷新列表确认')
+    else loadError.value = `部门已删除，但列表未完成更新。${loadError.value || '请点击刷新重新读取。'}`
   } catch (error) {
     toast.error(error, '部门删除失败，请重试')
   }

@@ -286,13 +286,13 @@ async function load() {
       page.value--
       void load()
     }
-  } catch {
+  } catch (reason) {
     if (token === request) {
       totals.value = null
       failed.value = true
       rows.value = []
       total.value = 0
-      toast.error('采购订单加载失败')
+      toast.error(reason, '采购订单加载失败')
     }
   } finally {
     if (token === request) loading.value = false

@@ -444,7 +444,7 @@ export const getOperatingOverviewRanking = (
   })
 
 export const createSupplyDashboardRefreshRun = (command: SupplyDashboardRefreshCommand = {}) =>
-  apiClient.post<SupplyDashboardRefreshRun>(SUPPLY_DASHBOARD_REFRESH_PATH, command, options)
+  apiClient.post<SupplyDashboardRefreshRun>(SUPPLY_DASHBOARD_REFRESH_PATH, command, { ...options, errorFeedback: 'inline' })
 
 export const getSupplyDashboardDataTrust = (feedback: Pick<AxiosRequestConfig, 'signal'> = {}) =>
   apiClient.get<SupplyDashboardDataTrust>(SUPPLY_DASHBOARD_TRUST_PATH, { ...options, ...feedback })

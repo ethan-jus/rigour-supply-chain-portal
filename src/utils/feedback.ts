@@ -5,7 +5,7 @@ function notify(tone: Tone) {
   return (content: string | { message: string; duration?: number }) =>
     typeof content === 'string'
       ? showNotice(tone, content)
-      : showNotice(tone, content.message, '', content.duration)
+      : showNotice(tone, content.message, content.duration)
 }
 
 export const toast = {

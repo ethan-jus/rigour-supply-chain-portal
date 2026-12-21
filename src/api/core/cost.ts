@@ -369,12 +369,14 @@ export async function changeCostStatus(
 ) {
   const path = `${base(category)}/${encodeURIComponent(row.id)}/${action}`
   const command = { revision: row.revision, reason }
+  // 单笔由业务页提示，批量操作只展示最终汇总。
+  const feedback = { ...options, errorFeedback: 'inline' as const }
   if (category === 'expenses') {
     if (action === 'revoke' || action === 'delete')
       throw new Error('员工报销不适用成本单据状态操作')
-    return fromExpense(await apiClient.post<ExpenseRecord>(path, command, options))
+    return fromExpense(await apiClient.post<ExpenseRecord>(path, command, feedback))
   }
-  return apiClient.post<CostRecord>(path, command, options)
+  return apiClient.post<CostRecord>(path, command, feedback)
 }
 export const getCostHistory = (category: CostCategory, id: string) =>
   apiClient.get<CostAudit[]>(`${base(category)}/${encodeURIComponent(id)}/history`, options)

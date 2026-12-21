@@ -134,7 +134,7 @@ function unauthorizedFailure(
     code,
     message: body?.message
       ? getErrorMessage(code, body.message)
-      : '当前业务接口暂时无法访问，请稍后重试；如持续出现，请提供请求 ID 排查',
+      : '当前功能暂时无法访问，请稍后重试。若仍失败，请联系管理员。',
     requestId: body?.requestId || String(error.response?.headers?.['x-request-id'] || requestId || ''),
     timestamp: body?.timestamp || new Date().toISOString(),
     details: body?.details,

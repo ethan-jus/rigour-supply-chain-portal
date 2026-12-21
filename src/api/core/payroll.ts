@@ -394,7 +394,7 @@ export const calculatePayroll = (month: string, employeeCodes: string[]) =>
   apiClient.post<PayrollRecord[]>(
     `${base}/calculate`,
     { month, employeeCodes },
-    { ...options, timeout: 120000 },
+    { ...options, timeout: 120000, errorFeedback: 'inline' },
   )
 export const getPayrollInput = (month: string, employeeCode: string) =>
   apiClient.get<PayrollInput>(

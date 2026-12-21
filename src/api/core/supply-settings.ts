@@ -266,7 +266,7 @@ export const supplyAccessApi = {
   employees: (keyword: string, begin = 0, step = 20) =>
     apiClient.get<{ items: SupplyEmployee[]; total: number; begin: number; step: number }>(
       SUPPLY_SETTINGS_BASE + '/employee-candidates',
-      { params: { keyword, begin, step } },
+      { params: { keyword, begin, step }, errorFeedback: 'inline' },
     ),
   saveMember: (id: string | null, data: SupplyMemberCommand) =>
     id

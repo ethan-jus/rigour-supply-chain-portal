@@ -7,7 +7,6 @@ export interface Notice {
   id: number
   tone: Tone
   message: string
-  requestId: string
   duration: number
   revision: number
 }
@@ -21,21 +20,16 @@ export function dismissNotice(id: number) {
   active.value = active.value.filter((n) => n.id !== id)
 }
 
-export function showNotice(
-  tone: Tone,
-  message: string,
-  requestId = '',
-  duration = durations[tone],
-) {
+export function showNotice(tone: Tone, message: string, duration = durations[tone]) {
   const text = typeof message === 'string' ? message.trim() : ''
   if (!text) return
-  // 部分非关键请求在页面上按警告处理，已有相同接口错误时只保留带追踪编号的一条。
   if (tone === 'warning' && active.value.some((n) => n.tone === 'error' && n.message === text))
     return
-  const current = active.value.find((n) => n.tone === tone && n.message === text)
-  // 接口拦截器和业务 catch 可能先后报告同一次失败。保留追踪编号，不重复堆叠。
+  const current = active.value.find(
+    (n) => n.message === text && (n.tone === tone || (tone === 'error' && n.tone === 'warning')),
+  )
   if (current) {
-    if (requestId && requestId !== current.requestId) current.requestId = requestId
+    current.tone = tone
     current.revision++
     current.duration = Math.max(current.duration, duration)
     return { close: () => dismissNotice(current.id) }
@@ -46,7 +40,7 @@ export function showNotice(
     if (index < 0 && (tone === 'success' || tone === 'info')) return
     active.value.splice(Math.max(0, index), 1)
   }
-  active.value.push({ id, tone, message: text, requestId, duration, revision: 0 })
+  active.value.push({ id, tone, message: text, duration, revision: 0 })
   return { close: () => dismissNotice(id) }
 }
 
@@ -70,14 +64,12 @@ export function publishRequestFailure(reason: unknown, fallback?: string) {
     published.add(reason)
   }
   const failure =
-    reason && typeof reason === 'object'
-      ? (reason as { code?: string; requestId?: string; name?: string })
-      : {}
+    reason && typeof reason === 'object' ? (reason as { code?: string; name?: string }) : {}
   if (
     failure.name === 'AbortError' ||
     ['REQUEST_CANCELLED', 'ERR_CANCELED'].includes(failure.code || '')
   )
     return
   const message = errorMessage(reason, fallback || '操作未完成，请重试。若仍失败，请联系管理员。')
-  return showNotice('error', message, failure.requestId)
+  return showNotice('error', message)
 }
