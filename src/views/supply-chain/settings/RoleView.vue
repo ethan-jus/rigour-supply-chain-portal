@@ -6,8 +6,8 @@
         <SupplyPageHelp>先配置能使用的菜单和按钮，再统一设置能查看、操作的数据。</SupplyPageHelp>
       </div>
       <el-button v-if="access.can('supply:role:create')" type="primary" @click="edit()"
-        ><SupplyActionLabel code="supply:role:create" fallback="新增" /></el-button
-      >
+        ><SupplyActionLabel code="supply:role:create" fallback="新增"
+      /></el-button>
     </header>
     <el-input
       v-model="keyword"
@@ -39,7 +39,11 @@
       <el-table-column label="操作" width="260"
         ><template #default="{ row }"
           ><el-button
-            v-if="access.can('supply:role:update') && access.can('supply:role:grant')"
+            v-if="
+              (row.protectedRole || !row.assignmentRestricted) &&
+              access.can('supply:role:update') &&
+              access.can('supply:role:grant')
+            "
             link
             type="primary"
             @click="edit(row)"
@@ -47,6 +51,7 @@
           ><el-button
             v-if="
               !row.protectedRole &&
+              !row.assignmentRestricted &&
               access.can('supply:user:read') &&
               access.can('supply:user:assign-role')
             "
@@ -55,16 +60,16 @@
             @click="roleMembers?.open(row)"
             >分配用户</el-button
           ><el-button
-            v-if="!row.protectedRole && access.can('supply:role:delete')"
+            v-if="
+              !row.protectedRole && !row.assignmentRestricted && access.can('supply:role:delete')
+            "
             link
             type="danger"
             :disabled="row.status !== 'DISABLED' || row.userCount > 0"
             title="角色须先停用并解除全部用户关联，才能删除"
             @click="remove(row)"
-            ><SupplyActionLabel code="supply:role:delete" fallback="删除" /></el-button
-          ></template
-        ></el-table-column
-      >
+            ><SupplyActionLabel code="supply:role:delete" fallback="删除" /></el-button></template
+      ></el-table-column>
     </el-table>
     <RoleMembersDrawer ref="roleMembers" @saved="load" />
     <el-drawer
@@ -103,6 +108,12 @@
           :closable="false"
         />
         <template v-else>
+          <el-form-item label="角色分配">
+            <span v-if="automaticProtection">含系统管理权限，仅管理员可分配</span>
+            <el-checkbox v-else v-model="form.adminOnlyAssignment" :disabled="!canProtect"
+              >仅管理员可分配</el-checkbox
+            >
+          </el-form-item>
           <el-alert
             title="保存后立即生效。菜单决定可用功能，数据范围决定可访问的记录。"
             type="info"
@@ -127,9 +138,11 @@
                 @check="menuChecked"
               >
                 <template #default="{ data }">
-                  <span class="el-tree-node__label">{{ data.name }}</span><small v-if="data.kind" class="permission-kind">{{ data.kind }}</small>
+                  <span class="el-tree-node__label">{{ data.name }}</span
+                  ><small v-if="data.kind" class="permission-kind">{{ data.kind }}</small>
                 </template>
-              </el-tree></el-tab-pane>
+              </el-tree></el-tab-pane
+            >
             <el-tab-pane label="业务数据范围" name="scopes">
               <div class="scope-intro">
                 <h3>这个角色可以访问哪些数据？</h3>
@@ -266,11 +279,20 @@ const empty = (): SupplyRoleCommand => ({
   name: '',
   description: null,
   status: 'ACTIVE',
+  adminOnlyAssignment: false,
   version: 0,
   menuNodeIds: [],
   rules: [],
   dataScope: { mode: 'ALL', departmentIds: [] },
 })
+const automaticProtection = computed(
+  () => roles.value.find((r) => r.id === editingId.value)?.managementRole,
+)
+const canProtect = computed(() =>
+  ['supply:user:read', 'supply:user:assign-role', 'supply:role:read', 'supply:role:grant'].every(
+    (code) => access.can(code),
+  ),
+)
 const form = reactive<SupplyRoleCommand>(empty())
 const saveError = ref('')
 const impactVisible = ref(false)
@@ -282,9 +304,17 @@ const ALL_MENUS = '__all_menus__'
 type Menu = { id: string; name: string; children: Menu[]; disabled: boolean; kind?: string }
 const scopeOptions = [
   { value: 'ALL', label: '全部数据', description: '当前企业的全部业务数据' },
-  { value: 'MANAGED', label: '负责部门及下级部门', description: '按每位成员在组织架构中的负责人身份计算' },
+  {
+    value: 'MANAGED',
+    label: '负责部门及下级部门',
+    description: '按每位成员在组织架构中的负责人身份计算',
+  },
   { value: 'CUSTOM', label: '指定部门（角色共用）', description: '所有成员共用同一份部门名单' },
-  { value: 'DEPARTMENT_TREE', label: '本部门及下级部门', description: '当前所属部门和它的全部下级部门' },
+  {
+    value: 'DEPARTMENT_TREE',
+    label: '本部门及下级部门',
+    description: '当前所属部门和它的全部下级部门',
+  },
   { value: 'DEPARTMENT', label: '本部门', description: '跟随用户当前所在部门' },
   { value: 'SELF', label: '本人数据', description: '仅本人负责或归属的业务数据' },
 ] as const
@@ -316,9 +346,11 @@ const selectedScopeHelp = computed(
   () =>
     ({
       ALL: '该角色可对当前企业全部业务记录执行已授权操作。',
-      MANAGED: '适用于城市总、战区负责人。自动合并本人负责的所有部门及下级部门，重叠部分只计一次。未负责任何部门时，该角色不提供部门数据。',
+      MANAGED:
+        '适用于城市总、战区负责人。自动合并本人负责的所有部门及下级部门，重叠部分只计一次。未负责任何部门时，该角色不提供部门数据。',
       DEPARTMENT_TREE: '以当前所属部门为起点，包含全部下级部门。调岗后随所属部门变化。',
-      CUSTOM: '适用于共同管理固定部门的成员。该角色的所有用户均能查看所选部门，不自动包含下级部门。',
+      CUSTOM:
+        '适用于共同管理固定部门的成员。该角色的所有用户均能查看所选部门，不自动包含下级部门。',
       DEPARTMENT:
         '按登录用户关联员工的当前部门过滤，不自动包含下级部门；没有有效部门时不能访问业务记录。',
       SELF: '客户按主责员工、订单按归属员工、人事按员工本人过滤。自己创建的订单草稿仍可处理，其他已归属记录按归属员工判断。',
@@ -343,7 +375,7 @@ const enabledMenuIds = computed(() => {
   )
 })
 const menuNodes = computed(() => {
-  const byId = new Map(menus.value.map(node => [node.id, node]))
+  const byId = new Map(menus.value.map((node) => [node.id, node]))
   const map = new Map(
     menus.value
       .filter((n) => enabledMenuIds.value.has(n.id))
@@ -397,6 +429,7 @@ async function edit(row?: SupplyRole) {
               name: row.name,
               description: row.description,
               status: row.status,
+              adminOnlyAssignment: row.adminOnlyAssignment ?? false,
               version: row.version,
               menuNodeIds: row.menuNodeIds,
               rules: row.rules,
@@ -523,7 +556,11 @@ async function remove(role: SupplyRole) {
 onMounted(load)
 </script>
 <style scoped>
-.permission-kind { margin-inline-start: 0.5rem; color: var(--el-text-color-secondary); font-size: 0.75rem; }
+.permission-kind {
+  margin-inline-start: 0.5rem;
+  color: var(--el-text-color-secondary);
+  font-size: 0.75rem;
+}
 .role-save-error {
   margin-bottom: 12px;
   text-align: left;

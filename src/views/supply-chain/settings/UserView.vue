@@ -61,8 +61,8 @@
               >批量设置角色</el-button
             >
             <el-button v-if="access.can('supply:user:create')" type="primary" @click="edit()"
-              ><SupplyActionLabel code="supply:user:create" fallback="新增" /></el-button
-            >
+              ><SupplyActionLabel code="supply:user:create" fallback="新增"
+            /></el-button>
           </div>
         </div>
         <div class="user-table-viewport">
@@ -143,7 +143,7 @@
                   type="primary"
                   @click="customersDrawer?.open(row)"
                   >负责客户</el-button
-                ><template v-if="row.kind !== 'PROTECTED'"
+                ><template v-if="row.kind !== 'PROTECTED' && !row.managementLocked"
                   ><el-button
                     v-if="access.can('supply:user:update')"
                     link
@@ -170,7 +170,9 @@
                     v-if="access.can('supply:user:reset-password')"
                     link
                     @click="password(row)"
-                    ><SupplyActionLabel code="supply:user:reset-password" fallback="重置密码" /></el-button
+                    ><SupplyActionLabel
+                      code="supply:user:reset-password"
+                      fallback="重置密码" /></el-button
                   ><el-button
                     v-if="access.can('supply:user:delete')"
                     :disabled="isSelf(row.id) || row.status !== 'DISABLED'"
@@ -184,11 +186,10 @@
                     link
                     type="danger"
                     @click="remove(row)"
-                    ><SupplyActionLabel code="supply:user:delete" fallback="删除" /></el-button
-                  ></template
-                ></template
-              ></el-table-column
-            >
+                    ><SupplyActionLabel
+                      code="supply:user:delete"
+                      fallback="删除" /></el-button></template></template
+            ></el-table-column>
           </el-table>
         </div>
         <ListTableFooter>
@@ -259,7 +260,11 @@
             <h4>按部门授权的范围</h4>
             <el-tree :data="previewTree" node-key="id" default-expand-all />
           </template>
-          <p v-else-if="permissionPreview.policy.functionAllowed && !permissionPreview.policy.clauses.length">
+          <p
+            v-else-if="
+              permissionPreview.policy.functionAllowed && !permissionPreview.policy.clauses.length
+            "
+          >
             本次没有匹配的数据范围。使用负责部门权限时，请核对组织架构中是否已设置该员工为部门负责人。
           </p>
           <p>多个角色的数据范围合并，只计算拥有当前功能权限的角色。</p>
@@ -368,6 +373,12 @@
             :roles="roles"
             :disabled="!access.can('supply:user:assign-role')"
         /></el-form-item>
+        <el-alert
+          v-if="missingDepartment"
+          type="warning"
+          :closable="false"
+          title="所选角色按负责部门授权，请先在部门管理中将该员工设为负责人。"
+        />
         <el-form-item label="供应链账号状态"
           ><el-radio-group
             v-model="form.status"
@@ -499,19 +510,22 @@ function formatLimit(row: PreviewClause) {
   if (row.scopeMode === 'SELF') return '仅本人'
   const limit = row.departments
   if (limit.mode !== 'SPECIFIED') return limit.mode === 'ALL' ? '全部' : '无'
-  const names = limit.references.map(id => departments.value.find(d => d.key === id)?.name ?? ('部门编号 ' + id))
+  const names = limit.references.map(
+    (id) => departments.value.find((d) => d.key === id)?.name ?? '部门编号 ' + id,
+  )
   return names.join('、') + (row.includeDescendants ? '（含下级）' : '')
 }
 type PreviewNode = { id: string; label: string; children: PreviewNode[] }
 const previewTree = computed(() => {
   const clauses = permissionPreview.value?.policy?.clauses ?? []
-  const roots = new Set<string>(), exact = new Set<string>()
+  const roots = new Set<string>(),
+    exact = new Set<string>()
   for (const clause of clauses) {
     if (clause.scopeMode !== 'DEPARTMENT') continue
     for (const id of clause.departments.references)
       (clause.includeDescendants ? roots : exact).add(id)
   }
-  const parents = new Map(departments.value.map(d => [d.key, d.parentKey]))
+  const parents = new Map(departments.value.map((d) => [d.key, d.parentKey]))
   const visible = new Map<string, PreviewNode>()
   for (const d of departments.value) {
     let id: string | null | undefined = d.key
@@ -570,8 +584,16 @@ const empty = (): SupplyMemberCommand => ({
 })
 const form = reactive<SupplyMemberCommand>(empty()),
   employee = computed(() => candidates.value.find((e) => e.employeeCode === form.employeeCode))
+const missingDepartment = computed(
+  () =>
+    form.status === 'ACTIVE' &&
+    employee.value?.managedDepartmentIds?.length === 0 &&
+    form.roles.some((a) =>
+      roles.value.some((r) => r.id === a.roleId && r.dataScope?.mode === 'MANAGED'),
+    ),
+)
 function selectable(row: SupplyMember) {
-  return row.kind !== 'PROTECTED'
+  return row.kind !== 'PROTECTED' && !row.managementLocked && !isSelf(row.id)
 }
 function roleName(id: string) {
   return roles.value.find((r) => r.id === id)?.name ?? '恢复管理角色'
@@ -694,6 +716,7 @@ async function save() {
     saveError.value = '请选择关联员工，启用用户至少分配一个角色'
     return
   }
+  if (missingDepartment.value) return
   if (!editingId.value && accountMode.value === 'EXISTING' && !form.existingUserId) {
     saveError.value = '请选择已有登录账号'
     return

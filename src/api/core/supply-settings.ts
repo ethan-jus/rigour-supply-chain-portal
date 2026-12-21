@@ -143,6 +143,9 @@ export interface SupplyRole {
   name: string
   description: string | null
   status: string
+  adminOnlyAssignment?: boolean
+  managementRole?: boolean
+  assignmentRestricted?: boolean
   protectedRole: boolean
   version: number
   userCount: number
@@ -152,7 +155,14 @@ export interface SupplyRole {
 }
 export type SupplyRoleCommand = Pick<
   SupplyRole,
-  'code' | 'name' | 'description' | 'status' | 'version' | 'menuNodeIds' | 'rules'
+  | 'code'
+  | 'name'
+  | 'description'
+  | 'status'
+  | 'version'
+  | 'menuNodeIds'
+  | 'rules'
+  | 'adminOnlyAssignment'
 > & { dataScope: RoleDataScope }
 
 export interface RoleAssignment {
@@ -160,6 +170,7 @@ export interface RoleAssignment {
   parameters: Record<string, Partial<Record<ScopeDimension, string[]>>>
 }
 export interface SupplyEmployee {
+  managedDepartmentIds?: number[]
   id: number
   employeeCode: string
   employeeName: string
@@ -185,6 +196,7 @@ export interface SupplyRoleImpact {
   canDelete: boolean
 }
 export interface SupplyMember {
+  managementLocked?: boolean
   createdByName?: string | null
   createdTime?: string | null
   updatedByName?: string | null
@@ -267,7 +279,9 @@ export const supplyAccessApi = {
       reason: null,
     }),
   deleteMember: (id: string, version: number) =>
-    apiClient.delete(SUPPLY_SETTINGS_BASE + '/users/' + id + '/login-account', { params: { version } }),
+    apiClient.delete(SUPPLY_SETTINGS_BASE + '/users/' + id + '/login-account', {
+      params: { version },
+    }),
   previewBatch: (data: BatchRoleCommand) =>
     apiClient.post<{
       applicationVersion: number

@@ -165,6 +165,27 @@ it('公共角色选择器在移除模式允许选择停用角色，追加模式�
   expect(wrapper.get('button').attributes('disabled')).toBeDefined()
 })
 
+it('受限角色在移除模式也不可选择，不能打开批量抽屉', async () => {
+  const restricted = { ...role, assignmentRestricted: true }
+  await open(restricted)
+  expect(supplyAccessApi.members).not.toHaveBeenCalled()
+  wrapper.unmount()
+  wrapper = mount(RoleAssignmentEditor, {
+    props: {
+      modelValue: [],
+      roles: [restricted, { ...role, protectedRole: true }],
+      removeOnly: true,
+    },
+    global: {
+      stubs: {
+        ElSelect: { template: '<div><slot /></div>' },
+        ElOption: { template: '<button>role</button>' },
+      },
+    },
+  })
+  expect(wrapper.find('button').exists()).toBe(false)
+})
+
 it('批量分配只提交角色，范围随角色生效，预览不通过时不写入', async () => {
   await open({
     ...role,

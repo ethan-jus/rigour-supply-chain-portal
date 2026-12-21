@@ -8,7 +8,7 @@
     placeholder="选择角色"
     :disabled="disabled"
     ><el-option
-      v-for="role in roles"
+      v-for="role in assignable"
       :key="role.id"
       :label="role.name"
       :value="role.id"
@@ -18,12 +18,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { RoleAssignment, SupplyRole } from '@/api/core/supply-settings'
-defineProps<{
+const props = defineProps<{
   roles: SupplyRole[]
   disabled?: boolean
   removeOnly?: boolean
   fixedRole?: boolean
 }>()
+const assignable = computed(() =>
+  props.roles.filter((r) => !r.protectedRole && !r.assignmentRestricted),
+)
 const assignments = defineModel<RoleAssignment[]>({ default: () => [] })
 const selectedIds = computed({
   get: () => assignments.value.map((a) => a.roleId),

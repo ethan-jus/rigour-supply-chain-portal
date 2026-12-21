@@ -117,6 +117,7 @@ function selectable(member: SupplyMember) {
   return (
     !saving.value &&
     member.kind !== 'PROTECTED' &&
+    !member.managementLocked &&
     (mode.value === 'REMOVE' ? hasRole(member) : !hasRole(member))
   )
 }
@@ -132,7 +133,8 @@ async function open(value: SupplyRole) {
   if (
     !access.can('supply:user:read') ||
     !access.can('supply:user:assign-role') ||
-    value.protectedRole
+    value.protectedRole ||
+    value.assignmentRestricted
   )
     return
   role.value = value
