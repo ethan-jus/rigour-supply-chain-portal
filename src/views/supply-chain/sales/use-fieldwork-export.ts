@@ -1,5 +1,5 @@
 import { onDeactivated, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 
 export function useFieldworkExport(context: () => unknown) {
   const exporting = ref(false)
@@ -21,7 +21,7 @@ export function useFieldworkExport(context: () => unknown) {
       await write(current.signal)
     } catch (error) {
       if (!current.signal.aborted)
-        ElMessage.error(error instanceof Error ? error.message : '导出失败')
+        toast.error(error, '导出失败')
     } finally {
       if (request === current) cancel()
     }

@@ -108,8 +108,8 @@
 </template>
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import { errorMessage } from '@/api/core/error'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   createErpSupplierProfile,
   updateErpSupplierProfile,
@@ -166,7 +166,7 @@ watch(visible, async (value) => {
     if (token !== request) return
     Object.assign(form, row, { statusCode: row.statusCode || 'ACTIVE' })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '供应商加载失败'))
+    toast.error(reason, '供应商加载失败')
     visible.value = false
   } finally {
     if (token === request) loading.value = false
@@ -178,7 +178,7 @@ async function save() {
     (key) => !form[key]?.trim(),
   )
   if (!valid || missing) {
-    if (missing) ElMessage.warning(requiredFields[missing])
+    if (missing) toast.warning(requiredFields[missing])
     return
   }
   saving.value = true
@@ -203,9 +203,9 @@ async function save() {
       : await createErpSupplierProfile(command)
     emit('saved', row)
     visible.value = false
-    ElMessage.success('供应商已保存')
+    toast.success('供应商已保存')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '供应商保存失败，请检查输入后重试'))
+    toast.error(reason, '供应商保存失败，请检查输入后重试')
   } finally {
     saving.value = false
   }

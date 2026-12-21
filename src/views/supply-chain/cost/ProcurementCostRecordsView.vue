@@ -358,10 +358,11 @@
   />
 </template>
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   getProcurementCosts,
   getProcurementCost,
@@ -474,7 +475,7 @@ async function view(row: ProcurementCostRecord) {
       detailOpen.value = true
     }
   } catch (e) {
-    if (token === interaction) ElMessage.error(errorMessage(e, '详情加载失败'))
+    if (token === interaction) toast.error(e, '详情加载失败')
   }
 }
 const draftMode = ref(false)
@@ -505,7 +506,7 @@ async function review(row: ProcurementCostRecord, draft = false) {
     saveError.value = ''
     reviewOpen.value = true
   } catch (e) {
-    if (token === interaction) ElMessage.error(errorMessage(e, '采购成本加载失败'))
+    if (token === interaction) toast.error(e, '采购成本加载失败')
   }
 }
 async function confirmFreight() {
@@ -534,10 +535,10 @@ async function confirmFreight() {
     )
     if (token !== interaction) return
     reviewOpen.value = false
-    ElMessage.success(draftMode.value ? '实际运费已保存，待确认' : '实际运费已确认并计入采购成本')
+    toast.success(draftMode.value ? '实际运费已保存，待确认' : '实际运费已确认并计入采购成本')
     await load()
   } catch (e) {
-    if (token === interaction) saveError.value = errorMessage(e, '运费确认失败')
+    if (token === interaction) saveError.value = inlineFailure(e, '运费确认失败')
   } finally {
     saving.value = false
   }
@@ -569,21 +570,21 @@ async function history(row: ProcurementCostRecord) {
       historyOpen.value = true
     }
   } catch (e) {
-    if (token === interaction) ElMessage.error(errorMessage(e, '记录加载失败'))
+    if (token === interaction) toast.error(e, '记录加载失败')
   }
 }
 async function freightAction(row: ProcurementCostRecord, action: 'void' | 'revoke' | 'delete') {
   if (!row.freightRecordId) return
   const token = ++interaction
   try {
-    const answer = await ElMessageBox.prompt(
+    const answer = await feedbackDialog.prompt(
       {
         void: '作废后仅可查看或删除，请填写原因。',
         revoke: '撤销后回到待确认，实际运费不再计入已确认成本，请填写原因。',
         delete: '删除已作废的实际运费，采购原单及历史记录保留，请填写原因。',
       }[action],
       { void: '作废采购运费', revoke: '撤销采购运费确认', delete: '删除采购运费' }[action],
-      { inputValidator: (value) => !!value?.trim() || '请填写操作原因' },
+      { confirmButtonText: { void: '作废', revoke: '撤销确认', delete: '删除' }[action], inputValidator: (value) => !!value?.trim() || '请填写操作原因' },
     )
     if (token !== interaction) return
     const cost = await getCost('purchases', row.freightRecordId)
@@ -593,8 +594,7 @@ async function freightAction(row: ProcurementCostRecord, action: 'void' | 'revok
     if (token !== interaction) return
     await load()
   } catch (e) {
-    if (token === interaction && e !== 'cancel' && e !== 'close')
-      ElMessage.error(errorMessage(e, '作废失败'))
+    if (token === interaction) toast.error(e, '作废失败')
   }
 }
 const exportOpen = ref(false),
@@ -704,7 +704,7 @@ watch(
         legacyOpen.value = true
       }
     } catch (e) {
-      if (active) ElMessage.error(errorMessage(e, '原单不存在或当前无访问权限'))
+      if (active) toast.error(e, '原单不存在或当前无访问权限')
     }
   },
   { immediate: true },

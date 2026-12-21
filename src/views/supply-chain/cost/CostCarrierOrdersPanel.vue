@@ -363,8 +363,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { feedbackDialog } from '@/utils/feedback'
 import { apiClient } from '@/api/core/client'
 import type { CostCommand, CostEmployee, CostRecord } from '@/api/core/cost'
 import { errorMessage } from '@/api/core/error'
@@ -572,7 +573,7 @@ async function generate() {
     emit('generated')
     await load()
   } catch (e) {
-    saveError.value = errorMessage(e, '生成运输记录失败')
+    saveError.value = inlineFailure(e, '生成运输记录失败')
   } finally {
     busy.value = false
   }
@@ -614,7 +615,7 @@ async function saveVerification() {
 }
 async function accept(row: ImportRow) {
   try {
-    const reason = await ElMessageBox.prompt(
+    const reason = await feedbackDialog.prompt(
       '请先撤销并核对对应费用，再接受平台账单变化。',
       '接受来源变更',
       {

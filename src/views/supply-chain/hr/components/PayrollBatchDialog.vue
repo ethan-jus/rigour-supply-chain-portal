@@ -82,7 +82,7 @@
 import { displayCell, displayAmount as payrollMoney } from '@/utils/business-display'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import type { PayrollListRecord } from '@/api/core/payroll'
 import type { PayrollBatchItem } from '@/api/core/payroll/models/PayrollBatchItem'
 import { payrollBatchSkipReason, runPayrollBatch } from '@/utils/payroll-batch'
@@ -155,7 +155,7 @@ async function execute() {
 }
 onBeforeRouteLeave(() => {
   if (!running.value) return true
-  ElMessage.warning('正在处理工资，请先停止后续处理并等待当前员工完成')
+  toast.warning('正在处理工资，请先停止后续处理并等待当前员工完成')
   return false
 })
 onBeforeUnmount(() => {

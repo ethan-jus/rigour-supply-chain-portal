@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage, ElMessageBox, ElTreeSelect } from 'element-plus'
+import ElementPlus, { ElMessageBox, ElTreeSelect } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
 import DepartmentView from '@/views/supply-chain/hr/HrDepartmentManagementView.vue'
@@ -97,9 +98,9 @@ beforeEach(() => {
   vi.mocked(hrOrganizationApi.departments).mockImplementation(async () =>
     rows.map((r) => ({ ...r })),
   )
-  vi.spyOn(ElMessage, 'success').mockReturnValue({ close: vi.fn() })
-  vi.spyOn(ElMessage, 'warning').mockReturnValue({ close: vi.fn() })
-  vi.spyOn(ElMessage, 'error').mockReturnValue({ close: vi.fn() })
+  vi.spyOn(toast, 'success').mockReturnValue({ close: vi.fn() })
+  vi.spyOn(toast, 'warning').mockReturnValue({ close: vi.fn() })
+  vi.spyOn(toast, 'error').mockReturnValue({ close: vi.fn() })
   vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(
     'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>,
   )
@@ -201,7 +202,7 @@ describe('部门维护：真实表格与表单交互', () => {
     ).toBe('')
     expect(wrapper!.get('.el-table').text()).toContain('西湖销售组')
     expect(wrapper!.find('[role="dialog"]').exists()).toBe(false)
-    expect(ElMessage.success).toHaveBeenCalledWith('部门已保存')
+    expect(toast.success).toHaveBeenCalledWith('部门已保存')
   })
   it('从负责人展示联系电话，点击编码查看详情，保存时只提交部门可维护字段', async () => {
     vi.mocked(hrOrganizationApi.saveDepartment).mockImplementation(async (_id, command) => {
@@ -275,7 +276,7 @@ describe('部门维护：真实表格与表单交互', () => {
     await button('确定').trigger('click')
     await flushPromises()
     expect(wrapper!.get('[role="dialog"]').text()).toContain('资源不存在')
-    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
   })
   it('保存成功但重读失败：保留真实返回记录并提示已保存，避免重复新增', async () => {
     await render()
@@ -287,7 +288,7 @@ describe('部门维护：真实表格与表单交互', () => {
     await flushPromises()
     expect(wrapper!.text()).toContain('部门已保存，但列表未完成更新')
     expect(wrapper!.get('.el-table').text()).toContain('区域部')
-    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
     expect(wrapper!.find('[role="dialog"]').exists()).toBe(false)
   })
   it('加载失败展示明确错误，不能显示成正常空列表', async () => {

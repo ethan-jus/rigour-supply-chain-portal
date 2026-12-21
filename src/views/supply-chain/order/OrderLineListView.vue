@@ -435,7 +435,7 @@ import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { loadPaymentDictionaries, paymentDictionaryOptions } from '@/utils/order-register-status'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import RegisterEmployeeSelect from './components/RegisterEmployeeSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import OrderRegisterDetailDrawer from './components/OrderRegisterDetailDrawer.vue'
@@ -566,15 +566,9 @@ function coverageText(coverage: OrderRegisterCoverage | null): string {
 function notifyCoverage(coverage: OrderRegisterCoverage | null) {
   const message = coverageText(coverage)
   if (!message) return
-  ElMessage.warning({ message, showClose: true, duration: 8000, grouping: true })
+  toast.warning({ message, duration: 8000 })
 }
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 function unitLabel(code: string | null | undefined) {
   return businessDictionaryLabel('COMMON', 'PRODUCT_UNIT', code, '单位')
@@ -663,11 +657,7 @@ async function loadLines() {
   } catch (reason) {
     loadFailed.value = true
     pageData.value = { total: 0, begin: 0, step: pageSize.value, items: [], totals: {}, coverage: null }
-    ElMessage.error({
-      message: errorMessage(reason, '订单明细加载失败，请稍后重试'),
-      showClose: true,
-      grouping: true,
-    })
+    toast.error(reason, '订单明细加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -732,7 +722,7 @@ async function exportCsv() {
   try {
     const query = await buildQuery()
     if (query.productIds?.length === 0) {
-      ElMessage.info('当前分类没有商品，无可导出明细')
+      toast.info('当前分类没有商品，无可导出明细')
       return
     }
     const params: Record<string, unknown> = { ...query }
@@ -741,7 +731,7 @@ async function exportCsv() {
     const blob = await exportOrderRegisterCsv('lines', params)
     downloadBlob(blob, csvFilename('订单明细'))
   } catch (reason) {
-    ElMessage.error({ message: errorMessage(reason, '导出失败，请稍后重试'), showClose: true, grouping: true })
+    toast.error(reason, '导出失败，请稍后重试')
   } finally {
     exporting.value = false
   }

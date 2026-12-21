@@ -196,7 +196,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import type { SupplyMember } from '@/api/core/supply-settings'
 import {
@@ -247,7 +247,7 @@ function onSelection(value: MemberCustomer[]) {
 }
 async function open(value: SupplyMember) {
   if (working.value) {
-    ElMessage.warning('请等待本次客户操作完成')
+    toast.warning('请等待本次客户操作完成')
     return
   }
   member.value = value
@@ -271,7 +271,7 @@ async function changeMode(value: string | number | boolean | undefined) {
   if (next === mode.value) return
   if (selected.value.length) {
     try {
-      await ElMessageBox.confirm('切换列表会清空当前勾选，不会修改客户主责。继续？', '切换客户列表')
+      await feedbackDialog.confirm('切换列表会清空当前勾选，不会修改客户主责。继续？', '切换客户列表')
     } catch {
       return
     }
@@ -327,7 +327,7 @@ async function previewChange() {
   )
     return
   if (!reason.value.trim()) {
-    ElMessage.warning('请填写主责变更原因')
+    toast.warning('请填写主责变更原因')
     return
   }
   const userId = member.value.id
@@ -348,7 +348,7 @@ async function previewChange() {
     previewReason.value = command.reason
     previewVisible.value = true
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '变更预览失败')
+    toast.error(e, '变更预览失败')
   } finally {
     working.value = false
   }
@@ -362,11 +362,11 @@ async function applyChange() {
     clearSelection()
     reason.value = ''
     page.value = 1
-    ElMessage.success(`已更新 ${result.affectedCount} 个客户主责，历史订单归属保留`)
+    toast.success(`已更新 ${result.affectedCount} 个客户主责，历史订单归属保留`)
     await load()
   } catch (e) {
     preview.value = null
-    ElMessage.error(e instanceof Error ? e.message : '变更失败，请重新生成预览')
+    toast.error(e, '变更失败，请重新生成预览')
   } finally {
     working.value = false
   }

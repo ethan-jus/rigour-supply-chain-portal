@@ -94,7 +94,7 @@ import { displayAmount as costMoney } from '@/utils/business-display'
 import { randomId } from '@/utils/random-id'
 import { ref } from 'vue'
 import PayrollCommissionSummary from './PayrollCommissionSummary.vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   changePayrollStatus,
   createPayrollCorrection,
@@ -162,7 +162,7 @@ async function open(value: Pick<PayrollRecord, 'id'>, kind: Action) {
     row.value = await getPayrollDetail(value.id)
     const blocked = blockReason(row.value, kind)
     if (blocked) {
-      await ElMessageBox.alert(blocked, kind === 'confirm' ? '暂不能确认工资' : '暂不能登记发放', {
+      await feedbackDialog.alert(blocked, kind === 'confirm' ? '暂不能确认工资' : '暂不能登记发放', {
         confirmButtonText: '知道了',
         type: 'warning',
       }).catch(() => undefined)
@@ -234,7 +234,7 @@ async function save() {
     if (action.value === 'confirm') completedMessage = '薪酬已确认，进入待发放'
     if (action.value === 'reopen') completedMessage = '已撤回确认，回到待处理，请重新核算'
     if (action.value === 'correct') completedMessage = '差额已登记，请到目标月份核算'
-    ElMessage.success(completedMessage)
+    toast.success(completedMessage)
     visible.value = false
     emit('changed')
   } catch (e) {

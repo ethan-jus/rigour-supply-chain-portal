@@ -199,7 +199,7 @@ import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   createErpProductSpecification,
   deleteErpProductSpecification,
@@ -280,7 +280,7 @@ async function loadRows() {
       statusCode: empty(filters.statusCode),
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '商品规格列表加载失败'))
+    toast.error(reason, '商品规格列表加载失败')
   } finally {
     loading.value = false
   }
@@ -305,7 +305,7 @@ async function openDetail(row: ErpProductSpecificationView) {
   try {
     detail.value = await getErpProductSpecification(row.id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '商品规格详情加载失败'))
+    toast.error(reason, '商品规格详情加载失败')
   }
 }
 
@@ -317,7 +317,7 @@ async function openEdit(row: ErpProductSpecificationView) {
     fillForm(current)
     editorVisible.value = true
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '商品规格信息加载失败'))
+    toast.error(reason, '商品规格信息加载失败')
   }
 }
 
@@ -336,15 +336,15 @@ async function saveRow() {
   try {
     if (editingId.value) {
       await updateErpProductSpecification(editingId.value, command)
-      ElMessage.success('商品规格已保存')
+      toast.success('商品规格已保存')
     } else {
       await createErpProductSpecification(command)
-      ElMessage.success('商品规格已新增')
+      toast.success('商品规格已新增')
     }
     editorVisible.value = false
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '商品规格保存失败'))
+    toast.error(reason, '商品规格保存失败')
   } finally {
     saving.value = false
   }
@@ -353,17 +353,16 @@ async function saveRow() {
 async function deleteRow(row: ErpProductSpecificationView) {
   if (!canDelete.value) return
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除商品规格“${row.specificationName}”？删除后只做逻辑删除。`,
       '删除商品规格',
       { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' },
     )
     await deleteErpProductSpecification(row.id, row.revision)
-    ElMessage.success('商品规格已删除')
+    toast.success('商品规格已删除')
     await loadRows()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, '商品规格删除失败'))
+    toast.error(reason, '商品规格删除失败')
   }
 }
 
@@ -373,7 +372,7 @@ function addValue() {
 
 function removeValue(index: number) {
   if (form.values.length <= 1) {
-    ElMessage.warning('至少保留一个子规格')
+    toast.warning('至少保留一个子规格')
     return
   }
   form.values.splice(index, 1)
@@ -420,11 +419,11 @@ function emptyValueForm(index: number): SpecificationValueForm {
 
 function toCommand(): ErpProductSpecificationCommand | null {
   if (!form.specificationName.trim()) {
-    ElMessage.warning('请输入多规格名称')
+    toast.warning('请输入多规格名称')
     return null
   }
   if (!form.specificationCode.trim()) {
-    ElMessage.warning('请输入多规格编号')
+    toast.warning('请输入多规格编号')
     return null
   }
   const values = form.values
@@ -437,7 +436,7 @@ function toCommand(): ErpProductSpecificationCommand | null {
     }))
     .filter((value) => value.valueName || value.valueCode)
   if (!values.length || values.some((value) => !value.valueName)) {
-    ElMessage.warning('请完善子规格名称')
+    toast.warning('请完善子规格名称')
     return null
   }
   return {
@@ -478,12 +477,6 @@ function empty(value: string | null | undefined): string | undefined {
   return text ? text : undefined
 }
 
-function errorMessage(reason: unknown, fallback: string): string {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

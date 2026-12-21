@@ -85,8 +85,8 @@
 </template>
 <script setup lang="ts">
 import { nextTick, reactive, ref, watch } from 'vue'
-import { errorMessage } from '@/api/core/error'
-import { ElMessage, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getProcurementProducts, type ProcurementProduct } from '@/api/core/erp-documents'
 import { businessDictionaryLabel } from '@/utils/business-dictionary'
 const visible = defineModel<boolean>({ default: false })
@@ -122,7 +122,7 @@ async function load() {
       table.value?.toggleRowSelection(row, selected.value.has(row.variantCode), true),
     )
   } catch (reason) {
-    if (token === request) ElMessage.error(errorMessage(reason, '商品列表加载失败'))
+    if (token === request) toast.error(reason, '商品列表加载失败')
   } finally {
     if (token === request) loading.value = false
   }

@@ -123,8 +123,10 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnails.vue'
 import OrderInvoiceApplyDialog from './OrderInvoiceApplyDialog.vue'
 import { displayDateTime } from '@/utils/business-date'
@@ -166,12 +168,6 @@ const completeRules: FormRules = {
   invoicedAt: requiredRule('请选择开票日期'),
 }
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 function displayDate(value: string | null) {
   if (!value) return '-'
@@ -205,9 +201,9 @@ async function uploadFile(options: { file: File }) {
   uploading.value = true
   try {
     invoice.value = await uploadOrderInvoiceAttachments(current.id, [options.file])
-    ElMessage.success('发票附件已上传')
+    toast.success('发票附件已上传')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '发票附件上传失败，请稍后重试'))
+    toast.error(reason, '发票附件上传失败，请稍后重试')
   } finally {
     uploading.value = false
   }
@@ -232,9 +228,9 @@ async function submitComplete() {
       invoicedAt: new Date(`${completeForm.invoicedAt}T00:00:00+08:00`).toISOString(),
     })
     completeVisible.value = false
-    ElMessage.success('已完成开票')
+    toast.success('已完成开票')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '完成开票失败，请稍后重试'))
+    toast.error(reason, '完成开票失败，请稍后重试')
   } finally {
     completing.value = false
   }
@@ -244,7 +240,7 @@ async function withdraw() {
   const current = invoice.value
   if (!current) return
   try {
-    await ElMessageBox.confirm('撤回后需要重新申请开票，确认撤回？', '撤回开票申请', {
+    await feedbackDialog.confirm('撤回后需要重新申请开票，确认撤回？', '撤回开票申请', {
       type: 'warning',
       confirmButtonText: '撤回',
       cancelButtonText: '取消',
@@ -255,9 +251,9 @@ async function withdraw() {
   withdrawLoading.value = true
   try {
     invoice.value = await withdrawOrderInvoice(current.id)
-    ElMessage.success('开票申请已撤回')
+    toast.success('开票申请已撤回')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '撤回失败，请稍后重试'))
+    toast.error(reason, '撤回失败，请稍后重试')
   } finally {
     withdrawLoading.value = false
   }

@@ -771,7 +771,7 @@ import {
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { businessMonth, businessMonthRange } from '@/utils/business-date'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import OrderPackageSyncButton from '@/components/supply/OrderPackageSyncButton.vue'
 import RegisterEmployeeSelect from './components/RegisterEmployeeSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
@@ -932,7 +932,7 @@ const monthlyRange = ref<[string, string] | null>([
 async function exportMonthlyPerformance() {
   if (!can('order:monthly-performance:export', 'order:read')) return
   if (!monthlyRange.value?.[0] || !monthlyRange.value?.[1]) {
-    ElMessage.warning('请选择业绩月份')
+    toast.warning('请选择业绩月份')
     return
   }
   monthlyExporting.value = true
@@ -946,7 +946,7 @@ async function exportMonthlyPerformance() {
     downloadBlob(blob, `月业绩汇总_${monthFrom}_${monthTo}.xlsx`)
     monthlyExportVisible.value = false
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '月业绩导出失败，请重试'))
+    toast.error(reason, '月业绩导出失败，请重试')
   } finally {
     monthlyExporting.value = false
   }
@@ -962,7 +962,7 @@ async function viewSalesTransport(id: string) {
     salesTransport.value = await getTransport(id)
     salesTransportOpen.value = true
   } catch (error) {
-    ElMessage.error(errorMessage(error, '运输详情加载失败'))
+    toast.error(error, '运输详情加载失败')
   }
 }
 let logisticsCountSerial = 0
@@ -1027,15 +1027,9 @@ function coverageText(coverage: OrderRegisterCoverage | null): string {
 function notifyCoverage(coverage: OrderRegisterCoverage | null) {
   const message = coverageText(coverage)
   if (!message) return
-  ElMessage.warning({ message, showClose: true, duration: 8000, grouping: true })
+  toast.warning({ message, duration: 8000 })
 }
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 function buildQuery() {
   const dateParams = orderRegisterDateParams(filters.orderDateRange)
@@ -1073,11 +1067,7 @@ async function loadOrders() {
     notifyCoverage(pageData.value.coverage)
   } catch (reason) {
     loadFailed.value = true
-    ElMessage.error({
-      message: errorMessage(reason, '订单列表加载失败，请稍后重试'),
-      showClose: true,
-      grouping: true,
-    })
+    toast.error(reason, '订单列表加载失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -1184,7 +1174,7 @@ function canDeleteOrder(row: OrderRegisterOrderItem) {
 
 async function deleteDraftOrder(row: OrderRegisterOrderItem) {
   try {
-    await ElMessageBox.confirm(`确认删除草稿订单 ${row.orderNo}？`, '删除草稿订单', {
+    await feedbackDialog.confirm(`确认删除草稿订单 ${row.orderNo}？`, '删除草稿订单', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
       type: 'warning',
@@ -1193,15 +1183,10 @@ async function deleteDraftOrder(row: OrderRegisterOrderItem) {
     if (String(detailOrderId.value) === String(row.id)) {
       detailVisible.value = false
     }
-    ElMessage.success('草稿订单已删除')
+    toast.success('草稿订单已删除')
     await loadOrders()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error({
-      message: errorMessage(reason, '草稿订单删除失败'),
-      showClose: true,
-      grouping: true,
-    })
+    toast.error(reason, '草稿订单删除失败')
   }
 }
 
@@ -1216,11 +1201,7 @@ async function exportCsv() {
     const blob = await exportOrderRegisterCsv('orders', params)
     downloadBlob(blob, csvFilename('订单列表'))
   } catch (reason) {
-    ElMessage.error({
-      message: errorMessage(reason, '导出失败，请稍后重试'),
-      showClose: true,
-      grouping: true,
-    })
+    toast.error(reason, '导出失败，请稍后重试')
   } finally {
     exporting.value = false
   }

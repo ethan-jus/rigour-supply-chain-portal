@@ -187,7 +187,7 @@
 import { displayBusinessLabel as costLabel } from '@/utils/business-display'
 import { displayAmount as costMoney } from '@/utils/business-display'
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { suggestedPurchaseAmount } from './cost-amount'
 import { costOptions } from './cost-dictionaries'
 import {
@@ -250,7 +250,7 @@ const sourceMode = ref(
 function changeSourceMode() {
   if (props.persisted && goods.value.externalDocument && sourceMode.value === 'LINKED') {
     sourceMode.value = 'MANUAL'
-    ElMessage.info('请在外部凭据下方补关联采购单，保留原始来源')
+    toast.info('请在外部凭据下方补关联采购单，保留原始来源')
     return
   }
   purchaseLabel.value = ''

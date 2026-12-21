@@ -11,7 +11,8 @@ vi.mock('@/api/core/sales-visit-policy', () => ({ salesVisitPolicyApi: { list: m
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 'admin', displayName: '管理员' }, hasPermission: () => mocks.writable }) }))
 vi.mock('vue-router', () => ({ onBeforeRouteLeave: (guard: () => Promise<boolean>) => { mocks.leave = guard }, onBeforeRouteUpdate: vi.fn() }))
 // Use the package's Node entry so async-validator's CJS default is resolved as in the browser bundle.
-vi.mock('element-plus', () => ({ ...createRequire(import.meta.url)('element-plus'), ElMessage: { success: mocks.success }, ElMessageBox: { confirm: mocks.confirm } }))
+vi.mock('element-plus', () => createRequire(import.meta.url)('element-plus'))
+vi.mock('@/utils/feedback', () => ({ toast: { success: mocks.success }, feedbackDialog: { confirm: mocks.confirm } }))
 
 const fixture: VisitPolicyVersion = {
   id: 'version-4', versionNo: 4, policyCode: 'VISIT-DEFAULT', publishStatus: 'PUBLISHED', name: '默认拜访规则', scopeType: 'EMPLOYEE', scopeId: 'sales-1', createdAt: '2026-11-12T02:20:45Z', createdBy: 'admin',

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { reactive } from 'vue'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Editor from '@/views/supply-chain/cost/CostLedgerEditor.vue'
 import PartySelect from '@/views/supply-chain/cost/CostLedgerPartySelect.vue'
 import { createLedgerCommand, newParty } from '@/views/supply-chain/cost/cost-ledger'
@@ -78,7 +79,7 @@ describe('仓储费用仓库城市校验', () => {
       const form = reactive(createLedgerCommand(false))
       form.cityCode = 'WH'
       form.cityName = '武汉市'
-      const warning = vi.spyOn(ElMessage, 'warning').mockImplementation(() => ({ close: vi.fn() }))
+      const warning = vi.spyOn(toast, 'warning').mockImplementation(() => ({ close: vi.fn() }))
       const wrapper = mount(Editor, {
         props: {
           modelValue: form,

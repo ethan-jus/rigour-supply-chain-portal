@@ -168,7 +168,7 @@ import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import ErpProductPriceImportDialog from './ErpProductPriceImportDialog.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   getErpCustomerTypePrices,
   syncErpCustomerTypePrices,
@@ -290,7 +290,7 @@ async function initialize() {
     await loadPrices(page.items.map((item) => String(item.id)))
   } catch (reason) {
     priceIndex.value = new Map()
-    ElMessage.error(errorMessage(reason, '商品价格加载失败'))
+    toast.error(reason, '商品价格加载失败')
   } finally {
     loading.value = false
   }
@@ -304,7 +304,7 @@ async function loadRows() {
     await loadPrices(page.items.map((item) => String(item.id)))
   } catch (reason) {
     priceIndex.value = new Map()
-    ElMessage.error(errorMessage(reason, '商品价格加载失败'))
+    toast.error(reason, '商品价格加载失败')
   } finally {
     loading.value = false
   }
@@ -440,9 +440,9 @@ async function saveEditor() {
     const views = await syncErpCustomerTypePrices(row.variantId, items)
     applyVariantPrices(row.variantId, views)
     editorVisible.value = false
-    ElMessage.success('等级价已保存')
+    toast.success('等级价已保存')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '等级价保存失败'))
+    toast.error(reason, '等级价保存失败')
   } finally {
     saving.value = false
   }
@@ -514,12 +514,6 @@ function empty(value: string | null | undefined): string | undefined {
   return text ? text : undefined
 }
 
-function errorMessage(reason: unknown, fallback: string): string {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

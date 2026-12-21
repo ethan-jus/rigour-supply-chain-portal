@@ -110,14 +110,13 @@
 </template>
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import {
   getErpSupplierProfiles,
   deleteErpSupplierProfile,
   type ErpSupplierProfileView,
 } from '@/api/core/erp-internal'
-import { errorMessage } from '@/api/core/error'
 import { displayDateTime } from '@/utils/business-date'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import ErpListWorkspace from '@/components/erp/ErpListWorkspace.vue'
@@ -161,7 +160,7 @@ async function load() {
       failed.value = true
       rows.value = []
       total.value = 0
-      ElMessage.error(errorMessage(reason, '供应商列表加载失败'))
+      toast.error(reason, '供应商列表加载失败')
     }
   } finally {
     if (token === request) loading.value = false
@@ -185,7 +184,7 @@ function openDetail(row: ErpSupplierProfileView) {
 }
 async function remove(row: ErpSupplierProfileView) {
   try {
-    await ElMessageBox.confirm(`确认删除供应商“${row.supplierName}”？`, '删除供应商', {
+    await feedbackDialog.confirm(`确认删除供应商“${row.supplierName}”？`, '删除供应商', {
       type: 'warning',
       confirmButtonText: '删除',
     })
@@ -194,10 +193,10 @@ async function remove(row: ErpSupplierProfileView) {
   }
   try {
     await deleteErpSupplierProfile(row.id, row.revision)
-    ElMessage.success('供应商已删除')
+    toast.success('供应商已删除')
     await load()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '供应商删除失败，请刷新后重试'))
+    toast.error(reason, '供应商删除失败，请刷新后重试')
   }
 }
 onMounted(() => {

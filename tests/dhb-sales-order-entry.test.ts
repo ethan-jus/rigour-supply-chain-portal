@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Entry from '@/components/supply/DhbSalesOrderEntry.vue'
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -86,7 +87,7 @@ beforeEach(() => {
 })
 describe('发货关联窗口复用销售单补录表单', () => {
   it('仅打开补录表单，不加载销售单列表或统计，不使用当前时间代填原单日期', async () => {
-    const warning = vi.spyOn(ElMessage, 'warning')
+    const warning = vi.spyOn(toast, 'warning')
     const w = setup()
     await flushPromises()
     expect(w.text()).toContain('补录销售订单')

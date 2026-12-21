@@ -4,7 +4,7 @@ afterEach(() => vi.unstubAllGlobals())
 import { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios'
 import { apiClient } from '@/api/core/client'
 import { ApiError, errorMessage } from '@/api/core/error'
-import { requestFailureNotices } from '@/utils/request-feedback'
+import { notices } from '@/utils/feedback-state'
 
 const failure = (status: number, data: unknown, headers = {}) => async (config: InternalAxiosRequestConfig) => {
   throw new AxiosError('raw transport error', 'ERR_BAD_RESPONSE', config, undefined,
@@ -21,7 +21,7 @@ describe('统一错误协议', () => {
     }).catch((reason: unknown) => reason)
     expect(error).toMatchObject({ status: 403, code, message })
     expect(errorMessage(error, '保存失败')).toBe(message)
-    expect(requestFailureNotices.value.some(notice => notice.message === message)).toBe(true)
+    expect(notices.value.some(notice => notice.message === message)).toBe(true)
   })
 
   it('附件服务未就绪保留安全、可操作的业务提示，不暴露存储内部错误', () => {
@@ -65,9 +65,9 @@ describe('统一错误协议', () => {
       await expect(apiClient.get('/test', { adapter: async config => { throw new AxiosError('raw', transport, config) } }))
         .rejects.toMatchObject({ code })
     }
-    const before = JSON.stringify(requestFailureNotices.value)
+    const before = JSON.stringify(notices.value)
     await expect(apiClient.get('/test', { adapter: async () => { throw new CanceledError() } })).rejects.toMatchObject({ code: 'ERR_CANCELED' })
-    expect(JSON.stringify(requestFailureNotices.value)).toBe(before)
+    expect(JSON.stringify(notices.value)).toBe(before)
   })
 
   it('协商统一响应外壳并保留分页载荷', async () => {

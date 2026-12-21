@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Batch from '@/views/supply-chain/cost/CostExpenseBatch.vue'
 import { ApiError } from '@/api/core/error'
 
@@ -29,7 +30,7 @@ beforeEach(() => {
   routeGuards.leave = []
   routeGuards.update = []
   vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
-  vi.spyOn(ElMessage, 'info').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'info').mockImplementation(() => ({ close: vi.fn() }))
   page = mount(Batch, {
     props: {
       modelValue: true,

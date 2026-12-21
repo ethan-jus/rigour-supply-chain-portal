@@ -677,14 +677,14 @@ describe('统一运输记录 V2.6', () => {
     await wrapper.get('input[aria-label="业务单号"]').setValue('XS001')
     const employee = wrapper.findAllComponents({ name: 'ElSelectV2' })
       .find((c) => c.props('placeholder') === '运输相关人员')!
-    const department = wrapper.findAllComponents({ name: 'ElSelectV2' })
+    const department = wrapper.findAllComponents({ name: 'ElTreeSelect' })
       .find((c) => c.props('placeholder') === '人员所属部门')!
     expect(employee.props('options')).toEqual([
       { label: '同名员工 · 销售部 · EMP1', value: 'EMP1' },
       { label: '同名员工 · 销售部 · EMP2', value: 'EMP2' },
       { label: '其他员工 · 客服部', value: 'EMP3' },
     ])
-    expect(department.props('options')).toHaveLength(2)
+    expect(department.props('data').map((item: { name: string }) => item.name).sort()).toEqual(['客服部', '销售部'])
     employee.vm.$emit('update:modelValue', 'EMP2')
     department.vm.$emit('update:modelValue', '销售部')
     const select = (placeholder: string) =>

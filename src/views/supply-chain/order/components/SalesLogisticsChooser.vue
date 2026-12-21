@@ -311,7 +311,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import type { SalesLogisticsContext } from '@/api/core/sales-logistics'
 import { getSalesLogisticsSelection, linkSalesLogistics } from '@/api/core/sales-logistics'
 import { getTransportRecords, type TransportDetail } from '@/api/core/transport-records'
@@ -506,7 +506,7 @@ async function save() {
       selected.value.record.id,
       selected.value.record.revision,
     )
-    ElMessage.success('物流已关联')
+    toast.success('物流已关联')
     emit('saved')
     visible.value = false
   } catch (e) {

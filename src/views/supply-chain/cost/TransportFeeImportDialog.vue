@@ -91,7 +91,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   applyTransportFees,
   previewTransportFees,
@@ -169,7 +169,7 @@ async function save() {
       generation.value++
     }
     selection.value = []
-    ElMessage.success(`已补录 ${imported.value} 条运费，请核对处理结果`)
+    toast.success(`已补录 ${imported.value} 条运费，请核对处理结果`)
   } catch (e) {
     error.value = errorMessage(e, '本次处理未完成，请重新匹配核对；已有运费不会重复写入')
   } finally {

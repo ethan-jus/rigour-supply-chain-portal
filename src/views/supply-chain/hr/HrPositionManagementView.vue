@@ -187,7 +187,10 @@
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { displayCell } from '@/utils/business-display'
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { errorMessage as message } from '@/api/core/error'
+import { inlineFailure } from '@/utils/feedback-state'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { displayRecordActor as auditActorLabel } from '@/utils/business-display'
@@ -293,33 +296,28 @@ async function save() {
     if (editingId.value) await updateHrPosition(editingId.value, command)
     else await createHrPosition(command)
     editorVisible.value = false
-    ElMessage.success('岗位已保存')
+    toast.success('岗位已保存')
     await load()
   } catch (error) {
-    saveError.value = message(error, '岗位保存失败')
+    saveError.value = inlineFailure(error, '岗位保存失败')
   } finally {
     saving.value = false
   }
 }
 async function remove(row: HrPositionRecord) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确定删除“${row.positionName}”？已有员工或任职记录使用的岗位不能删除，可改为停用。`,
       '删除岗位',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
     await deleteHrPosition(row.id, row.revision)
     if (page.value.items.length === 1 && currentPage.value > 1) currentPage.value--
-    ElMessage.success('岗位已删除')
+    toast.success('岗位已删除')
     await load()
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error(message(error, '岗位删除失败'))
+    toast.error(error, '岗位删除失败')
   }
-}
-function message(error: unknown, fallback: string) {
-  return error && typeof error === 'object' && 'message' in error
-    ? String(error.message || fallback)
-    : fallback
 }
 onMounted(load)
 </script>

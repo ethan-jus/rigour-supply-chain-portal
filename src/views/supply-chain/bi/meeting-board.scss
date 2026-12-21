@@ -684,15 +684,6 @@
   max-width: 480px;
   overflow-wrap: anywhere;
 }
-.meeting-toast {
-  position: absolute;
-  top: 110px;
-  left: 30%;
-  right: 30%;
-  padding: 20px;
-  background: #193149;
-  font-size: 15px;
-}
 @media (max-height: 850px) and (min-width: 901px) {
   .meeting-board {
     grid-template-rows: 84px minmax(0, 1fr) 94px;

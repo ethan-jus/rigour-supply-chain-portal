@@ -1215,12 +1215,14 @@ import { businessPageLabels } from '@/utils/business-page-labels'
 import { randomId } from '@/utils/random-id'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import SupplyListFilters from '@/components/supply/SupplyListFilters.vue'
 import SupplyFilterTabs from '@/components/supply/SupplyFilterTabs.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { errorMessage } from '@/api/core/error'
+import { inlineFailure } from '@/utils/feedback-state'
 import { getCostCities } from '@/api/core/cost'
 import {
   changeCostStatus,
@@ -1543,12 +1545,12 @@ const dirty = computed(
 )
 async function discardChanges(): Promise<boolean> {
   if (saving.value || attachmentBusy.value) {
-    ElMessage.info('正在处理费用或附件，请稍候')
+    toast.info('正在处理费用或附件，请稍候')
     return false
   }
   if (!dirty.value) return true
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       attachmentSession.savedRecord
         ? '费用已保存，离开将放弃尚未保存的修改及未上传附件，确定离开？'
         : '当前录入尚未保存，确定离开？',
@@ -1703,7 +1705,7 @@ function search() {
     filters.value.dateTo &&
     filters.value.dateFrom > filters.value.dateTo
   ) {
-    ElMessage.warning('截止日期不能早于开始日期')
+    toast.warning('截止日期不能早于开始日期')
     return
   }
   clearExportSelection()
@@ -1759,7 +1761,7 @@ async function references() {
   if (storage.status === 'fulfilled') warehouses.value = storage.value
   for (const result of results)
     if (result.status === 'rejected')
-      ElMessage.error(errorMessage(result.reason, '部分业务选项加载失败，请刷新重试'))
+      toast.error(result.reason, '部分业务选项加载失败，请刷新重试')
 }
 function rememberCities(rows: { code: string; name: string }[]) {
   cities.value = [...new Map([...cities.value, ...rows].map((row) => [row.code, row])).values()]
@@ -1772,7 +1774,7 @@ function employeeLabel(e: CostEmployee) {
 const previousLeg = ref('PURCHASE')
 function edit(row?: CostRecord) {
   if (category.value !== 'expenses' && row && row.statusCode !== 'DRAFT') {
-    ElMessage.warning('只有待确认费用可编辑，已确认费用请先撤销')
+    toast.warning('只有待确认费用可编辑，已确认费用请先撤销')
     return
   }
   resetAttachments(row || null)
@@ -1812,7 +1814,7 @@ async function clearSources() {
     (sources.value.length || form.value.logistics?.externalDocuments?.some((doc) => doc.documentNo))
   ) {
     try {
-      await ElMessageBox.confirm(
+      await feedbackDialog.confirm(
         '切换运输环节将清除当前单据、双方及地址，请确认是否继续。',
         '切换运输环节',
       )
@@ -1869,7 +1871,7 @@ function selectSources() {
   )
   if (conflict) {
     logistics.sourceIds = logistics.sourceIds.filter((id) => id !== conflict.id)
-    ElMessage.warning(`单据 ${conflict.documentNo} 不属于同城同仓的运输，请分别登记`)
+    toast.warning(`单据 ${conflict.documentNo} 不属于同城同仓的运输，请分别登记`)
     selectSources()
     return
   }
@@ -1918,7 +1920,7 @@ function selectCity() {
     }
     for (const document of form.value.logistics!.externalDocuments || []) document.linkedId = null
     sources.value = []
-    ElMessage.info('城市已变更，请重新关联对应城市的单据')
+    toast.info('城市已变更，请重新关联对应城市的单据')
   }
   form.value.cityName = cities.value.find((c) => c.code === form.value.cityCode)?.name ?? ''
   if (form.value.logistics && form.value.logistics.customerId) {
@@ -1936,13 +1938,12 @@ function applyExpenseEmployee(employee: CostEmployee | null) {
 async function save() {
   if (saving.value) return
   if (attachmentBusy.value || expenseEmployeeLoading.value) {
-    ElMessage.info('正在读取员工或附件，请稍候再保存')
+    toast.info('正在读取员工或附件，请稍候再保存')
     return
   }
   const gaps = costSaveGaps(category.value, form.value)
   if (gaps.length) {
     editorError.value = '请补充：' + gaps.join('、')
-    ElMessage.warning(editorError.value)
     return
   }
   if (!form.value.title.trim() && category.value !== 'marketing' && category.value !== 'expenses')
@@ -1990,7 +1991,7 @@ async function save() {
       )
       if (duplicates.length) {
         try {
-          const response = await ElMessageBox.prompt(
+          const response = await feedbackDialog.prompt(
             '发现疑似重复损耗：' +
               duplicates.map((row) => row.documentNo).join('、') +
               '。如为另一笔真实损耗，请填写说明。',
@@ -2022,7 +2023,7 @@ async function save() {
       )
       if (duplicate) {
         try {
-          const response = await ElMessageBox.prompt(
+          const response = await feedbackDialog.prompt(
             '同场地同月份已有费用。如为分租或补差，请说明后继续。',
             '重复登记提醒',
             {
@@ -2054,11 +2055,10 @@ async function save() {
       : await saveCost(category.value, editingId.value, form.value)
     showDetail(saved)
     editorVisible.value = false
-    ElMessage.success(pendingAttachments.value.length ? '费用及附件已保存' : '费用已保存')
+    toast.success(pendingAttachments.value.length ? '费用及附件已保存' : '费用已保存')
     await load()
   } catch (e) {
-    editorError.value = errorMessage(e, '保存失败')
-    ElMessage.error(editorError.value)
+    editorError.value = inlineFailure(e, '保存失败')
     if (attachmentSession.savedRecord) await load()
   } finally {
     saving.value = false
@@ -2067,18 +2067,18 @@ async function save() {
 async function transition(row: CostRecord, action: 'confirm' | 'void' | 'revoke' | 'delete') {
   if (saving.value) return
   if (action === 'confirm' && row.data.amount == null) {
-    ElMessage.warning('请先补齐金额再确认')
+    toast.warning('请先补齐金额再确认')
     return
   }
   const gaps = costConfirmationGaps(category.value, row.data)
   if (action === 'confirm' && gaps.length) {
-    ElMessage.warning('请先编辑补齐：' + gaps.join('、'))
+    toast.warning('请先编辑补齐：' + gaps.join('、'))
     return
   }
   const required = action !== 'confirm' || Number(row.data.amount) === 0
   let reason: string
   try {
-    const answer = await ElMessageBox.prompt(
+    const answer = await feedbackDialog.prompt(
       action !== 'confirm'
         ? {
             void: '作废后不再计入有效登记金额，请填写原因。',
@@ -2090,7 +2090,7 @@ async function transition(row: CostRecord, action: 'confirm' | 'void' | 'revoke'
       {
         inputPlaceholder: required ? '必填：操作原因' : '操作说明（可选）',
         inputValidator: (value) => !required || !!value?.trim() || '请填写操作原因',
-        confirmButtonText: '确定',
+        confirmButtonText: { confirm: '确认费用', void: '作废费用', revoke: '撤销确认', delete: '删除费用' }[action],
         cancelButtonText: '取消',
       },
     )
@@ -2105,10 +2105,10 @@ async function transition(row: CostRecord, action: 'confirm' | 'void' | 'revoke'
       if (action === 'delete') detailVisible.value = false
       else detail.value = updated
     }
-    ElMessage.success('操作成功')
+    toast.success('操作成功')
     await load()
   } catch (e) {
-    ElMessage.error(errorMessage(e, '操作失败'))
+    toast.error(e, '操作失败')
   } finally {
     saving.value = false
   }
@@ -2228,7 +2228,7 @@ function changeEntryMode() {
   }
   if (editingId.value && logistics.entryMode === 'LINKED' && logistics.externalDocuments?.length) {
     logistics.entryMode = 'MIXED'
-    ElMessage.info('已保存的外部来源需保留，请在混合来源中补关联')
+    toast.info('已保存的外部来源需保留，请在混合来源中补关联')
   }
   if (logistics.entryMode === 'NONE' || logistics.entryMode === 'LINKED')
     logistics.externalDocuments = []
@@ -2351,14 +2351,14 @@ watch(
     detail.value = null
     if (typeof sourceId !== 'string') return
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sourceId)) {
-      ElMessage.error('原单标识无效')
+      toast.error('原单标识无效')
       return
     }
     try {
       const record = await getCost(selected, sourceId)
       if (active) showDetail(record)
     } catch (reason) {
-      if (active) ElMessage.error(errorMessage(reason, '原单不存在或当前无访问权限'))
+      if (active) toast.error(reason, '原单不存在或当前无访问权限')
     }
   },
   { immediate: true },

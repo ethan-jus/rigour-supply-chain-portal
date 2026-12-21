@@ -857,7 +857,7 @@ import { randomId } from '@/utils/random-id'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   confirmProcurementStockIn,
   confirmTransferStockIn,
@@ -1200,7 +1200,7 @@ async function loadRows() {
       })) as ErpInternalPage<DocumentSummary>
     }
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}列表加载失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}列表加载失败`)
   } finally {
     loading.value = false
   }
@@ -1238,7 +1238,7 @@ async function openDetail(row: DocumentSummary) {
   try {
     detail.value = await fetchDetail(row.id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}详情加载失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}详情加载失败`)
   }
 }
 
@@ -1256,7 +1256,7 @@ async function openEdit(row: DocumentSummary) {
     fillForm(current)
     editorVisible.value = true
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}加载失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}加载失败`)
   }
 }
 
@@ -1275,11 +1275,11 @@ async function saveDocument(submit: boolean) {
       if (editingId.value) await updateTransferOrder(editingId.value, command)
       else await createTransferOrder(command)
     }
-    ElMessage.success(`${pageConfig.value.shortTitle}已保存`)
+    toast.success(`${pageConfig.value.shortTitle}已保存`)
     editorVisible.value = false
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}保存失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}保存失败`)
   } finally {
     saving.value = false
   }
@@ -1287,7 +1287,7 @@ async function saveDocument(submit: boolean) {
 
 async function deleteDocument(row: DocumentSummary) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除${pageConfig.value.shortTitle}「${documentNo(row)}」？后端会按规则做逻辑删除。`,
       `删除${pageConfig.value.shortTitle}`,
       {
@@ -1298,11 +1298,10 @@ async function deleteDocument(row: DocumentSummary) {
     )
     if (mode.value === 'procurement') await deleteProcurementOrder(row.id, row.revision)
     else if (mode.value === 'transfer') await deleteTransferOrder(row.id, row.revision)
-    ElMessage.success(`${pageConfig.value.shortTitle}已删除`)
+    toast.success(`${pageConfig.value.shortTitle}已删除`)
     await loadRows()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}删除失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}删除失败`)
   }
 }
 
@@ -1328,7 +1327,7 @@ async function openProcurementStockIn(row: DocumentSummary) {
     })
     .filter((line) => line.remainingQuantity > 0)
   if (!stockInForm.lines.length) {
-    ElMessage.warning('该采购单已无可入库数量')
+    toast.warning('该采购单已无可入库数量')
     return
   }
   stockInVisible.value = true
@@ -1342,7 +1341,7 @@ async function confirmStockIn() {
       quantity: line.quantity,
     }))
   if (!lines.length) {
-    ElMessage.warning('请输入入库数量')
+    toast.warning('请输入入库数量')
     return
   }
   stockInLoading.value = true
@@ -1355,11 +1354,11 @@ async function confirmStockIn() {
       remark: empty(stockInForm.remark),
     }
     await confirmProcurementStockIn(command)
-    ElMessage.success('采购入库已确认')
+    toast.success('采购入库已确认')
     stockInVisible.value = false
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '采购入库失败'))
+    toast.error(reason, '采购入库失败')
   } finally {
     stockInLoading.value = false
   }
@@ -1390,13 +1389,11 @@ async function confirmTransferAction() {
         remark: empty(transferActionForm.remark),
       })
     }
-    ElMessage.success(transferActionType.value === 'out' ? '调拨出库已确认' : '调拨入库已确认')
+    toast.success(transferActionType.value === 'out' ? '调拨出库已确认' : '调拨入库已确认')
     transferActionVisible.value = false
     await loadRows()
   } catch (reason) {
-    ElMessage.error(
-      errorMessage(reason, transferActionType.value === 'out' ? '调拨出库失败' : '调拨入库失败'),
-    )
+    toast.error(reason, transferActionType.value === 'out' ? '调拨出库失败' : '调拨入库失败')
   } finally {
     transferActionLoading.value = false
   }
@@ -1412,11 +1409,11 @@ async function fetchDetail(id: string): Promise<DocumentDetail> {
 function buildDocumentCommand(submit: boolean): DocumentCommand | null {
   if (mode.value === 'procurement') {
     if (!form.supplierId) {
-      ElMessage.warning('请选择供应商')
+      toast.warning('请选择供应商')
       return null
     }
     if (!form.sourceWarehouseId) {
-      ElMessage.warning('请选择入库仓库')
+      toast.warning('请选择入库仓库')
       return null
     }
     const lines = buildLines(true)
@@ -1435,11 +1432,11 @@ function buildDocumentCommand(submit: boolean): DocumentCommand | null {
     }
   }
   if (!form.sourceWarehouseId || !form.targetWarehouseId) {
-    ElMessage.warning('请选择来源仓库和目标仓库')
+    toast.warning('请选择来源仓库和目标仓库')
     return null
   }
   if (String(form.sourceWarehouseId) === String(form.targetWarehouseId)) {
-    ElMessage.warning('来源仓库和目标仓库不能相同')
+    toast.warning('来源仓库和目标仓库不能相同')
     return null
   }
   const lines = buildLines(false)
@@ -1462,7 +1459,7 @@ function buildLines(
   withPrice: boolean,
 ): ProcurementOrderLineCommand[] | TransferOrderLineCommand[] | null {
   if (!form.lines.length) {
-    ElMessage.warning('请添加商品明细')
+    toast.warning('请添加商品明细')
     return null
   }
   const lines = form.lines.map((line) => ({
@@ -1472,7 +1469,7 @@ function buildLines(
     unitPrice: withPrice ? line.unitPrice : undefined,
   }))
   if (lines.some((line) => !line.productId || !line.productVariantId || !line.quantity)) {
-    ElMessage.warning('请完善商品、规格和数量')
+    toast.warning('请完善商品、规格和数量')
     return null
   }
   return lines
@@ -1546,7 +1543,7 @@ function addLine() {
 
 function removeLine(index: number) {
   if (form.lines.length === 1) {
-    ElMessage.warning('至少保留一条商品明细')
+    toast.warning('至少保留一条商品明细')
     return
   }
   form.lines.splice(index, 1)
@@ -1891,12 +1888,6 @@ function empty(value: string | null | undefined) {
   return normalized || undefined
 }
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

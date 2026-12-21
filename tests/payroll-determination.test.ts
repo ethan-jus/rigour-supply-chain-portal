@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, h, inject, provide, type Ref } from 'vue'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
+import FeedbackHost from '@/components/FeedbackHost.vue'
+beforeEach(() => {
+  const host = mount(FeedbackHost)
+  return () => host.unmount()
+})
 import PayrollView from '@/views/supply-chain/hr/PayrollView.vue'
 import * as api from '@/api/core/payroll'
 import type { PayrollInput, PayrollRecord } from '@/api/core/payroll'
@@ -229,7 +235,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   wrapper?.unmount()
-  ElMessage.closeAll()
+  toast.closeAll()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
@@ -827,7 +833,7 @@ describe('当月核定完整交互', () => {
     expect(button('确认薪酬')).toBeDefined()
   })
   it('保存成功但来源服务失败时保留核定，提示重算失败且不显示确认入口', async () => {
-    const warning = vi.spyOn(ElMessage, 'warning')
+    const warning = vi.spyOn(toast, 'warning')
     vi.mocked(api.calculatePayroll).mockRejectedValue(new Error('来源服务不可用'))
     await openDetermination()
     await wrapper.get('textarea[aria-label="核定说明"]').setValue('测试核定说明')
@@ -1071,7 +1077,7 @@ describe('薪酬核定的人员隔离与未保存保护', () => {
     vi.mocked(api.getPayrollInput)
       .mockImplementationOnce(() => first.promise)
       .mockResolvedValueOnce({ ...currentInput, performanceOverride: 1500 })
-    const error = vi.spyOn(ElMessage, 'error')
+    const error = vi.spyOn(toast, 'error')
     await openList()
     await button('核定薪酬').trigger('click')
     await flushPromises()

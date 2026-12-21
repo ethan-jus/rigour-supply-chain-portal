@@ -761,7 +761,7 @@
 import { displayDateTime } from '@/utils/business-date'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { type CostCategory, type CostQuery, type CostScope } from '@/api/core/bi-cost-dashboard'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import EchartsChart from './components/EchartsChart.vue'
 import CostRing from './cost/CostRing.vue'
 import CostComparisonBars from './cost/CostComparisonBars.vue'
@@ -891,7 +891,7 @@ async function toggleFullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen()
     else await boardElement.value?.requestFullscreen()
   } catch {
-    ElMessage.warning('当前浏览器未允许全屏显示')
+    toast.warning('当前浏览器未允许全屏显示')
   }
 }
 onMounted(() => document.addEventListener('fullscreenchange', syncFullscreen))
@@ -1081,7 +1081,7 @@ const {
   canCancelExport,
   startExport,
   cancelExport,
-} = useCostDashboardExport(request, cities, () => ElMessage.success('已开始下载 Excel'))
+} = useCostDashboardExport(request, cities, () => toast.success('已开始下载 Excel'))
 const exportDialogOpen = ref(false),
   exportFields = ref<string[]>([])
 function openCustomExport() {

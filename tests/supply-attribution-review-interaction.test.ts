@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Dialog from '@/views/supply-chain/order/components/OrderAttributionReviewDialog.vue'
 import OrderDetail from '@/views/supply-chain/order/components/OrderRegisterDetailDrawer.vue'
 import { getRegisterOrderDetail } from '@/api/core/order-sales'
@@ -93,8 +94,8 @@ beforeEach(() => {
     adjustments: [],
   }
   vi.mocked(attributionReviewApi.context).mockImplementation(async () => context)
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
-  vi.spyOn(ElMessage, 'warning').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'warning').mockImplementation(() => ({ close: vi.fn() }))
   vi.spyOn(ElMessageBox, 'prompt').mockResolvedValue({
     value: '已核对归档原单证据',
     action: 'confirm',

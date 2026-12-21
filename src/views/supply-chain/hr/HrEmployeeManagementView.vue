@@ -576,7 +576,8 @@ import CompactPagination from '@/components/supply/CompactPagination.vue'
 import DhbUnmatchedDrawer from './DhbUnmatchedDrawer.vue'
 import DhbBindingReviewDrawer from './DhbBindingReviewDrawer.vue'
 import { WarningFilled, Plus, Refresh } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import DepartmentSidebar from '@/components/supply/DepartmentSidebar.vue'
 import HrEmployeeEditor from './HrEmployeeEditor.vue'
 import PayrollComponentView from './PayrollComponentView.vue'
@@ -737,18 +738,17 @@ async function removeEmployee(row: HrEmployeeRecord) {
   if (!can('hr:employee:delete') || deletingId.value !== null) return
   deletingId.value = row.id
   try {
-    await ElMessageBox.confirm(`删除员工“${row.employeeName}”？历史记录保留。`, '删除员工', {
+    await feedbackDialog.confirm(`删除员工“${row.employeeName}”？历史记录保留。`, '删除员工', {
       type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
     })
     if (!can('hr:employee:delete')) return
     await hrOrganizationApi.deleteEmployee(row.id, row.revision)
-    ElMessage.success('已删除')
+    toast.success('已删除')
     if (detail.value?.id === row.id) detailVisible.value = false
     if (data.value.items.length === 1 && page.value > 1) page.value--
     await Promise.all([load(), loadRisks()])
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close')
-      ElMessage.error(error instanceof Error ? error.message : '删除失败')
+    toast.error(error, '删除失败')
   } finally {
     deletingId.value = null
   }
@@ -787,9 +787,9 @@ function sortChanged({ prop, order }: { prop?: string | null; order?: string | n
 async function copyAccount(row: HrEmployeeRecord) {
   try {
     await navigator.clipboard.writeText(row.dhbAccountNames?.join('、') || '')
-    ElMessage.success('账号已复制')
+    toast.success('账号已复制')
   } catch {
-    ElMessage.error('复制失败，请手动复制账号')
+    toast.error('复制失败，请手动复制账号')
   }
 }
 async function loadRisks() {
@@ -878,7 +878,7 @@ async function applyPayrollLink() {
       if (!row) throw new Error('未找到员工档案，或无权查看该员工')
       await openDetail(row, 'city-scope')
     } catch (e) {
-      if (request === linkRequest) ElMessage.error(e instanceof Error ? e.message : '读取员工失败')
+      if (request === linkRequest) toast.error(e, '读取员工失败')
     }
     return
   }
@@ -890,7 +890,7 @@ async function applyPayrollLink() {
       if (can('hr:employee:update')) openEditor(row)
       else await openDetail(row)
     } catch (e) {
-      ElMessage.error(e instanceof Error ? e.message : '读取员工失败')
+      toast.error(e, '读取员工失败')
     }
   }
 }

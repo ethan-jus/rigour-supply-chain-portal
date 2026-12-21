@@ -5,6 +5,21 @@ import vueParser from 'vue-eslint-parser'
 
 export default [
   { ignores: ['dist/**', 'node_modules/**'] },
+  {
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['src/utils/feedback.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: 'element-plus',
+          importNames: ['ElMessage', 'ElNotification', 'ElMessageBox'],
+          message: '请使用 @/utils/feedback 的 toast 或 feedbackDialog。',
+        }],
+      }],
+      'no-restricted-globals': ['error', 'ElMessage', 'ElNotification', 'ElMessageBox'],
+      'no-alert': 'error',
+    },
+  },
 
   {
     files: ['**/*.ts', '**/*.tsx'],

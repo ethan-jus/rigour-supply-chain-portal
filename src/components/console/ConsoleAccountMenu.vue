@@ -41,7 +41,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { ArrowDown, Lock, SwitchButton, UserFilled } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
 import { apiClient } from '@/api/core'
 import { errorMessage } from '@/api/core/error'
@@ -85,7 +85,7 @@ async function savePassword() {
     clearForm()
     passwordVisible.value = false
     auth.clearLocalSession()
-    ElMessage.success('密码修改成功，请使用新密码重新登录')
+    toast.success('密码修改成功，请使用新密码重新登录')
     window.location.hash = '/login?reason=password_changed'
   } catch (error) {
     failure.value = errorMessage(error, '密码修改失败，请稍后重试')

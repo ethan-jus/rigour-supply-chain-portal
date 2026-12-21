@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import ElementPlus, { ElMessage, ElSelect } from 'element-plus'
+import ElementPlus, { ElSelect } from 'element-plus'
+import { toast } from '@/utils/feedback'
 
 const mocks = vi.hoisted(() => ({
   routeQuery: {} as Record<string, string>,
@@ -389,7 +390,7 @@ describe('订单列表页', () => {
   })
 
   it('历史覆盖不完整时以可关闭提示告知，不把未知历史当零', async () => {
-    const warning = vi.spyOn(ElMessage, 'warning')
+    const warning = vi.spyOn(toast, 'warning')
     mocks.getOrders.mockResolvedValue({
       ...pageResponse(),
       coverage: { historyComplete: false, coverageFrom: null },
@@ -399,7 +400,7 @@ describe('订单列表页', () => {
     expect(warning).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining('历史数据覆盖不完整'),
-        showClose: true,
+        duration: 8000,
       }),
     )
     warning.mockRestore()

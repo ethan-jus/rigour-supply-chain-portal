@@ -244,11 +244,13 @@
   </div>
 </template>
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, ElTree } from 'element-plus'
+import { ElTree } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   supplyAccessApi,
   type SupplyRole,
@@ -262,7 +264,6 @@ import { menuKind } from '@/utils/supply-menu-presentation'
 import ScopeReferencePicker from './ScopeReferencePicker.vue'
 import RoleMembersDrawer from './RoleMembersDrawer.vue'
 const roleMembers = ref<InstanceType<typeof RoleMembersDrawer>>()
-import { errorMessage } from '@/api/core/error'
 const access = useSupplyAuthorizationStore(),
   loading = ref(false),
   saving = ref(false),
@@ -409,7 +410,7 @@ async function load() {
   try {
     roles.value = await supplyAccessApi.roles()
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '角色加载失败')
+    toast.error(e, '角色加载失败')
   } finally {
     loading.value = false
   }
@@ -451,7 +452,7 @@ async function edit(row?: SupplyRole) {
       })
     restore(menuNodes.value)
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '授权目录加载失败')
+    toast.error(e, '授权目录加载失败')
   }
 }
 function syncChecked() {
@@ -506,7 +507,7 @@ async function save() {
         return
       }
       if (role?.userCount)
-        await ElMessageBox.confirm(
+        await feedbackDialog.confirm(
           `本次变更将影响 ${role.userCount} 名用户的后续操作。`,
           '确认角色变更',
           { type: 'warning' },
@@ -514,7 +515,7 @@ async function save() {
     }
     await persistRole()
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') saveError.value = errorMessage(e, '角色保存失败，请重试')
+    if (e !== 'cancel' && e !== 'close') saveError.value = inlineFailure(e, '角色保存失败，请重试')
   }
 }
 async function persistRole() {
@@ -529,9 +530,9 @@ async function persistRole() {
     visible.value = false
     impactVisible.value = false
     await Promise.all([load(), access.refresh()])
-    ElMessage.success('角色及授权已保存，数据范围已生效')
+    toast.success('角色及授权已保存，数据范围已生效')
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') saveError.value = errorMessage(e, '角色保存失败，请重试')
+    if (e !== 'cancel' && e !== 'close') saveError.value = inlineFailure(e, '角色保存失败，请重试')
   } finally {
     saving.value = false
   }
@@ -540,17 +541,16 @@ async function remove(role: SupplyRole) {
   try {
     const impact = await supplyAccessApi.roleImpact(role.id)
     if (!impact.canDelete) {
-      ElMessage.warning('请先停用角色并解除全部用户关联，再删除')
+      toast.warning('请先停用角色并解除全部用户关联，再删除')
       return
     }
-    await ElMessageBox.confirm(`删除已停用且无关联用户的角色“${role.name}”？`, '删除角色', {
-      type: 'warning',
+    await feedbackDialog.confirm(`删除已停用且无关联用户的角色“${role.name}”？`, '删除角色', {
+      confirmButtonText: '删除',
     })
     await supplyAccessApi.deleteRole(role.id, impact.version)
     await Promise.all([load(), access.refresh()])
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close')
-      ElMessage.error(e instanceof Error ? e.message : '删除失败')
+    toast.error(e, '删除失败')
   }
 }
 onMounted(load)

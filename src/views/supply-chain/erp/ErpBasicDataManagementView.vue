@@ -664,7 +664,7 @@ import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import type { DhbPageScope } from '@/api/core/dhb-page-sync'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import ErpWarehouseLocationSelect from '@/components/erp/ErpWarehouseLocationSelect.vue'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import {
@@ -919,7 +919,7 @@ async function loadWarehouseDepartments() {
   try {
     warehouseDepartments.value = await getErpWarehouseCostDepartments()
   } catch (e) {
-    ElMessage.error(errorMessage(e, '采购成本归属部门加载失败'))
+    toast.error(e, '采购成本归属部门加载失败')
   }
 }
 
@@ -975,7 +975,7 @@ async function loadRows() {
       })
     }
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}列表加载失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}列表加载失败`)
   } finally {
     loading.value = false
   }
@@ -1029,7 +1029,7 @@ async function openDetail(row: BasicRow) {
     detail.value = await fetchDetail(row.id)
     if (detail.value) void loadWarehouseRegionName(detail.value)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}详情加载失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}详情加载失败`)
   }
 }
 
@@ -1045,7 +1045,7 @@ async function openEdit(row: BasicRow) {
         warehouseRegionSnapshot.value = regionLabel(current)
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}信息加载失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}信息加载失败`)
   }
 }
 
@@ -1067,7 +1067,7 @@ function openCreateCategoryChild(row: ErpProductCategoryView) {
 
 async function saveRow() {
   if (!form.name.trim()) {
-    ElMessage.warning(`请输入${pageConfig.value.shortTitle}名称`)
+    toast.warning(`请输入${pageConfig.value.shortTitle}名称`)
     return
   }
   saving.value = true
@@ -1076,11 +1076,11 @@ async function saveRow() {
     if (pageKind.value === 'category' && saved && 'categoryCode' in saved) {
       selectedCategoryId.value = rowId(saved)
     }
-    ElMessage.success(`${pageConfig.value.shortTitle}已保存`)
+    toast.success(`${pageConfig.value.shortTitle}已保存`)
     editorVisible.value = false
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}保存失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}保存失败`)
   } finally {
     saving.value = false
   }
@@ -1088,11 +1088,11 @@ async function saveRow() {
 
 async function deleteRow(row: BasicRow) {
   if (pageKind.value === 'category' && 'categoryCode' in row && directCategoryChildCount(row) > 0) {
-    ElMessage.warning('该分类已有子分类，请先调整或删除子分类')
+    toast.warning('该分类已有子分类，请先调整或删除子分类')
     return
   }
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除${pageConfig.value.shortTitle}「${rowName(row)}」？`,
       `删除${pageConfig.value.shortTitle}`,
       {
@@ -1106,11 +1106,10 @@ async function deleteRow(row: BasicRow) {
     else if (pageKind.value === 'tag') await deleteErpProductTag(row.id, row.revision)
     else if (pageKind.value === 'warehouse') await deleteErpInventoryWarehouse(row.id, row.revision)
     else await deleteErpSupplierProfile(row.id, row.revision)
-    ElMessage.success(`${pageConfig.value.shortTitle}已删除`)
+    toast.success(`${pageConfig.value.shortTitle}已删除`)
     await loadRows()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.shortTitle}删除失败`))
+    toast.error(reason, `${pageConfig.value.shortTitle}删除失败`)
   }
 }
 
@@ -1622,12 +1621,6 @@ function rowId(row: { id: string | number }) {
 
 const formatTime = displayDateTime
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

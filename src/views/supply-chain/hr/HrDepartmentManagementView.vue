@@ -317,7 +317,10 @@ import { displayRecordDateTime as displayDateTime } from '@/utils/business-displ
 import { displayRecordActor as auditActorLabel } from '@/utils/business-display'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { errorMessage as message } from '@/api/core/error'
+import { inlineFailure } from '@/utils/feedback-state'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { OfficeBuilding } from '@element-plus/icons-vue'
 import {
   getHrEmployees,
@@ -349,7 +352,7 @@ async function searchLeaders(keyword: string) {
     if (current && !leaders.value.some((e) => e.employeeCode === current.employeeCode))
       leaders.value.unshift(current)
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '负责人选项加载失败')
+    toast.error(e, '负责人选项加载失败')
   } finally {
     if (request === leaderRequest) leaderLoading.value = false
   }
@@ -391,14 +394,6 @@ const effectiveExpandedKeys = computed(() =>
 const formatTime = displayDateTime
 function actorLabel(name: string | null, id: string | null) {
   return name || auditActorLabel(id)
-}
-function message(error: unknown, fallback: string) {
-  return error &&
-    typeof error === 'object' &&
-    'message' in error &&
-    typeof error.message === 'string'
-    ? error.message
-    : fallback
 }
 function expandAll() {
   expandedKeys.value = rows.value.map((row) => String(row.id))
@@ -507,37 +502,36 @@ async function save() {
         }
       }
       table.value?.setCurrentRow(findSaved(tree.value))
-      ElMessage.success('部门已保存')
+      toast.success('部门已保存')
     } else {
       rows.value = [...rows.value.filter((row) => row.id !== saved.id), saved]
       expandAll()
       loadError.value = `部门已保存，但列表未完成更新。${loadError.value || '请点击刷新重新读取。'}`
-      ElMessage.warning('部门已保存，请刷新列表确认')
+      toast.warning('部门已保存，请刷新列表确认')
     }
   } catch (error) {
-    saveError.value = message(error, '部门保存失败，请重试')
+    saveError.value = inlineFailure(error, '部门保存失败，请重试')
   } finally {
     saving.value = false
   }
 }
 async function remove(row: HrDepartment) {
   if (rows.value.some((child) => child.parentId === row.id)) {
-    await ElMessageBox.alert('请先移动或删除下级部门。', '无法删除部门', { type: 'warning' }).catch(() => {})
+    await feedbackDialog.alert('请先移动或删除下级部门。', '无法删除部门', { type: 'warning' }).catch(() => {})
     return
   }
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `永久删除部门“${row.departmentName}”（${row.departmentCode}）？删除后无法恢复。`,
       '删除部门',
       { type: 'warning', confirmButtonText: '永久删除', cancelButtonText: '取消' },
     )
     await hrOrganizationApi.deleteDepartment(row.id, row.revision)
     rows.value = rows.value.filter((item) => item.id !== row.id)
-    if (await load()) ElMessage.success('部门已删除')
-    else ElMessage.warning('部门已删除，请刷新列表确认')
+    if (await load()) toast.success('部门已删除')
+    else toast.warning('部门已删除，请刷新列表确认')
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close')
-      await ElMessageBox.alert(message(error, '删除失败'), '无法删除部门', { type: 'error' }).catch(() => {})
+    toast.error(error, '部门删除失败，请重试')
   }
 }
 onMounted(() => load(true))

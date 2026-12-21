@@ -447,10 +447,10 @@
 </template>
 
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { errorMessage } from '@/api/core/error'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   ArrowDown,
   CircleClose,
@@ -786,9 +786,9 @@ async function save() {
     editing.value = false
     await load()
     await refreshNavigation()
-    ElMessage.success('菜单已保存')
+    toast.success('菜单已保存')
   } catch (error) {
-    saveError.value = errorMessage(error, '菜单保存失败，请重试')
+    saveError.value = inlineFailure(error, '菜单保存失败，请重试')
   } finally {
     saving.value = false
   }
@@ -796,11 +796,11 @@ async function save() {
 async function remove(node: SupplyMenuNode) {
   const impact = await supplySettingsApi.menuImpact(node.id)
   if (impact.childCount) {
-    ElMessage.warning('请先移动或删除该菜单的子项')
+    toast.warning('请先移动或删除该菜单的子项')
     return
   }
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       '删除“' +
         node.name +
         '”？将撤销 ' +
@@ -817,7 +817,7 @@ async function remove(node: SupplyMenuNode) {
   await supplySettingsApi.deleteMenu(node.id, impact.version, true)
   await load()
   await refreshNavigation()
-  ElMessage.success('菜单已删除')
+  toast.success('菜单已删除')
 }
 onMounted(load)
 </script>

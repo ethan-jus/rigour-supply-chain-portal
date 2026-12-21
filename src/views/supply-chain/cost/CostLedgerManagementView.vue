@@ -632,11 +632,13 @@
   </div>
 </template>
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import CostDepartmentSelect from './CostDepartmentSelect.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   getCosts,
   getCost,
@@ -708,7 +710,7 @@ async function downloadCarrierTemplate() {
   try {
     await lalamoveTemplate()
   } catch (e) {
-    ElMessage.error(errorMessage(e, '模板下载失败'))
+    toast.error(e, '模板下载失败')
   }
 }
 import { costLabel, costOptions, costMoney, loadCostDictionaries } from './cost-dictionaries'
@@ -971,7 +973,7 @@ async function view(row: CostRecord) {
     detail.value = value
     detailOpen.value = true
   } catch (e) {
-    if (current === interaction) ElMessage.error(errorMessage(e, '详情加载失败'))
+    if (current === interaction) toast.error(e, '详情加载失败')
   }
 }
 async function edit(row?: CostRecord) {
@@ -1012,7 +1014,7 @@ async function edit(row?: CostRecord) {
     initialSignature = JSON.stringify(form.value)
     editorOpen.value = true
   } catch (e) {
-    if (token === interaction) ElMessage.error(errorMessage(e, '编辑信息加载失败'))
+    if (token === interaction) toast.error(e, '编辑信息加载失败')
   }
 }
 async function convertLegacy(row: CostRecord, draft: CostCommand, isLogistics: boolean) {
@@ -1130,12 +1132,12 @@ async function save() {
     )
     initialSignature = JSON.stringify(form.value)
     editorOpen.value = false
-    ElMessage.success(logistics.value ? '运输记录已保存并生效' : '费用已保存，待确认')
+    toast.success(logistics.value ? '运输记录已保存并生效' : '费用已保存，待确认')
     await load()
     if (detail.value?.id === saved.id) detail.value = saved
   } catch (e) {
     if (token === interaction && selectedCategory === category.value && draft === form.value)
-      saveError.value = errorMessage(e, '费用保存失败，请核对填写内容')
+      saveError.value = inlineFailure(e, '费用保存失败，请核对填写内容')
   } finally {
     saving.value = false
   }
@@ -1179,14 +1181,14 @@ async function act(row: CostRecord, action: 'confirm' | 'void' | 'revoke' | 'del
     let reason = ''
     if (action !== 'confirm') {
       const label = { void: '作废', revoke: '撤销', delete: '删除' }[action]
-      const input = await ElMessageBox.prompt(
+      const input = await feedbackDialog.prompt(
         `请填写${label}原因，操作记录和附件将保留。`,
         `${label}费用`,
         { inputValidator: (value) => !!value?.trim() || `请填写${label}原因` },
       )
       reason = input.value.trim()
     } else
-      await ElMessageBox.confirm(
+      await feedbackDialog.confirm(
         '确认后计入正式费用统计，请核对费用承担方、收货信息和分摊金额。',
         '确认费用',
         { type: 'warning' },
@@ -1194,7 +1196,7 @@ async function act(row: CostRecord, action: 'confirm' | 'void' | 'revoke' | 'del
     if (current !== interaction || selectedCategory !== category.value) return
     await changeCostStatus(selectedCategory, row, action, reason)
     if (current !== interaction || selectedCategory !== category.value) return
-    ElMessage.success(
+    toast.success(
       {
         confirm: '费用已确认',
         void: '费用已作废',
@@ -1204,8 +1206,7 @@ async function act(row: CostRecord, action: 'confirm' | 'void' | 'revoke' | 'del
     )
     await load()
   } catch (e) {
-    if (current === interaction && e !== 'cancel' && e !== 'close')
-      ElMessage.error(errorMessage(e, '操作失败，请刷新后重试'))
+    if (current === interaction) toast.error(e, '操作失败，请刷新后重试')
   }
 }
 function showSnapshot(row: CostRecord) {
@@ -1235,8 +1236,8 @@ async function allowClose() {
       files.value.some((f) => f.status !== 'uploaded'))
   ) {
     try {
-      await ElMessageBox.confirm('当前内容或附件尚未全部保存，确认关闭？', '关闭编辑', {
-        type: 'warning',
+      await feedbackDialog.confirm('当前内容或附件尚未全部保存，确认关闭？', '关闭编辑', {
+        confirmButtonText: '放弃修改', cancelButtonText: '继续编辑',
       })
       return true
     } catch {

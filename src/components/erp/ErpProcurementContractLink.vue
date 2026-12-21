@@ -13,9 +13,8 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getProcurementContractUrl } from '@/api/core/erp-documents'
-import { errorMessage } from '@/api/core/error'
 
 const props = withDefaults(defineProps<{ orderId: string; label?: string }>(), {
   label: '查看合同附件',
@@ -43,7 +42,7 @@ async function load() {
       8 * 60 * 1000,
     )
   } catch (reason) {
-    if (token === request) ElMessage.error(errorMessage(reason, '附件链接获取失败，请重试'))
+    if (token === request) toast.error(reason, '附件链接获取失败，请重试')
   } finally {
     if (token === request) loading.value = false
   }

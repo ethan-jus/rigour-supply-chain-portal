@@ -51,7 +51,8 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { Bell, Check, Clock, Connection, Refresh, RefreshLeft, ShoppingBag, UserFilled } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { crmPoolPolicyApi, type PoolPolicy, type PoolPolicyValues } from '@/api/core/crm-pool-policy'
@@ -77,7 +78,7 @@ const time = (s: string) => new Date(s).toLocaleString('zh-CN', { hour12: false 
 const message = (e: unknown) => e instanceof Error ? e.message : '规则操作失败，请重试'
 async function reload() {
   if (loading.value || saving.value) return
-  if (dirty.value && current.value) { try { await ElMessageBox.confirm('重新加载会放弃未发布修改。', '重新加载规则') } catch { return } }
+  if (dirty.value && current.value) { try { await feedbackDialog.confirm('重新加载会放弃未发布修改。', '重新加载规则') } catch { return } }
   loading.value = true; error.value = ''
   try {
     const [value, records] = await Promise.all([crmPoolPolicyApi.current(), crmPoolPolicyApi.history()])
@@ -99,7 +100,7 @@ async function publish() {
   try {
     const value = await crmPoolPolicyApi.publish({ ...form as PoolPolicyValues, description: form.description.trim(), expectedVersion: current.value?.version ?? 0, requestId: requestId.value })
     current.value = value; history.value = [value, ...history.value]; form.description = ''; reviewOpen.value = false
-    ElMessage.success('客户保护规则已发布，新认领使用新版本')
+    toast.success('客户保护规则已发布，新认领使用新版本')
   } catch (e) { error.value = message(e); if (/其他管理员|重新加载|409/.test(error.value)) blocked.value = true }
   finally { saving.value = false }
 }

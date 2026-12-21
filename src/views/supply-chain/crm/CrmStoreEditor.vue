@@ -242,7 +242,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { CircleCheck, Search } from '@element-plus/icons-vue'
 import { crmStoreApi, type AdminArea, type StorePoi, type StoreRow } from '@/api/core/crm-store'
 import type { DictItemView } from '@/api/core/business-settings'
@@ -321,7 +321,7 @@ watch(
 )
 async function searchPoi() {
   if (!form.name.trim() || !areaLabels.value.has(form.areaCode)) {
-    ElMessage.warning('请先填写门店名称，并选择所属省市区县')
+    toast.warning('请先填写门店名称，并选择所属省市区县')
     return
   }
   const current = ++generation
@@ -368,7 +368,7 @@ async function save() {
     !reason.value.trim() ||
     !areaLabels.value.has(form.areaCode)
   ) {
-    ElMessage.warning('请填写门店名称、所属地区、详细地址和修改原因')
+    toast.warning('请填写门店名称、所属地区、详细地址和修改原因')
     return
   }
   if (
@@ -376,7 +376,7 @@ async function save() {
     (props.store.recordStatus !== 'ACTIVE' ||
       !statusOptions.value.some((item) => item.dictionaryItemCode === form.businessStatus))
   ) {
-    ElMessage.warning('请选择字典中启用的经营状态，归档门店不可修改经营状态')
+    toast.warning('请选择字典中启用的经营状态，归档门店不可修改经营状态')
     return
   }
   const longitude =
@@ -389,7 +389,7 @@ async function save() {
     (latitude !== null && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) ||
     (longitude !== null && !['GCJ02', 'WGS84'].includes(form.coordinateSystem ?? ''))
   ) {
-    ElMessage.warning('请填写成对的有效经纬度并选择坐标系')
+    toast.warning('请填写成对的有效经纬度并选择坐标系')
     return
   }
   saveError.value = ''
@@ -408,7 +408,7 @@ async function save() {
         ? { status: form.businessStatus, reason: reason.value.trim() }
         : undefined,
     )
-    ElMessage.success('已保存并记录变更')
+    toast.success('已保存并记录变更')
     emit('saved', form.id)
   } catch (error) {
     saveError.value = errorMessage(error)

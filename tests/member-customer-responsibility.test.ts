@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { defineComponent, h } from 'vue'
 import MemberCustomersDrawer from '@/views/supply-chain/settings/MemberCustomersDrawer.vue'
 import { memberCustomerApi, type MemberCustomer } from '@/api/core/member-customer-responsibility'
@@ -64,8 +65,8 @@ async function render() {
 beforeEach(() => {
   vi.clearAllMocks()
   grants.write = true
-  vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn() }))
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'error').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
   vi.mocked(memberCustomerApi.list).mockImplementation(async (_id, query) => ({
     items: [customer(String(query.page))],
     total: 21,

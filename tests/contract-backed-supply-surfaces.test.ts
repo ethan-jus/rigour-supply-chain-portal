@@ -67,7 +67,7 @@ vi.mock('@/api', () => ({
   replayDhbOrderObject,
   syncDhbOrchestration,
 }))
-vi.mock('element-plus', () => ({ ElMessage: messages }))
+vi.mock('@/utils/feedback', () => ({ toast: messages }))
 
 import ConsoleDashboard from '@/components/console/ConsoleDashboard.vue'
 import DhbPage from '@/views/supply-chain/dhb/DhbPage.vue'

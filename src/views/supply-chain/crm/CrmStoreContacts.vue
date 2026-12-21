@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { errorMessage } from '@/api/core/error'
+import { toast } from '@/utils/feedback'
 import {
   crmStoreContactsApi as api,
   type ContactView,
@@ -45,7 +46,7 @@ const wecomContacts = computed(() => activeContacts.value.filter(p => p.wecomRel
 const phoneContacts = computed(() => activeContacts.value.filter(p => p.methods.some(m => m.type === 'PHONE' && m.status !== 'INVALID')))
 const visibleContacts = computed(() => filter.value === 'wecom' ? wecomContacts.value : filter.value === 'phone' ? phoneContacts.value : contacts.value)
 let generation = 0
-const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败，请重试')
+
 function command(body: object) {
   const key = JSON.stringify([props.storeId, mode.value, current.value?.id, method.value?.id, body])
   if (!requests.has(key)) requests.set(key, crypto.randomUUID())
@@ -61,7 +62,7 @@ async function load() {
     const [result, summary] = await Promise.all([api.list(props.storeId, props.view), crmWecomApi.storeSummary(props.storeId, props.view)])
     if (version === generation) { contacts.value = result; wecomCount.value = summary.wecomContacts }
   } catch (e) {
-    if (version === generation) error.value = message(e)
+    if (version === generation) error.value = errorMessage(e, '操作失败，请重试')
   } finally {
     if (version === generation) loading.value = false
   }
@@ -98,11 +99,11 @@ async function save() {
     ['create', 'edit', 'link'].includes(mode.value) &&
     (!role.value.trim() || (mode.value !== 'link' && !name.value.trim()))
   ) {
-    ElMessage.warning('请填写姓名或称呼与本店角色')
+    toast.warning('请填写姓名或称呼与本店角色')
     return
   }
   if (mode.value !== 'create' && !reason.value.trim()) {
-    ElMessage.warning('请填写依据或原因')
+    toast.warning('请填写依据或原因')
     return
   }
   busy.value = true
@@ -173,9 +174,9 @@ async function save() {
     mode.value = ''
     requests.clear()
     await load()
-    ElMessage.success('联系人已保存')
+    toast.success('联系人已保存')
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '操作失败，请重试')
   } finally {
     busy.value = false
   }
@@ -189,7 +190,7 @@ async function searchSources() {
     })
     sourceStores.value = result.items.filter((s) => s.id !== props.storeId)
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '操作失败，请重试')
   }
 }
 async function selectSource(id: string) {
@@ -199,7 +200,7 @@ async function selectSource(id: string) {
     const result = await api.list(id, props.view)
     if (sourceId.value === id) sourceContacts.value = result.filter((c) => c.status === 'ACTIVE')
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '操作失败，请重试')
   }
 }
 async function showHistory(person: StoreContact) {
@@ -209,7 +210,7 @@ async function showHistory(person: StoreContact) {
     const result = await api.changes(props.storeId, props.view, person.id)
     if (version === generation && current.value?.id === person.id) history.value = result
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '操作失败，请重试')
   }
 }
 watch(

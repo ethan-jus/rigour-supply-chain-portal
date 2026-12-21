@@ -134,7 +134,7 @@
 <script setup lang="ts">
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -189,7 +189,7 @@ function status(s: string) {
   )
 }
 function error(e: unknown) {
-  ElMessage.error(e instanceof Error ? e.message : '归属复核操作失败')
+  toast.error(e, '归属复核操作失败')
 }
 async function load() {
   if (props.orderId == null) return
@@ -228,14 +228,14 @@ async function propose() {
     !form.evidenceText.trim() ||
     !form.reason.trim()
   ) {
-    ElMessage.warning('请填写员工、证据和更正原因')
+    toast.warning('请填写员工、证据和更正原因')
     return
   }
   if (
     (form.departmentId && !/^[1-9][0-9]*$/.test(form.departmentId)) ||
     path(form.departmentPath).some((x) => !/^[1-9][0-9]*$/.test(x))
   ) {
-    ElMessage.warning('部门编号必须是正整数')
+    toast.warning('部门编号必须是正整数')
     return
   }
   saving.value = true
@@ -258,7 +258,7 @@ async function propose() {
     })
     await load()
     expanded.value = []
-    ElMessage.success('已提交，请另一名有权限的用户复核')
+    toast.success('已提交，请另一名有权限的用户复核')
   } catch (e) {
     error(e)
   } finally {
@@ -268,7 +268,7 @@ async function propose() {
 async function decide(item: AttributionAdjustment, approve: boolean) {
   if (props.orderId == null) return
   try {
-    const result = await ElMessageBox.prompt(
+    const result = await feedbackDialog.prompt(
       approve
         ? '确认已核对来源证据；通过后会更新历史订单归属，金额及库存保持原值。'
         : '填写驳回原因。',
@@ -283,7 +283,7 @@ async function decide(item: AttributionAdjustment, approve: boolean) {
     await attributionReviewApi.decide(props.orderId, item.id, approve, result.value)
     await load()
     if (approve) emit('applied')
-    ElMessage.success(approve ? '归属调整已生效' : '已驳回')
+    toast.success(approve ? '归属调整已生效' : '已驳回')
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') error(e)
   } finally {

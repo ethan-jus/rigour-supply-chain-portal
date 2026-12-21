@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus, { ElInputNumber, ElSwitch } from 'element-plus'
 import SalesFieldPolicy from '@/views/supply-chain/sales/SalesFieldPolicy.vue'
+import { toast } from '@/utils/feedback'
+vi.mock('@/utils/feedback', () => ({ toast: { success: vi.fn() } }))
 const mocks = vi.hoisted(() => ({ list: vi.fn(), teams: vi.fn(), savePunchPhotos: vi.fn(), publish: vi.fn(), writable: true }))
 vi.mock('@/api/core/sales-field-policy', () => ({ salesFieldPolicyApi: mocks }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ hasPermission: () => mocks.writable }) }))
@@ -23,7 +25,7 @@ function publishButton() { return wrapper.findAll('button').find(button => butto
 it('publishes both intervals while retaining the loaded scope and attendance settings', async () => {
   await start(); await edit(5); await edit(120, '轨迹上传间隔'); await wrapper.find('form').trigger('submit'); await flushPromises()
   expect(mocks.publish).toHaveBeenCalledExactlyOnceWith({...fixture.policy,locationSampleIntervalSeconds:5,locationUploadIntervalSeconds:120})
-  expect(wrapper.text()).toContain('已发布 v2')
+  expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('已发布 v2'))
 })
 it('blocks empty input and users without publication permission', async () => {
   await start(); await edit(undefined); expect(publishButton().attributes('disabled')).toBeDefined()
@@ -36,7 +38,7 @@ it('retains the proposed interval on a stale-version rejection and shows the err
   await start(); await edit(5); await wrapper.find('form').trigger('submit'); await flushPromises()
   expect(wrapper.text()).toContain('外勤规则已更新')
   expect(wrapper.findAllComponents(ElInputNumber)[2].props('modelValue')).toBe(5)
-  expect(wrapper.text()).not.toContain('已发布 v2')
+  expect(toast.success).not.toHaveBeenCalledWith(expect.stringContaining('已发布 v2'))
 })
 
 it('all switches are editable and publish the same complete rule version',async()=>{
@@ -59,7 +61,7 @@ it('lets a new environment configure and publish its first rule', async () => {
     policyCode: 'FIELD-DEFAULT', expectedVersion: 0, businessDayCutoff: '06:00:00',
     locationSampleIntervalSeconds: 5, locationUploadIntervalSeconds: 75, scopeType: 'ALL', scopeId: null,
   }))
-  expect(wrapper.text()).toContain('已发布 v1，立即生效')
+  expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('已发布 v1，立即生效'))
 })
 it('does not offer initial publication without permission', async () => {
   mocks.list.mockResolvedValue([]); mocks.writable = false
@@ -80,6 +82,6 @@ it('saves the two immediate photo rules for the loaded policy independently of t
   await save.trigger('click'); await flushPromises()
   expect(mocks.savePunchPhotos).toHaveBeenCalledExactlyOnceWith('FIELD-DEFAULT', { ...rule, checkInRequired: true })
   expect(mocks.publish).not.toHaveBeenCalled()
-  expect(wrapper.text()).toContain('拍照要求已保存')
+  expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('拍照要求已保存'))
   expect(save.attributes('disabled')).toBeDefined()
 })

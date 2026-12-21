@@ -639,6 +639,7 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { buildAreaTree } from '@/utils/crm-area-tree'
 import CustomerShippingAddresses from './CustomerShippingAddresses.vue'
@@ -658,7 +659,8 @@ import {
 } from 'vue'
 import { ArrowDown, DocumentCopy } from '@element-plus/icons-vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   createInternalCrmCustomer,
   deleteInternalCrmCustomer,
@@ -824,9 +826,9 @@ const editorRules: FormRules = {
 async function copyCustomerName(name: string) {
   try {
     await navigator.clipboard.writeText(name)
-    ElMessage.success('客户名称已复制')
+    toast.success('客户名称已复制')
   } catch {
-    ElMessage.error('复制失败，请选中客户名称后手动复制')
+    toast.error('复制失败，请选中客户名称后手动复制')
   }
 }
 
@@ -879,7 +881,7 @@ async function loadCustomers() {
       statusCode: empty(filters.statusCode),
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '客户列表加载失败'))
+    toast.error(reason, '客户列表加载失败')
   } finally {
     loading.value = false
   }
@@ -949,7 +951,7 @@ async function openDetail(row: { id: string | number }) {
   try {
     detail.value = await getInternalCrmCustomer(row.id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '客户详情加载失败'))
+    toast.error(reason, '客户详情加载失败')
   }
 }
 
@@ -982,7 +984,7 @@ async function openEdit(row: InternalCrmCustomerSummary) {
     form.revision = current.revision
     editorVisible.value = true
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '客户信息加载失败'))
+    toast.error(reason, '客户信息加载失败')
   }
 }
 
@@ -1000,15 +1002,15 @@ async function saveCustomer() {
   try {
     if (editingId.value) {
       await updateInternalCrmCustomer(editingId.value, command)
-      ElMessage.success('客户已保存')
+      toast.success('客户已保存')
     } else {
       await createInternalCrmCustomer(command)
-      ElMessage.success('客户已新增')
+      toast.success('客户已新增')
     }
     editorVisible.value = false
     await loadCustomers()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '客户保存失败'))
+    toast.error(reason, '客户保存失败')
   } finally {
     saving.value = false
   }
@@ -1016,34 +1018,32 @@ async function saveCustomer() {
 
 async function deleteCustomer(row: InternalCrmCustomerSummary) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确定删除客户“${row.customerName}”吗？删除后，该客户将不再显示在客户列表中。`,
       '删除客户',
       {
         center: true,
         closeOnClickModal: false,
-        confirmButtonClass: 'el-button--danger',
         confirmButtonText: '删除客户',
         cancelButtonText: '取消',
         type: 'warning',
       },
     )
     await deleteInternalCrmCustomer(row.id, row.revision)
-    ElMessage.success('客户已删除')
+    toast.success('客户已删除')
     await loadCustomers()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, '客户删除失败'))
+    toast.error(reason, '客户删除失败')
   }
 }
 
 function buildCommand(): InternalCrmCustomerCommand | null {
   if (!form.customerName.trim()) {
-    ElMessage.warning('请输入客户名称')
+    toast.warning('请输入客户名称')
     return null
   }
   if (!form.loginAccount.trim()) {
-    ElMessage.warning('请填写客户账号')
+    toast.warning('请填写客户账号')
     return null
   }
   for (const [value, message] of [
@@ -1053,7 +1053,7 @@ function buildCommand(): InternalCrmCustomerCommand | null {
     [form.ownerEmployeeCode, '请选择所属业务员'],
   ]) {
     if (!value?.trim()) {
-      ElMessage.warning(message)
+      toast.warning(message)
       return null
     }
   }
@@ -1064,7 +1064,7 @@ function buildCommand(): InternalCrmCustomerCommand | null {
       (k) => !shippingForm[k as keyof typeof shippingForm].trim(),
     )
   ) {
-    ElMessage.warning('请补全收货人、联系电话、所在地区和详细地址')
+    toast.warning('请补全收货人、联系电话、所在地区和详细地址')
     return null
   }
   return {
@@ -1170,12 +1170,6 @@ async function refreshDetail() {
 }
 const actorLabel = auditActorLabel
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 async function searchSalesStaff(query: string) {
   staffLoading.value = true
@@ -1196,7 +1190,7 @@ async function loadCreators() {
   try {
     creatorOptions.value = await getInternalCrmCustomerCreators()
   } catch (reason) {
-    ElMessage.warning(errorMessage(reason, '创建人选项加载失败'))
+    toast.warning(errorMessage(reason, '创建人选项加载失败'))
   }
 }
 
@@ -1209,7 +1203,7 @@ async function loadCrmMasterOptions() {
     customerTypeOptions.value = types.items.filter((item) => item.status === 'ACTIVE')
     customerAreaOptions.value = areas.filter((item) => item.status === 'ACTIVE')
   } catch (reason) {
-    ElMessage.warning(errorMessage(reason, '客户类型或地区加载失败，可稍后刷新'))
+    toast.warning(errorMessage(reason, '客户类型或地区加载失败，可稍后刷新'))
   }
 }
 

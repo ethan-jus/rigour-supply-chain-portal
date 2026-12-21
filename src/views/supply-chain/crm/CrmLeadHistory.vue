@@ -50,7 +50,7 @@
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { crmStoreApi, type ReviewEntry, type ReviewFilters, type StoreLead } from '@/api/core/crm-store'
 import { auditActorLabel } from '@/utils/audit-actor'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
@@ -95,15 +95,15 @@ async function revoke(row: ReviewEntry) {
   correcting.value = true
   try {
     const effect = row.admission === 'LINKED' ? '解除本次关联，已有门店保留。' : '确认门店尚未开展业务后，将撤下本次新建档案。'
-    const { value } = await ElMessageBox.prompt(`「${row.lead.name}」将回到待审核。${effect}请填写撤销原因。`, '撤销通过', {
+    const { value } = await feedbackDialog.prompt(`「${row.lead.name}」将回到待审核。${effect}请填写撤销原因。`, '撤销通过', {
       confirmButtonText: '确认撤销', inputType: 'textarea',
       inputValidator: (v: string) => (!!v?.trim() && v.trim().length <= 500) || '请填写 1 至 500 字原因',
     })
     await crmStoreApi.revokeApproval(row, value.trim())
-    ElMessage.success('已撤销通过，提报已回到待我审核')
+    toast.success('已撤销通过，提报已回到待我审核')
     await load()
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(e instanceof Error ? e.message : '撤销失败，请刷新后重试')
+    toast.error(e, '撤销失败，请刷新后重试')
   } finally { correcting.value = false }
 }
 onMounted(load)

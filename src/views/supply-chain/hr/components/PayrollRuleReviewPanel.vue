@@ -73,7 +73,7 @@
 <script setup lang="ts">
 import { displayCell } from '@/utils/business-display'
 import { ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   resolvePayrollRuleReview,
   type PayrollRuleReview,
@@ -97,7 +97,7 @@ function locate(review: PayrollRuleReview) {
 async function resolve(review: PayrollRuleReview) {
   let reason: string
   try {
-    const result = await ElMessageBox.prompt(
+    const result = await feedbackDialog.prompt(
       '请说明已完成的重算、补差处理，或核对后无需调整的依据。此操作仅完成复核标记。',
       `复核完成：${review.employeeName || review.employeeCode}`,
       {
@@ -116,7 +116,7 @@ async function resolve(review: PayrollRuleReview) {
   error.value = ''
   try {
     await resolvePayrollRuleReview(review.id, reason)
-    ElMessage.success('已记录复核结果')
+    toast.success('已记录复核结果')
     emit('resolved')
   } catch (e) {
     error.value = errorMessage(e, '复核结果保存失败')

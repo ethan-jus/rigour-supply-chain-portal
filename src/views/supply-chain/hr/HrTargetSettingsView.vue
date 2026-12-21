@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { ArrowRight, OfficeBuilding, User, Search, Refresh, Edit } from '@element-plus/icons-vue'
 import { errorMessage } from '@/api/core/error'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
@@ -321,7 +321,7 @@ async function save() {
     })
     preview.value = false
     editing.value = false
-    ElMessage.success('指标已保存')
+    toast.success('指标已保存')
     await load()
   } catch (e) {
     preview.value = false

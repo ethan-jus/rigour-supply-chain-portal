@@ -697,7 +697,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(remove).toBeTruthy()
     remove!.click()
     await flushPromises()
-    expect(alert).toHaveBeenCalledWith(expect.stringContaining('客户归属 1 条'), '暂不能删除')
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('客户归属 1 条'), '暂不能删除', expect.objectContaining({ confirmButtonText: '知道了' }))
     expect(crmStoreApi.archive).not.toHaveBeenCalled()
   })
   it('提报接口契约不匹配时保留可用空表，不让旧响应破坏页面', async () => {

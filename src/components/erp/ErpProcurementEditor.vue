@@ -280,8 +280,8 @@
 <script setup lang="ts">
 import ErpRecordDrawer from './ErpRecordDrawer.vue'
 import { computed, reactive, ref, watch } from 'vue'
-import { errorMessage } from '@/api/core/error'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   createProcurementOrder,
   updateProcurementOrder,
@@ -378,7 +378,7 @@ function units(row: ProcurementEditableLine) {
 }
 function addProducts(products: ProcurementProduct[]) {
   if (lines.value.length + products.length > 200) {
-    ElMessage.warning('每张采购单最多200个SKU')
+    toast.warning('每张采购单最多200个SKU')
     return
   }
   lines.value = appendProcurementProducts(lines.value, products)
@@ -398,7 +398,7 @@ async function searchSuppliers(keyword: string) {
     })
     if (n === supplierRequest) suppliers.value = data.items
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '供应商加载失败'))
+    toast.error(reason, '供应商加载失败')
   } finally {
     if (n === supplierRequest) supplierLoading.value = false
   }
@@ -415,7 +415,7 @@ async function searchWarehouses(keyword: string) {
     })
     if (n === warehouseRequest) warehouses.value = data.items
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '仓库加载失败'))
+    toast.error(reason, '仓库加载失败')
   } finally {
     if (n === warehouseRequest) warehouseLoading.value = false
   }
@@ -519,7 +519,7 @@ watch(visible, async (value) => {
       }
     }
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '采购订单加载失败'))
+    toast.error(reason, '采购订单加载失败')
     visible.value = false
   } finally {
     if (token === editorRequest) loading.value = false
@@ -534,7 +534,7 @@ async function upload(event: Event) {
     file = input.files?.[0]
   if (!file) return
   if (file.size > 10 * 1024 * 1024 || !/\.(pdf|docx?|jpg|png)$/i.test(file.name)) {
-    ElMessage.warning('请选择10MB以内的PDF、Word、JPG或PNG文件')
+    toast.warning('请选择10MB以内的PDF、Word、JPG或PNG文件')
     input.value = ''
     return
   }
@@ -543,7 +543,7 @@ async function upload(event: Event) {
     form.contractFileKey = await uploadProcurementContract(file, props.orderId)
     contractName.value = file.name
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '合同上传失败'))
+    toast.error(reason, '合同上传失败')
   } finally {
     uploading.value = false
     input.value = ''
@@ -557,11 +557,11 @@ async function save() {
     !Number.isFinite(form.freightAmount) ||
     form.freightAmount < 0
   ) {
-    ElMessage.warning('请选择运费承担并填写物流费，无运费填0')
+    toast.warning('请选择运费承担并填写物流费，无运费填0')
     return
   }
   if (!lines.value.length) {
-    ElMessage.warning('请至少选择一个商品')
+    toast.warning('请至少选择一个商品')
     return
   }
   for (const line of lines.value) {
@@ -577,7 +577,7 @@ async function save() {
         l.unitPrice! < 0,
     )
   ) {
-    ElMessage.warning('请填写每个商品的采购数量（大于0）和采购价（不小于0）')
+    toast.warning('请填写每个商品的采购数量（大于0）和采购价（不小于0）')
     return
   }
   saving.value = true
@@ -595,11 +595,11 @@ async function save() {
     }
     if (props.orderId) await updateProcurementOrder(props.orderId, command)
     else await createProcurementOrder(command)
-    ElMessage.success('采购单已保存，状态为待确认')
+    toast.success('采购单已保存，状态为待确认')
     visible.value = false
     emit('saved')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '保存失败，请检查输入或刷新后重试'))
+    toast.error(reason, '保存失败，请检查输入或刷新后重试')
   } finally {
     saving.value = false
   }

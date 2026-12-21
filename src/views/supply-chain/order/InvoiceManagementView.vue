@@ -145,7 +145,7 @@
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import OrderInvoicePanel from './components/OrderInvoicePanel.vue'
@@ -193,12 +193,6 @@ function openDetail(row: { orderNo?: string | null }) {
   detailVisible.value = true
 }
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 function appliedRange(): Pick<OrderInvoicePageQuery, 'appliedFrom' | 'appliedTo'> {
   const range = dateRange.value
@@ -226,7 +220,7 @@ async function loadPage() {
     statusCounts.value = view.statusCounts || {}
   } catch (reason) {
     loadFailed.value = true
-    ElMessage.error(errorMessage(reason, '发票列表加载失败，请稍后重试'))
+    toast.error(reason, '发票列表加载失败，请稍后重试')
   } finally {
     loading.value = false
   }

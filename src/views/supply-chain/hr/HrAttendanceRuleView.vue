@@ -2,7 +2,8 @@
 import { displayRecordActor } from '@/utils/business-display'
 import { displayCell, displayRecordDateTime } from '@/utils/business-display'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, type TreeInstance } from 'element-plus'
+import { type TreeInstance } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import SupplyListFilters from '@/components/supply/SupplyListFilters.vue'
 import SupplyFilterTabs from '@/components/supply/SupplyFilterTabs.vue'
@@ -390,7 +391,7 @@ async function persist(expectedDays: number | null) {
       revision: rule.value.revision,
     })
     dialogOpen.value = false
-    ElMessage.success(expectedDays == null ? '已恢复使用公司默认规则' : '考勤规则已保存')
+    toast.success(expectedDays == null ? '已恢复使用公司默认规则' : '考勤规则已保存')
     await load()
   } catch (e) {
     editorError.value = errorMessage(e, '保存失败，请刷新后重试')
@@ -441,7 +442,7 @@ async function persistBatch() {
       commands.map((command) => ({ ...command, expectedDays: command.expectedDays! })),
     )
     dialogOpen.value = false
-    ElMessage.success(`已保存 ${commands.length} 个部门的应出勤天数`)
+    toast.success(`已保存 ${commands.length} 个部门的应出勤天数`)
     await load()
   } catch (e) {
     editorError.value = errorMessage(e, '保存失败，请刷新后重试')

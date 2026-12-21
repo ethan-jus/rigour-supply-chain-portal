@@ -209,10 +209,9 @@
 <script setup lang="ts">
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { onMounted, reactive, ref } from 'vue'
-import { errorMessage } from '@/api/core/error'
 import { displayDateTime } from '@/utils/business-date'
 import { auditActorLabel } from '@/utils/audit-actor'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import {
   getProcurementOrders,
@@ -293,7 +292,7 @@ async function load() {
       failed.value = true
       rows.value = []
       total.value = 0
-      ElMessage.error('采购订单加载失败')
+      toast.error('采购订单加载失败')
     }
   } finally {
     if (token === request) loading.value = false
@@ -321,7 +320,7 @@ function openEditor(row?: ProcurementOrderSummary, view = false) {
 }
 async function confirm(row: ProcurementOrderSummary) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认采购单 ${row.procurementNo}？确认后仅可查看。`,
       '确认采购订单',
       { type: 'warning', confirmButtonText: '确认采购单' },
@@ -332,17 +331,17 @@ async function confirm(row: ProcurementOrderSummary) {
   actingId.value = row.id
   try {
     await confirmProcurementOrder(row.id, row.revision)
-    ElMessage.success('采购单已确认')
+    toast.success('采购单已确认')
     await load()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '确认失败，订单可能已变化，请刷新重试'))
+    toast.error(reason, '确认失败，订单可能已变化，请刷新重试')
   } finally {
     actingId.value = ''
   }
 }
 async function remove(row: ProcurementOrderSummary) {
   try {
-    await ElMessageBox.confirm(`删除待确认采购单 ${row.procurementNo}？`, '删除采购订单', {
+    await feedbackDialog.confirm(`删除待确认采购单 ${row.procurementNo}？`, '删除采购订单', {
       type: 'warning',
       confirmButtonText: '删除',
     })
@@ -351,10 +350,10 @@ async function remove(row: ProcurementOrderSummary) {
   }
   try {
     await deleteProcurementOrder(row.id, row.revision)
-    ElMessage.success('已删除')
+    toast.success('已删除')
     await load()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '删除失败，请刷新后重试'))
+    toast.error(reason, '删除失败，请刷新后重试')
   }
 }
 async function searchSuppliers(keyword: string) {
@@ -368,7 +367,7 @@ async function searchSuppliers(keyword: string) {
     })
     if (token === supplierRequest) suppliers.value = data.items
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '供应商加载失败'))
+    toast.error(reason, '供应商加载失败')
   } finally {
     if (token === supplierRequest) supplierLoading.value = false
   }
@@ -384,7 +383,7 @@ async function searchWarehouses(keyword: string) {
     })
     if (token === warehouseRequest) warehouses.value = data.items
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '仓库加载失败'))
+    toast.error(reason, '仓库加载失败')
   } finally {
     if (token === warehouseRequest) warehouseLoading.value = false
   }

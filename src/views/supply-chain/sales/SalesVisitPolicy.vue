@@ -107,7 +107,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { ArrowRight, Back, Camera, CircleCheck, Clock, Edit, InfoFilled, Location, Microphone, Picture, Refresh, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { salesVisitPolicyApi, type VisitPolicy, type VisitPolicyVersion } from '@/api/core/sales-visit-policy'
@@ -188,7 +189,7 @@ async function load(preserveInput = false) {
 async function allowDiscard(action: string) {
   if (saving.value || loading.value) return false
   if (!dirty.value) return true
-  try { await ElMessageBox.confirm(`有 ${changes.value.length} 项修改尚未发布，${action}将放弃这些修改。`, '保留未发布的修改？', { confirmButtonText: `放弃修改并${action}`, cancelButtonText: '继续编辑', type: 'warning' }); return true }
+  try { await feedbackDialog.confirm(`有 ${changes.value.length} 项修改尚未发布，${action}将放弃这些修改。`, '保留未发布的修改？', { confirmButtonText: `放弃修改并${action}`, cancelButtonText: '继续编辑', type: 'warning' }); return true }
   catch { return false }
 }
 async function reload() { if (await allowDiscard('重新加载')) { notice.value = ''; await load() } }
@@ -212,7 +213,7 @@ async function publish() {
     if (!receipt?.policyVersionId || receipt.policyCode !== policyCode.value || receipt.versionNo !== version.value + 1 || receipt.publishStatus !== 'PUBLISHED') throw new Error('发布回执不完整，暂时无法确认保存结果')
     const row: VisitPolicyVersion = { id: receipt.policyVersionId, policyCode: receipt.policyCode, versionNo: receipt.versionNo, publishStatus: receipt.publishStatus, name: submittedName, policy: { ...submitted, id: receipt.policyVersionId }, scopeType: scopeType.value, scopeId: scopeId.value, createdAt: receipt.effectiveFrom ?? new Date().toISOString(), createdBy: auth.user?.id ?? '' }
     history.value = [row, ...history.value]; selectPolicy(row)
-    ElMessage.success(`版本 v${receipt.versionNo} 已发布，仅对新拜访生效`)
+    toast.success(`版本 v${receipt.versionNo} 已发布，仅对新拜访生效`)
     // The write receipt is authoritative. A failed history refresh must not invite a duplicate publish.
     try { history.value = await salesVisitPolicyApi.list() }
     catch { notice.value = `版本 v${receipt.versionNo} 已发布，历史列表暂未刷新，可稍后重新加载。` }

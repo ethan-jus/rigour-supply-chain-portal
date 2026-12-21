@@ -20,7 +20,7 @@
 <script setup lang="ts">
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { computed,onMounted,ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getOrderParameters,saveOrderParameter,type OrderParameter } from '@/api/core/order-parameters'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 const {can}=useSupplyPermissions()
@@ -28,7 +28,7 @@ const parameters=ref<OrderParameter[]>([]), loading=ref(false),saving=ref(false)
 const groups=computed(()=>[...new Set(parameters.value.map(p=>p.group))])
 async function load(){loading.value=true;try{parameters.value=await getOrderParameters();if(!groups.value.includes(group.value))group.value=groups.value[0]||''}finally{loading.value=false}}
 function edit(parameter:OrderParameter){selected.value=parameter;value.value=Number(parameter.value);reason.value='';visible.value=true}
-async function save(){if(!selected.value)return;if(!reason.value.trim()){ElMessage.warning('请填写变更原因');return} saving.value=true;try{await saveOrderParameter(selected.value.code,String(value.value),selected.value.revision,reason.value.trim());visible.value=false;await load();ElMessage.success('参数已保存并生效')}finally{saving.value=false}}
+async function save(){if(!selected.value)return;if(!reason.value.trim()){toast.warning('请填写变更原因');return} saving.value=true;try{await saveOrderParameter(selected.value.code,String(value.value),selected.value.revision,reason.value.trim());visible.value=false;await load();toast.success('参数已保存并生效')}finally{saving.value=false}}
 onMounted(load)
 </script>
 <style scoped>.parameters{display:grid;grid-template-columns:190px 1fr;gap:24px;padding:20px}.parameter{margin:16px 0}.edit-form{margin-top:20px}p{color:#64748b;line-height:1.7}@media(max-width:800px){.parameters{grid-template-columns:1fr}}</style>

@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/composables/useSupplyPermissions', () => ({ useSupplyPermissions: () => ({ can: () => true }) }))
 vi.mock('vue-router', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-router')>(), useRoute: () => ({ meta: { routeKey: mocks.routeKey } }) }))
-vi.mock('element-plus', () => ({ ElMessage: { success: vi.fn(), warning: mocks.warning, error: mocks.error }, ElMessageBox: { confirm: vi.fn() } }))
+vi.mock('@/utils/feedback', () => ({ toast: { success: vi.fn(), warning: mocks.warning, error: mocks.error }, feedbackDialog: { confirm: vi.fn() } }))
 vi.mock('@/api/core/erp-documents', () => ({
   getProcurementOrders: vi.fn(async () => ({ total: 0, items: [] })),
   getTransferOrders: vi.fn(async () => ({ total: 0, items: [] })),

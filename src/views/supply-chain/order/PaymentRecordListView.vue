@@ -521,7 +521,7 @@ import { auditStatusLabel, auditReasonLabel, voucherTimeText } from '@/utils/pay
 import { loadPaymentDictionaries, paymentDictionaryOptions, paymentConfirmationLabel } from '@/utils/order-register-status'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import OrderRegisterDetailDrawer from './components/OrderRegisterDetailDrawer.vue'
 import PaymentDetailDrawer from './components/PaymentDetailDrawer.vue'
 import PaymentCheckDialog from './components/PaymentCheckDialog.vue'
@@ -677,12 +677,6 @@ function onChecked() {
 }
 
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 async function buildQuery() {
   const productIds = await resolveProductIds()
@@ -738,7 +732,7 @@ async function loadPayments() {
     if (request !== paymentRequest) return
     loadFailed.value = true
     pageData.value = { ...pageData.value, total: 0, items: [], totals: {} as OrderRegisterPaymentPage['totals'] }
-    ElMessage.error(errorMessage(reason, '订单回款加载失败，请稍后重试'))
+    toast.error(reason, '订单回款加载失败，请稍后重试')
   } finally {
     if (request === paymentRequest) loading.value = false
   }
@@ -812,7 +806,7 @@ async function exportCsv() {
     const blob = await exportOrderRegisterCsv('payments', params)
     downloadBlob(blob, csvFilename('订单回款'))
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '导出失败，请稍后重试'))
+    toast.error(reason, '导出失败，请稍后重试')
   } finally {
     exporting.value = false
   }

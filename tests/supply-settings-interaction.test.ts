@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { defineComponent, h } from 'vue'
 import MenuView from '@/views/supply-chain/settings/MenuView.vue'
 import RoleView from '@/views/supply-chain/settings/RoleView.vue'
@@ -116,8 +117,8 @@ beforeEach(() => {
   vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(
     'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>,
   )
-  vi.spyOn(ElMessage, 'warning').mockImplementation(() => ({ close: vi.fn() }))
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'warning').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
   rows = [
     node('d1', '业务设置'),
     node('d2', '业务中心'),

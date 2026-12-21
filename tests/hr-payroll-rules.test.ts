@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Rules from '@/views/supply-chain/hr/PayrollComponentView.vue'
 import PersonalPolicyEditor from '@/views/supply-chain/hr/components/PayrollPersonalPolicyEditor.vue'
 import { getHrEmployees, hrOrganizationApi, type HrEmployeeRecord } from '@/api/core/hr'
@@ -140,7 +141,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   ElMessageBox.close()
-  ElMessage.closeAll()
+  toast.closeAll()
   wrapper?.unmount()
   document.body.innerHTML = ''
   vi.mocked(ElMessageBox.confirm).mockRestore()
@@ -835,7 +836,7 @@ describe('独立薪资规则入口', () => {
     await flushPromises()
     const body = new DOMWrapper(document.body)
     await body.get('.el-message-box__input textarea').setValue('业务调整')
-    await body.get('.el-message-box__btns .el-button--primary').trigger('click')
+    await body.get('.el-message-box__btns .el-button--danger').trigger('click')
     await flushPromises()
     expect(actPayrollComponent).toHaveBeenCalledWith(
       expect.objectContaining({ id: active.id, revision: 3 }),

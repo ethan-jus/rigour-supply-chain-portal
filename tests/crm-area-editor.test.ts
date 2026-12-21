@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import CrmCustomerDictionaryView from '@/views/supply-chain/crm/CrmCustomerDictionaryView.vue'
 import { getAllCrmCustomerAreas, updateCrmCustomerArea, type CrmDictionaryView } from '@/api/core/crm'
 
@@ -15,7 +16,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getAllCrmCustomerAreas).mockResolvedValue([area])
   vi.mocked(updateCrmCustomerArea).mockResolvedValue(area)
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
 })
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks(); document.body.innerHTML = '' })
 

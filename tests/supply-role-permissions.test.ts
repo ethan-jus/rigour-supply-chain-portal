@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { defineComponent, h } from 'vue'
-import ElementPlus, { ElMessage, ElTree } from 'element-plus'
+import ElementPlus, { ElTree } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import RoleView from '@/views/supply-chain/settings/RoleView.vue'
 import {
   supplyAccessApi,
@@ -158,7 +159,7 @@ beforeEach(() => {
     permissions: ['supply:role:create', 'supply:role:update', 'supply:role:grant'],
   })
   for (const level of ['warning', 'success', 'info'] as const)
-    vi.spyOn(ElMessage, level).mockImplementation(() => ({ close: vi.fn() }))
+    vi.spyOn(toast, level).mockImplementation(() => ({ close: vi.fn() }))
 })
 afterEach(() => {
   wrapper?.unmount()

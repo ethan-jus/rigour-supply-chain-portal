@@ -282,7 +282,8 @@
 <script setup lang="ts">
 import { displayCell } from '@/utils/business-display'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ElMessageBox, type TreeInstance } from 'element-plus'
+import { type TreeInstance } from 'element-plus'
+import { feedbackDialog } from '@/utils/feedback'
 import type { PayrollSchemeDefinition } from '@/api/core/payroll-scheme/models/PayrollSchemeDefinition'
 import type { PayrollCommissionRow } from '@/api/core/payroll-scheme/models/PayrollCommissionRow'
 import { getPayrollProducts, type PayrollCategory, type PayrollProduct } from '@/api/core/payroll'
@@ -409,7 +410,7 @@ function canAddUnit(row: PayrollCommissionRow) {
 function openUnit(row: PayrollCommissionRow) {
   if (props.disabled) return
   if (!canAddUnit(row)) {
-    void ElMessageBox.alert(unitPrerequisite(row), '添加单位标准', {
+    void feedbackDialog.alert(unitPrerequisite(row), '添加单位标准', {
       confirmButtonText: '知道了',
       type: 'warning',
     }).catch(() => undefined)

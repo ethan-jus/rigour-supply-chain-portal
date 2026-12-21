@@ -122,7 +122,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { errorMessage as messageOf } from '@/api/core/error'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { apiClient } from '@/api'
 import {useNavigationStore} from '@/stores/navigation'
 import { businessDate } from '@/utils/business-date'
@@ -240,7 +241,7 @@ async function searchTargets(query = '') {
       : result.items
   } catch (error) {
     if (requestSequence === targetRequestSequence) {
-      ElMessage.error(messageOf(error, '负责门店读取失败'))
+      toast.error(error, '负责门店读取失败')
     }
   } finally {
     if (requestSequence === targetRequestSequence) targetsLoading.value = false
@@ -284,7 +285,7 @@ function openEdit(plan: ManagementVisitPlan) {
 async function save() {
   if (!requireManagePermission()) return
   if (!form.salesProfileId || !form.plannedDate || !form.storeId || !form.objective.trim()) {
-    ElMessage.warning('请完整填写销售、日期、门店和拜访目标')
+    toast.warning('请完整填写销售、日期、门店和拜访目标')
     return
   }
   saving.value = true
@@ -292,11 +293,11 @@ async function save() {
     const payload = { ...form, objective: form.objective.trim() }
     if (editingPlanId.value) await apiClient.put(`/sales/management/visit-plans/${editingPlanId.value}`, payload)
     else await apiClient.post('/sales/management/visit-plans', payload)
-    ElMessage.success(editingPlanId.value ? '计划已更新' : '计划已创建')
+    toast.success(editingPlanId.value ? '计划已更新' : '计划已创建')
     dialogVisible.value = false
     await load()
   } catch (error) {
-    ElMessage.error(messageOf(error, '计划保存失败'))
+    toast.error(error, '计划保存失败')
   } finally {
     saving.value = false
   }
@@ -305,13 +306,12 @@ async function save() {
 async function cancelPlan(plan: ManagementVisitPlan) {
   if (!requireManagePermission()) return
   try {
-    await ElMessageBox.confirm(`确认取消 ${plan.salesNo} 在 ${plan.plannedDate} 的“${plan.storeName}”拜访计划？`, '取消计划', { type: 'warning' })
+    await feedbackDialog.confirm(`确认取消 ${plan.salesNo} 在 ${plan.plannedDate} 的“${plan.storeName}”拜访计划？`, '取消计划', { type: 'warning' })
     await apiClient.put(`/sales/management/visit-plans/${plan.planId}/cancel`, { version: plan.version })
-    ElMessage.success('计划已取消')
+    toast.success('计划已取消')
     await load()
   } catch (error) {
-    if (error === 'cancel' || error === 'close') return
-    ElMessage.error(messageOf(error, '取消计划失败'))
+    toast.error(error, '取消计划失败')
   }
 }
 
@@ -332,14 +332,10 @@ function targetLabel(target: VisitTarget) {
 
 function disablePastDate(date: Date) { return localDate(date) < today }
 
-function messageOf(error: unknown, fallback: string) {
-  if (error && typeof error === 'object' && 'message' in error) return String(error.message)
-  return fallback
-}
 
 function requireManagePermission(): boolean {
   if (canManagePlans.value) return true
-  ElMessage.warning('当前账号无拜访计划维护权限')
+  toast.warning('当前账号无拜访计划维护权限')
   return false
 }
 

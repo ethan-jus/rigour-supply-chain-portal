@@ -170,8 +170,9 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { createSalesOrder, type SalesOrderCommand, type SalesOrderDetail } from '@/api/core/order-sales'
 import { getAllCrmCustomerAreas, getInternalCrmCustomers, type CrmDictionaryView, type InternalCrmCustomerSummary } from '@/api/core/crm'
 import { businessDictionaryOptions, loadBusinessDictionaries } from '@/utils/business-dictionary'
@@ -263,10 +264,10 @@ async function saveOrder() {
   try {
     const order = await createSalesOrder(command)
     emit('created', order)
-    ElMessage.success('销售订单已创建并提交')
+    toast.success('销售订单已创建并提交')
     editorVisible.value = false
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '销售订单保存失败'))
+    toast.error(reason, '销售订单保存失败')
   } finally {
     saving.value = false
   }
@@ -293,7 +294,7 @@ async function loadCustomerAreas() {
     customerAreaOptions.value = areas.filter((item) => item.status === 'ACTIVE')
   } catch (reason) {
     customerAreaOptions.value = []
-    ElMessage.warning(errorMessage(reason, '归属地区加载失败，可稍后刷新'))
+    toast.warning(errorMessage(reason, '归属地区加载失败，可稍后刷新'))
   }
 }
 
@@ -328,19 +329,19 @@ function removeLine(index: number) { form.lines.splice(index, 1) }
 
 function buildCommand(): SalesOrderCommand | null {
   if (!form.orderDate) {
-    ElMessage.warning('请选择原销售单的下单时间')
+    toast.warning('请选择原销售单的下单时间')
     return null
   }
   if (!form.customerId || !form.customerNameSnapshot) {
-    ElMessage.warning('请选择客户')
+    toast.warning('请选择客户')
     return null
   }
   if (!form.lines.length) {
-    ElMessage.warning('请先添加至少一项商品')
+    toast.warning('请先添加至少一项商品')
     return null
   }
   if (form.lines.some(line => line.unitPrice == null)) {
-    ElMessage.warning('请填写原单商品的单价；没有参考价时不能自动按零元保存')
+    toast.warning('请填写原单商品的单价；没有参考价时不能自动按零元保存')
     return null
   }
   const lines = form.lines.map((line) => ({
@@ -362,12 +363,12 @@ function buildCommand(): SalesOrderCommand | null {
         !line.productId || !line.productVariantId || !line.productNameSnapshot || !line.unitCode,
     )
   ) {
-    ElMessage.warning('请完善商品、规格和单位')
+    toast.warning('请完善商品、规格和单位')
     return null
   }
   if (lines.some(line => !Number.isFinite(line.quantity) || line.quantity <= 0 ||
     line.unitPrice == null || !Number.isFinite(line.unitPrice) || line.unitPrice < 0 || line.discountAmount < 0 || line.discountAmount > line.quantity * line.unitPrice)) {
-    ElMessage.warning('请填写有效的数量、单价和优惠金额')
+    toast.warning('请填写有效的数量、单价和优惠金额')
     return null
   }
   return {
@@ -425,12 +426,6 @@ function idPayload(value: string | number | null | undefined) {
   return normalized || null
 }
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

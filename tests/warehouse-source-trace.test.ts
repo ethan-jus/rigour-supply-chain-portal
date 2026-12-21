@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import CostCitySelect from '@/views/supply-chain/cost/CostCitySelect.vue'
 import View from '@/views/supply-chain/erp/ErpBasicDataManagementView.vue'
 const api = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), cities: vi.fn() }))
@@ -55,7 +56,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   wrapper?.unmount()
-  ElMessage.closeAll()
+  toast.closeAll()
   document.body.innerHTML = ''
 })
 async function open() {

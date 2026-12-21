@@ -24,7 +24,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { getPaymentVoucherTransactions, recognizePaymentVouchers, type PaymentVoucherTransaction, type OrderRegisterPaymentItem } from '@/api/core/order-register'
 import { voucherTimeText } from '@/utils/payment-voucher-audit'
@@ -42,8 +42,8 @@ async function recognize() {
   recognizing.value = true
   try {
     const count = await recognizePaymentVouchers(props.payment.id)
-    ElMessage.success(count ? '已加入识别队列，稍后重新打开查看结果' : '没有可重新识别的凭证')
-  } catch (e) { ElMessage.error(e instanceof Error ? e.message : '提交失败') }
+    toast.success(count ? '已加入识别队列，稍后重新打开查看结果' : '没有可重新识别的凭证')
+  } catch (e) { toast.error(e, '提交失败') }
   finally { recognizing.value = false }
 }
 let requestId = 0

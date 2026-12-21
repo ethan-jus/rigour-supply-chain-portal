@@ -2,7 +2,8 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { defineComponent, h } from 'vue'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Editor from '@/views/supply-chain/hr/HrEmployeeEditor.vue'
 import Employees from '@/views/supply-chain/hr/HrEmployeeManagementView.vue'
 import UnmatchedDrawer from '@/views/supply-chain/hr/DhbUnmatchedDrawer.vue'
@@ -90,7 +91,7 @@ beforeEach(() => {
     total: 1,
   } as never)
   vi.mocked(getHrEmployees).mockResolvedValue({ items: [], total: 0, begin: 0, step: 20 })
-  vi.spyOn(ElMessage, 'success').mockReturnValue({ close: vi.fn() })
+  vi.spyOn(toast, 'success').mockReturnValue({ close: vi.fn() })
   vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
 })
 
@@ -607,7 +608,7 @@ describe('关联风险确认', () => {
     await flushPromises()
     expect(wrapper!.text()).toContain('关联已更新，请刷新后重新核对')
     expect(wrapper!.emitted('resolved')).toBeUndefined()
-    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })
 
@@ -638,7 +639,7 @@ describe('员工删除', () => {
     expect(ElMessageBox.confirm).toHaveBeenCalledWith('删除员工“测试员工”？历史记录保留。', '删除员工', expect.any(Object))
     expect(hrOrganizationApi.deleteEmployee).toHaveBeenCalledWith('9', 3)
     expect(getHrEmployees).toHaveBeenCalledTimes(calls + 1)
-    expect(ElMessage.success).toHaveBeenCalledWith('已删除')
+    expect(toast.success).toHaveBeenCalledWith('已删除')
   })
   it('取消不发送删除请求', async () => {
     links.canDelete = true
@@ -650,13 +651,13 @@ describe('员工删除', () => {
   })
   it('失败保留列表并提示服务端原因', async () => {
     links.canDelete = true
-    vi.spyOn(ElMessage, 'error').mockReturnValue({ close: vi.fn() })
+    vi.spyOn(toast, 'error').mockReturnValue({ close: vi.fn() })
     vi.mocked(hrOrganizationApi.deleteEmployee).mockRejectedValue(new Error('员工已修改，请刷新'))
     await openList()
     const calls = vi.mocked(getHrEmployees).mock.calls.length
     await deleteButton()!.trigger('click')
     await flushPromises()
-    expect(ElMessage.error).toHaveBeenCalledWith('员工已修改，请刷新')
+    expect(toast.error).toHaveBeenCalledWith(new Error('员工已修改，请刷新'), '删除失败')
     expect(getHrEmployees).toHaveBeenCalledTimes(calls)
     expect(wrapper!.text()).toContain('测试员工')
   })

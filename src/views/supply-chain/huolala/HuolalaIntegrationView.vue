@@ -362,7 +362,8 @@
 import { useRoute, useRouter } from 'vue-router'
 import { waitForAuthorization } from '@/utils/thirdparty-authorization'
 import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   huolalaApi,
   type HuolalaIssue,
@@ -537,7 +538,7 @@ async function save() {
     if (!disposed) {
       connection.value = c
       applySettings(c)
-      ElMessage.success('设置已保存')
+      toast.success('设置已保存')
     }
   } catch (e) {
     error.value = errorMessage(e, '设置保存失败')
@@ -576,7 +577,7 @@ async function startAuthorization() {
       authorizationId = ''
       cancelAuthorization()
       await load()
-      ElMessage.success('企业授权已完成')
+      toast.success('企业授权已完成')
     } else authorizationError.value = status.message || '本次授权未完成，请关闭后重新发起授权'
   } catch (e) {
     if (!disposed && !controller.signal.aborted)
@@ -636,7 +637,7 @@ async function bind() {
       bindingReason.value.trim(),
     )
     bindingOpen.value = false
-    ElMessage.success('员工关联已保存')
+    toast.success('员工关联已保存')
   } catch (e) {
     bindingError.value = errorMessage(e, '员工关联失败')
   } finally {
@@ -645,13 +646,13 @@ async function bind() {
 }
 async function unlink(e: HuolalaEmployee) {
   try {
-    const result = await ElMessageBox.prompt(
+    const result = await feedbackDialog.prompt(
       `解除${e.name}与${e.employeeName}的关联`,
       '解除员工关联',
       { inputPlaceholder: '填写解除原因', inputValidator: (v) => !!v?.trim() || '请填写原因' },
     )
     employees.value = await huolalaApi.bind(e.staffId, null, e.revision, result.value.trim())
-    ElMessage.success('关联已解除')
+    toast.success('关联已解除')
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') error.value = errorMessage(e, '解除失败')
   }
@@ -698,7 +699,7 @@ async function submitSync(scope: string) {
     syncOpen.value = false
     tab.value = 'runs'
     await loadRuns()
-    ElMessage.success('同步任务已提交')
+    toast.success('同步任务已提交')
   } catch (e) {
     currentError.value = errorMessage(e, '同步任务提交失败')
   } finally {

@@ -361,7 +361,7 @@ import { displayDateTime } from '@/utils/business-date'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   getFundDocument,
   getFundDocuments,
@@ -436,7 +436,7 @@ async function loadRows() {
       occurredTimeTo: endOfDay(filters.occurredTimeRange[1]),
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '资金单据列表加载失败'))
+    toast.error(reason, '资金单据列表加载失败')
   } finally {
     loading.value = false
   }
@@ -473,7 +473,7 @@ async function openDetail(row: FundDocumentSummary) {
   try {
     detail.value = await getFundDocument(row.id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '资金单据详情加载失败'))
+    toast.error(reason, '资金单据详情加载失败')
   }
 }
 
@@ -612,10 +612,6 @@ function empty(value: string): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
-function errorMessage(reason: unknown, fallback: string): string {
-  if (reason instanceof Error && reason.message) return reason.message
-  return fallback
-}
 </script>
 
 <style scoped>

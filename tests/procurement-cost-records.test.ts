@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { reactive } from 'vue'
-import ElementPlus, { ElInputNumber, ElDatePicker, ElSelect, ElMessage } from 'element-plus'
+import ElementPlus, { ElInputNumber, ElDatePicker, ElSelect } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import View from '@/views/supply-chain/cost/ProcurementCostRecordsView.vue'
 import type { ProcurementCostRecord } from '@/api/core/procurement-costs'
 const state = vi.hoisted(() => ({
@@ -84,7 +85,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   w?.unmount()
-  ElMessage.closeAll()
+  toast.closeAll()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })

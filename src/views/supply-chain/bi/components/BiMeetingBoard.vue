@@ -461,11 +461,11 @@
         </div>
       </section>
     </div>
-    <p v-if="fullscreenError" class="meeting-toast" role="status">{{ fullscreenError }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
+import { toast } from '@/utils/feedback'
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowDown,
@@ -525,7 +525,6 @@ const detailPanel = ref<HTMLElement>()
 const page = ref(props.initialPage || 0)
 const cityPage = ref(0)
 const productMode = ref(true)
-const fullscreenError = ref('')
 const detail = ref<{ title: string; note: string; columns: string[]; rows: string[][] } | null>(
   null,
 )
@@ -694,7 +693,7 @@ async function fullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen()
     else await root.value?.requestFullscreen()
   } catch {
-    fullscreenError.value = '浏览器未开启全屏，可继续使用当前会议视图。'
+    toast.warning('浏览器未开启全屏，可继续使用当前会议视图。')
   }
 }
 function inspectRows(rows: MeetingRow[], title: string) {

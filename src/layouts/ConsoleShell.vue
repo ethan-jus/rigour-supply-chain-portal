@@ -84,7 +84,7 @@
 import ConsoleDisplaySettings from '@/components/console/ConsoleDisplaySettings.vue'
 import ConsoleSalesDownload from '@/components/console/ConsoleSalesDownload.vue'
 import { isPageRenderFailure } from '@/utils/page-error'
-import { publishRequestFailure } from '@/utils/request-feedback'
+import { publishRequestFailure } from '@/utils/feedback-state'
 /**
  * 供应链数字化平台主框架
  *

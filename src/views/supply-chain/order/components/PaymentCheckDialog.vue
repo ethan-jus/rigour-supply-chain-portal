@@ -55,12 +55,13 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import { onMounted as onPaymentMounted } from 'vue'
 import { loadPaymentDictionaries } from '@/utils/order-register-status'
 onPaymentMounted(() => { void loadPaymentDictionaries() })
 import { computed, ref, watch } from 'vue'
 import PaymentTransactionCheckDialog from './PaymentTransactionCheckDialog.vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnails.vue'
 import { displayDateTime } from '@/utils/business-date'
 import {
@@ -100,12 +101,6 @@ watch(
   { immediate: true },
 )
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 async function submit() {
   const current = props.payment
@@ -124,7 +119,7 @@ async function submit() {
     })
     emit('checked', updated)
     visible.value = false
-    ElMessage.success('回款已确认')
+    toast.success('回款已确认')
   } catch (reason) {
     checkError.value = errorMessage(reason, '确认失败，请稍后重试')
   } finally {

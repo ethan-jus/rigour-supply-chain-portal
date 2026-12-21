@@ -119,7 +119,7 @@
 <script setup lang="ts">
 import { displayDateTime } from '@/utils/business-date'
 import { computed, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   customerResponsibility,
   responsibilityEmployees,
@@ -195,7 +195,7 @@ async function open(id: string) {
 async function save() {
   if (!state.value) return
   if (!region.value || !reason.value.trim()) {
-    ElMessage.warning('请选择地区并填写变更原因')
+    toast.warning('请选择地区并填写变更原因')
     return
   }
   saving.value = true
@@ -210,7 +210,7 @@ async function save() {
       }),
     )
     emit('changed')
-    ElMessage.success('客户归属已更新，历史订单归属保留')
+    toast.success('客户归属已更新，历史订单归属保留')
   } finally {
     saving.value = false
   }
@@ -221,7 +221,7 @@ async function resolve(conflictId: string, decision: 'KEEP_LOCAL' | 'USE_SOURCE'
   if (!conflict) return
   let note: string
   try {
-    const result = await ElMessageBox.prompt(
+    const result = await feedbackDialog.prompt(
       decision === 'USE_SOURCE'
         ? `确认采用来源主责 ${conflict.proposedEmployee || '未分配'}、地区 ${areaName(conflict.proposedRegion)}，请填写原因。`
         : '确认保留当前客户归属，请填写原因。',
@@ -244,7 +244,7 @@ async function resolve(conflictId: string, decision: 'KEEP_LOCAL' | 'USE_SOURCE'
       ),
     )
     emit('changed')
-    ElMessage.success('来源差异已处理')
+    toast.success('来源差异已处理')
   } finally {
     saving.value = false
   }

@@ -1,6 +1,12 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import ElementPlus from 'element-plus'
+import FeedbackHost from '@/components/FeedbackHost.vue'
+import { clearNotices } from '@/utils/feedback-state'
+beforeEach(() => {
+  const host = mount(FeedbackHost)
+  return () => { host.unmount(); clearNotices() }
+})
 import View from '@/views/supply-chain/crm/CrmCustomerManagementView.vue'
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),

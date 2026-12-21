@@ -80,8 +80,9 @@
   </el-drawer>
 </template>
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import { ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   supplyAccessApi,
   type SupplyRole,
@@ -180,7 +181,7 @@ async function save() {
       applicationVersion: 0,
     }
     const preview = await supplyAccessApi.previewBatch(command)
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认向 ${preview.members.length} 名用户${mode.value === 'APPEND' ? '追加' : '移除'}“${role.value.name}”？`,
       '角色用户分配',
       { type: 'warning' },
@@ -192,10 +193,10 @@ async function save() {
     await load()
     await access.refresh()
     emit('saved')
-    ElMessage.success('角色用户分配已完成')
+    toast.success('角色用户分配已完成')
   } catch (error) {
     if (error !== 'cancel' && error !== 'close')
-      saveError.value = errorMessage(error, '角色用户分配失败，请重试')
+      saveError.value = inlineFailure(error, '角色用户分配失败，请重试')
   } finally {
     saving.value = false
   }

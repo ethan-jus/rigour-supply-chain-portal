@@ -251,7 +251,7 @@ import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 const { can } = useSupplyPermissions()
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   deleteSalesRefund,
   getSalesRefund,
@@ -309,7 +309,7 @@ async function loadRows() {
       refundStatusCode: empty(filters.refundStatusCode),
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '销售退款列表加载失败'))
+    toast.error(reason, '销售退款列表加载失败')
   } finally {
     loading.value = false
   }
@@ -341,13 +341,13 @@ async function openDetail(row: SalesRefundSummary) {
   try {
     detail.value = await getSalesRefund(row.id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '销售退款详情加载失败'))
+    toast.error(reason, '销售退款详情加载失败')
   }
 }
 
 async function deleteRow(row: SalesRefundSummary) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除退款记录「${row.refundNo}」？删除后会重新汇总销售订单收款状态。`,
       '删除退款记录',
       {
@@ -357,10 +357,10 @@ async function deleteRow(row: SalesRefundSummary) {
       },
     )
     await deleteSalesRefund(row.id, row.revision)
-    ElMessage.success('退款记录已删除')
+    toast.success('退款记录已删除')
     await loadRows()
   } catch (reason) {
-    if (reason !== 'cancel') ElMessage.error(errorMessage(reason, '删除失败'))
+    if (reason !== 'cancel') toast.error(reason, '删除失败')
   }
 }
 
@@ -386,10 +386,6 @@ function empty(value: string): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
-function errorMessage(reason: unknown, fallback: string): string {
-  if (reason instanceof Error && reason.message) return reason.message
-  return fallback
-}
 </script>
 
 <style scoped>

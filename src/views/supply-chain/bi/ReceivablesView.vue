@@ -419,7 +419,7 @@ import CompactPagination from '@/components/supply/CompactPagination.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import BiOperationsWorkbench from './components/BiOperationsWorkbench.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import { feedbackDialog, toast } from '@/utils/feedback'
 const archived = ref(''),
   revisions = ref<ReportRevision[]>([]),
   archiving = ref(false)
@@ -459,14 +459,14 @@ async function freeze() {
   const q = query.value
   if (!q || archiving.value) return
   try {
-    await ElMessageBox.confirm('归档 ' + q.from + ' 至 ' + q.asOf + ' 的公司资金报表？', '归档')
+    await feedbackDialog.confirm('归档 ' + q.from + ' 至 ' + q.asOf + ' 的公司资金报表？', '归档')
     archiving.value = true
     const version = await archiveReport(q.from, q.asOf)
     if (q !== query.value) return
     archived.value = version
     await listVersions(true)
     await load()
-    ElMessage.success('已归档')
+    toast.success('已归档')
   } catch (e) {
     if (e instanceof Error) error.value = e.message
   } finally {

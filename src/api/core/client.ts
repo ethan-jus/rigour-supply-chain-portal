@@ -6,7 +6,7 @@ import { ensureAccessToken, getSessionGeneration, hasRefreshToken, TokenRefreshE
 import { generateRequestId } from '@/utils/request-id'
 import { devInfo, devWarn } from '@/utils/dev-log'
 import { ApiError, getErrorMessage } from './error'
-import { publishRequestFailure } from '@/utils/request-feedback'
+import { publishRequestFailure } from '@/utils/feedback-state'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -339,7 +339,7 @@ function createClient(): ApiClient {
 
   // 等认证恢复和重试最终失败后再提示，避免成功重试也留下错误。
   client.interceptors.response.use(undefined, (failure: unknown) => {
-    if (!(failure instanceof ApiError && failure.silent)) publishRequestFailure(failure)
+    publishRequestFailure(failure)
     return Promise.reject(failure)
   })
   const result = client as ApiClient

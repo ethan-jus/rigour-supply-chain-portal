@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { reactive } from 'vue'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import View from '@/views/supply-chain/cost/CostLedgerManagementView.vue'
 import { createLedgerCommand, newParty } from '@/views/supply-chain/cost/cost-ledger'
 import type { CostPage, CostRecord } from '@/api/core/cost'
@@ -158,7 +159,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   wrapper?.unmount()
-  ElMessage.closeAll()
+  toast.closeAll()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })

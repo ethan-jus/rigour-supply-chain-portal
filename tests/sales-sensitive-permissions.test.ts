@@ -18,7 +18,7 @@ vi.mock('@/api', () => ({ apiClient: api }))
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ hasPermission: (permission: string) => authPermissions.has(permission) }),
 }))
-vi.mock('element-plus', () => ({ ElMessage: messages }))
+vi.mock('@/utils/feedback', () => ({ toast: messages }))
 
 import SalesTrackComparison from '@/views/supply-chain/sales/SalesTrackComparison.vue'
 

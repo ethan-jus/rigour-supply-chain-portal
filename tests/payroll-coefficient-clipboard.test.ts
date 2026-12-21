@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
-import ElementPlus, { ElForm, ElMessage } from 'element-plus'
+import ElementPlus, { ElForm } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import Editor from '@/views/supply-chain/hr/components/PayrollCoefficientEditor.vue'
 import type { PayrollMetricStep } from '@/api/core/payroll-scheme/models/PayrollMetricStep'
 import {
@@ -34,7 +35,7 @@ const wrappers: VueWrapper[] = []
 beforeEach(() => clearPayrollIntervalCopies())
 afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
-  ElMessage.closeAll()
+  toast.closeAll()
   clearPayrollIntervalCopies()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -68,7 +69,7 @@ async function click(wrapper: VueWrapper, label: string, index = 0) {
 
 describe('整组和单行区间直接复制粘贴', () => {
   it('copies a group from a read-only rule and pastes after the source editor is closed, with visible success feedback', async () => {
-    const success = vi.spyOn(ElMessage, 'success')
+    const success = vi.spyOn(toast, 'success')
     const source = mountEditor(intervals(), true)
     const copy = source.wrapper
       .findAll('button')
@@ -90,7 +91,7 @@ describe('整组和单行区间直接复制粘贴', () => {
   })
 
   it('copies the previous row into a newly added row and preserves every other row and all six fields', async () => {
-    const success = vi.spyOn(ElMessage, 'success')
+    const success = vi.spyOn(toast, 'success')
     const target = mountEditor()
     const original = intervals()
     await click(target.wrapper, '复制本行', 1)

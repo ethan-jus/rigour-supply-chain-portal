@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { displayCell } from '@/utils/business-display'
 import { computed, onMounted, reactive, ref, toRaw, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import PayrollRuleReviewPanel from './components/PayrollRuleReviewPanel.vue'
 import { getPayrollRuleReviews, type PayrollRuleReview } from '@/api/core/payroll-scheme/components'
 import AttendanceExceptionEditor from './components/AttendanceExceptionEditor.vue'
@@ -51,7 +51,7 @@ function locateRuleReview(review: PayrollRuleReview) {
 async function reopen(row: AttendanceRow) {
   let reason: string
   try {
-    const result = await ElMessageBox.prompt(
+    const result = await feedbackDialog.prompt(
       '原确认结果会保留。撤销后请重新核定并确认考勤，相关工资需重新核算确认后再发放；已发放记录保留，通过补差处理。',
       `撤销考勤确认：${row.employeeName}`,
       {
@@ -70,7 +70,7 @@ async function reopen(row: AttendanceRow) {
   error.value = ''
   try {
     await reopenAttendanceRecord(appliedFilters.value.month, row, reason)
-    ElMessage.success('已撤销确认，请核定后重新确认考勤')
+    toast.success('已撤销确认，请核定后重新确认考勤')
     await load()
   } catch (e) {
     error.value = errorMessage(e, '撤销确认失败')
@@ -392,7 +392,7 @@ async function save() {
       revision: selected.value.revision,
     })
     editing.value = false
-    ElMessage.success('考勤已确认')
+    toast.success('考勤已确认')
     await load()
   } catch (e) {
     editorError.value = errorMessage(e, '确认失败，请刷新后重试')

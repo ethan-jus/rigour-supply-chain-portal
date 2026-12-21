@@ -68,7 +68,8 @@
 </template>
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { errorMessage as message } from '@/api/core/error'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   getCustomerShippingAddresses,
   saveCustomerShippingAddress,
@@ -103,7 +104,7 @@ async function load() {
   } catch (e) {
     if (current === request) {
       rows.value = []
-      error.value = message(e)
+      error.value = message(e, '收货地址操作失败，请重试')
     }
   } finally {
     if (current === request) loading.value = false
@@ -139,7 +140,7 @@ async function save() {
       String(form[k as keyof typeof form] || '').trim(),
     )
   ) {
-    ElMessage.warning('请补全收货人、联系电话、所在地区和详细地址')
+    toast.warning('请补全收货人、联系电话、所在地区和详细地址')
     return
   }
   saving.value = true
@@ -148,27 +149,24 @@ async function save() {
     visible.value = false
     await load()
     emit('changed')
-    ElMessage.success('收货地址已保存')
+    toast.success('收货地址已保存')
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '收货地址操作失败，请重试')
   } finally {
     saving.value = false
   }
 }
 async function remove(row: CustomerShippingAddressView) {
   try {
-    await ElMessageBox.confirm(`删除 ${row.contact} 的这条收货地址？`, '删除收货地址', {
-      type: 'warning',
+    await feedbackDialog.confirm(`删除 ${row.contact} 的这条收货地址？`, '删除收货地址', {
+      confirmButtonText: '删除',
     })
     await deleteCustomerShippingAddress(props.customerId, row.id, row.revision)
     await load()
     emit('changed')
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e))
+    toast.error(e, '收货地址操作失败，请重试')
   }
-}
-function message(e: unknown) {
-  return e instanceof Error ? e.message : '收货地址操作失败，请重试'
 }
 </script>
 <style scoped>

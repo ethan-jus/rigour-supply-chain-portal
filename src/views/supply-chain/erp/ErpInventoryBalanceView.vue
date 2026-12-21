@@ -132,7 +132,7 @@ import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   getErpStockBalances,
   type ErpInternalPage,
@@ -187,7 +187,7 @@ async function loadRows() {
       warehouseName: empty(filters.warehouseName),
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '库存列表加载失败'))
+    toast.error(reason, '库存列表加载失败')
   } finally {
     loading.value = false
   }
@@ -246,12 +246,6 @@ function formatNumber(value: number | string | null | undefined) {
 
 const formatTime = displayDateTime
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 defineExpose({ hasFilter, loadRows })
 </script>

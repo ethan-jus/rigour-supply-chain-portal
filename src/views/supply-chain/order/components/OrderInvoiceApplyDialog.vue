@@ -76,7 +76,8 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   applyOrderInvoice,
   getOrderInvoice,
@@ -229,7 +230,7 @@ async function prefill() {
     try {
       own = await getOrderInvoice(props.orderNo)
     } catch {
-      ElMessage.warning('开票资料加载失败，可按新申请填写')
+      toast.warning('开票资料加载失败，可按新申请填写')
       own = null
     } finally {
       loading.value = false
@@ -301,13 +302,9 @@ async function submit() {
     const view = await applyOrderInvoice(payload)
     emit('applied', view)
     visible.value = false
-    ElMessage.success('开票申请已提交，状态为待开票')
+    toast.success('开票申请已提交，状态为待开票')
   } catch (reason) {
-    const message =
-      reason && typeof reason === 'object' && 'message' in reason
-        ? String((reason as { message?: unknown }).message || '开票申请提交失败，请稍后重试')
-        : '开票申请提交失败，请稍后重试'
-    ElMessage.error(message)
+    toast.error(reason, '开票申请提交失败，请稍后重试')
   } finally {
     submitting.value = false
   }

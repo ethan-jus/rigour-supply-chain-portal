@@ -394,7 +394,7 @@ import { ArrowRight, InfoFilled, Plus, Refresh, Search } from '@element-plus/ico
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { errorMessage } from '@/api/core/error'
 import DictionarySourceMappings from './DictionarySourceMappings.vue'
 import { refreshBusinessDictionaries } from '@/utils/business-dictionary'
@@ -508,7 +508,7 @@ async function saveMerge() {
       reason: mergeReason.value.trim(),
     })
     mergeDialog.value = false
-    ElMessage.success('字典项已合并')
+    toast.success('字典项已合并')
     await loadDicts()
     await refreshBusinessDictionaries()
   } finally {
@@ -682,7 +682,7 @@ async function saveDict() {
     }
     if (editingDictId.value) await updateBizDict(editingDictId.value, command)
     else await createBizDict(command)
-    ElMessage.success('字典保存成功')
+    toast.success('字典保存成功')
     dictDialog.value = false
     await loadDicts()
   } catch (error) {
@@ -746,7 +746,7 @@ async function saveItem() {
     }
     if (editingItemId.value) await updateBizDictItem(editingItemId.value, command)
     else await createBizDictItem(dictionary.id, command)
-    ElMessage.success('字典项保存成功')
+    toast.success('字典项保存成功')
     itemDialog.value = false
     await loadDicts()
     await refreshBusinessDictionaries()

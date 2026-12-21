@@ -130,7 +130,7 @@
 <script setup lang="ts">
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import {
   storeTerritoryApi,
@@ -202,7 +202,7 @@ async function save() {
       reason: reason.value.trim(),
     })
     visible.value = false
-    ElMessage.success('部门客户地域已保存')
+    toast.success('部门客户地域已保存')
     await load()
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : '保存失败，请重试'

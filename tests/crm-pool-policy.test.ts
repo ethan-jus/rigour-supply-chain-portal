@@ -6,7 +6,8 @@ import Editor from '@/views/supply-chain/crm/CrmPoolPolicyEditor.vue'
 const mocks = vi.hoisted(() => ({ current: vi.fn(), history: vi.fn(), publish: vi.fn(), confirm: vi.fn(), success: vi.fn(), manage: true }))
 vi.mock('@/api/core/crm-pool-policy', () => ({ crmPoolPolicyApi: mocks }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ hasPermission: () => mocks.manage }) }))
-vi.mock('element-plus', () => ({ ...createRequire(import.meta.url)('element-plus'), ElMessage: { success: mocks.success }, ElMessageBox: { confirm: mocks.confirm } }))
+vi.mock('element-plus', () => createRequire(import.meta.url)('element-plus'))
+vi.mock('@/utils/feedback', () => ({ toast: { success: mocks.success }, feedbackDialog: { confirm: mocks.confirm } }))
 const policy = { id: '1', version: 1, firstVisitHours: 24, followupDays: 7, cooperatingDays: 60, returnCooldownHours: 48, activityDays: 60, dueSoonHours: 24, description: '已发布', publishedAt: '2026-11-17T06:00:00Z', publishedBy: 'admin' }
 let wrapper: VueWrapper
 async function start() { wrapper = mount(Editor, { attachTo: document.body, global: { plugins: [ElementPlus] } }); await flushPromises() }

@@ -989,7 +989,8 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { InfoFilled } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import PayrollBatchDialog from './components/PayrollBatchDialog.vue'
 import type { PayrollSummary } from '@/api/core/payroll/models/PayrollSummary'
 import PayrollSchemeResult from './components/PayrollSchemeResult.vue'
@@ -1118,7 +1119,7 @@ async function exportDetail() {
   try {
     await exportPayrollDetails(detail.value)
   } catch (e) {
-    ElMessage.error(errorMessage(e, '导出明细失败'))
+    toast.error(e, '导出明细失败')
   } finally {
     exporting.value = false
   }
@@ -1203,12 +1204,12 @@ function finishInput() {
 }
 async function leaveInput(): Promise<boolean> {
   if (saving.value || batchBusy.value) {
-    ElMessage.info('正在处理薪酬，请稍候')
+    toast.info('正在处理薪酬，请稍候')
     return false
   }
   if (inputDirty.value) {
     try {
-      await ElMessageBox.confirm('本次薪酬核定尚未保存，确定放弃修改？', '离开薪酬核定', {
+      await feedbackDialog.confirm('本次薪酬核定尚未保存，确定放弃修改？', '离开薪酬核定', {
         confirmButtonText: '放弃修改',
         cancelButtonText: '继续核定',
         type: 'warning',
@@ -1405,23 +1406,23 @@ async function recalculate(row: PayrollListRecord) {
     await workflowChanged()
     await presentCalculation(results.find((r) => r.employeeCode === row.employeeCode))
   } catch (e) {
-    ElMessage.error(errorMessage(e, '重新核算失败'))
+    toast.error(e, '重新核算失败')
   } finally {
     saving.value = false
   }
 }
 async function presentCalculation(result?: PayrollRecord, prefix = '已重新核算') {
   if (!result) {
-    ElMessage.warning(`${prefix}，请刷新检查结果`)
+    toast.warning(`${prefix}，请刷新检查结果`)
     return
   }
   await showDetail(result, undefined, result)
   if (result.statusCode === 'REVIEW') {
-    ElMessage.warning(
+    toast.warning(
       `${prefix}，仍有 ${payrollReviewGroups(result.calculation.issues).length} 类问题待处理`,
     )
   } else if (result.statusCode === 'READY') {
-    ElMessage.success(`${prefix}，检查通过，已进入待确认`)
+    toast.success(`${prefix}，检查通过，已进入待确认`)
   }
 }
 async function editInput(row: PayrollListRecord, target?: 'department' | 'performance' | 'amount') {
@@ -1464,9 +1465,8 @@ async function editInput(row: PayrollListRecord, target?: 'department' | 'perfor
     initialInputState.value = inputState()
   } catch (e) {
     if (!currentInput(serial, selected)) return
-    inputError.value = errorMessage(e, '月度调整读取失败')
     finishInput()
-    ElMessage.error(inputError.value)
+    toast.error(e, '月度调整读取失败')
   } finally {
     if (currentInput(serial, selected)) inputLoading.value = false
   }
@@ -1516,7 +1516,7 @@ async function saveInput() {
         '核定已保存并重新核算',
       )
     } catch (e) {
-      ElMessage.warning('核定已保存，但重新核算失败：' + errorMessage(e, '请稍后在列表重新核算'))
+      toast.warning('核定已保存，但重新核算失败：' + errorMessage(e, '请稍后在列表重新核算'))
     }
     await workflowChanged()
   } catch (e) {
@@ -1528,7 +1528,7 @@ async function saveInput() {
 async function voidCorrection(correction: PayrollCorrection) {
   if (!detail.value) return
   try {
-    const { value } = await ElMessageBox.prompt(
+    const { value } = await feedbackDialog.prompt(
       '目标月份确认后不能作废；请填写作废原因。',
       '作废补差',
       {
@@ -1541,7 +1541,7 @@ async function voidCorrection(correction: PayrollCorrection) {
     await showDetail(detail.value)
     await workflowChanged()
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(errorMessage(e, '作废失败'))
+    toast.error(e, '作废失败')
   }
 }
 async function openSettlement(row: PayrollListRecord, action: 'confirm' | 'paid') {
@@ -1552,7 +1552,7 @@ async function openSettlement(row: PayrollListRecord, action: 'confirm' | 'paid'
         (needsRuleReview(row.id) ? '规则变更尚未复核，请先完成规则复核后再登记发放。' : '')
       : ''
   if (reason) {
-    await ElMessageBox.alert(reason, '暂不能登记发放', {
+    await feedbackDialog.alert(reason, '暂不能登记发放', {
       confirmButtonText: '知道了',
       type: 'warning',
     }).catch(() => undefined)
@@ -1609,7 +1609,7 @@ async function exportReport(kind: 'performance' | 'commission') {
       signal.throwIfAborted()
       const { records, facts } = matchPayrollReport(response, filters.month, selectedRows)
       if (records.length === 0) {
-        ElMessage.info('当前筛选下暂无工资数据')
+        toast.info('当前筛选下暂无工资数据')
         return
       }
       reportProgress.value = '正在生成 Excel'
@@ -1625,14 +1625,14 @@ async function exportReport(kind: 'performance' | 'commission') {
     signal.throwIfAborted()
     const { records, facts } = matchPayrollReport(response, filters.month, selectedRows)
     if (records.length === 0) {
-      ElMessage.info('当前筛选下暂无工资数据')
+      toast.info('当前筛选下暂无工资数据')
       return
     }
     reportProgress.value = '正在生成 Excel'
     await exportCommissionReviewWorkbook(records, facts)
-    ElMessage.success('提成试算差异已导出，正式工资未修改')
+    toast.success('提成试算差异已导出，正式工资未修改')
   } catch (error) {
-    if (!signal.aborted) ElMessage.error(errorMessage(error, kind === 'commission' ? '提成试算失败' : '整月导出失败'))
+    if (!signal.aborted) toast.error(error, kind === 'commission' ? '提成试算失败' : '整月导出失败')
   } finally {
     busy.value = false
     reportProgress.value = ''
@@ -1649,7 +1649,7 @@ async function openLinkedPayroll(value: unknown) {
     await showDetail(row, undefined, row)
     await load()
   } catch (e) {
-    ElMessage.error(errorMessage(e, '工资单不存在或当前无访问权限'))
+    toast.error(e, '工资单不存在或当前无访问权限')
     await load()
   }
 }
@@ -1672,7 +1672,7 @@ onMounted(async () => {
   const deps = results[1]
   if (deps.status === 'fulfilled') departments.value = deps.value
   results.forEach((r) => {
-    if (r.status === 'rejected') ElMessage.error(errorMessage(r.reason, '薪酬选项加载失败'))
+    if (r.status === 'rejected') toast.error(r.reason, '薪酬选项加载失败')
   })
 })
 </script>

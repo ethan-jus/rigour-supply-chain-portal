@@ -758,7 +758,7 @@
 </template>
 <script setup lang="ts">
 import { computed, defineComponent, h, onMounted, ref, watch, toRaw, type PropType } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import type { CostEmployee, CostSource, CostAudit, CostCommand } from '@/api/core/cost'
 import { getCostEmployees, getCostHistory, getCostCities } from '@/api/core/cost'
 import { getLedgerParties, type LedgerPartyReference } from '@/api/core/cost-ledger'
@@ -1423,7 +1423,7 @@ async function save() {
     )
     detail.value = result
     form.value.revision = result.record.revision
-    ElMessage.success('运输记录已保存')
+    toast.success('运输记录已保存')
     emit('saved')
     visible.value = false
   } catch (e) {

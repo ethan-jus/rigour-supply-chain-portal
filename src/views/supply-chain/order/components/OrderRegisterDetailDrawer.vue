@@ -251,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import { onMounted as onPaymentMounted } from 'vue'
 import { loadOrderDictionaries, paymentConfirmationLabel } from '@/utils/order-register-status'
 onPaymentMounted(() => {
@@ -300,12 +301,6 @@ const paymentDetailVisible = ref(false)
 const attributionVisible = ref(false)
 const selectedPayment = ref<OrderRegisterPaymentItem | null>(null)
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 
 function regionLabel(code: string | null, displayName: string | null) {
   return displayName?.trim() || code || '-'

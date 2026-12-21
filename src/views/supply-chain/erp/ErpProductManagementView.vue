@@ -1088,6 +1088,7 @@
 </template>
 
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { auditActorLabel } from '@/utils/audit-actor'
 import { displayDateTime } from '@/utils/business-date'
@@ -1095,7 +1096,7 @@ import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { Minus, Plus } from '@element-plus/icons-vue'
 import {
   createErpManagedProduct,
@@ -1382,10 +1383,10 @@ async function changeShelfStatusTo(product: ErpManagedProductSummary, next: stri
       Number(product.revision ?? 0),
     )
     applyUpdatedProduct(product, updated)
-    ElMessage.success(`商品已${productShelfStatusLabel(next)}`)
+    toast.success(`商品已${productShelfStatusLabel(next)}`)
   } catch (reason) {
     product.shelfStatusCode = previous
-    ElMessage.error(errorMessage(reason, '上架状态修改失败'))
+    toast.error(reason, '上架状态修改失败')
     await loadRows()
   } finally {
     shelfSavingId.value = null
@@ -1403,11 +1404,11 @@ async function changeOrdinal(product: ErpManagedProductSummary, value: number | 
       Number(product.revision ?? 0),
     )
     applyUpdatedProduct(product, updated)
-    ElMessage.success('排序已更新')
+    toast.success('排序已更新')
     // 排序值决定列表顺序，改完重新拉一次才能看到它落到新位置。
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '排序修改失败'))
+    toast.error(reason, '排序修改失败')
     await loadRows()
   } finally {
     ordinalSavingId.value = null
@@ -1680,7 +1681,7 @@ async function loadRows() {
     })
   } catch (reason) {
     pageData.value = { total: 0, begin: 0, step: pageSize.value, items: [] }
-    ElMessage.error(errorMessage(reason, '商品列表加载失败'))
+    toast.error(reason, '商品列表加载失败')
   } finally {
     loading.value = false
   }
@@ -1793,7 +1794,7 @@ async function openDetailById(id: string | number) {
   try {
     detail.value = await getErpManagedProduct(id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '商品详情加载失败'))
+    toast.error(reason, '商品详情加载失败')
   }
 }
 
@@ -1817,7 +1818,7 @@ async function openEdit(row: ErpManagedProductSummary) {
     applyDetailToForm(product)
   } catch (reason) {
     editorVisible.value = false
-    ElMessage.error(errorMessage(reason, '商品编辑资料加载失败'))
+    toast.error(reason, '商品编辑资料加载失败')
   }
 }
 
@@ -1835,7 +1836,7 @@ async function saveProduct(submit: boolean) {
       if (blockers.length) {
         submitNotice.value = `提交前请先补充：${blockers.join('、')}`
         saveError.value = `无法提交：${blockers.join('、')}`
-        ElMessage.warning('还有必填项未完成，请查看提示')
+        toast.warning('还有必填项未完成，请查看提示')
         return
       }
     }
@@ -1848,16 +1849,15 @@ async function saveProduct(submit: boolean) {
     }, 35000)
     if (editingId.value) {
       await updateErpManagedProduct(editingId.value, command)
-      ElMessage.success(submit ? '商品已保存并提交' : '商品草稿已保存')
+      toast.success(submit ? '商品已保存并提交' : '商品草稿已保存')
     } else {
       await createErpManagedProduct(command)
-      ElMessage.success(submit ? '商品已创建并提交' : '商品草稿已创建')
+      toast.success(submit ? '商品已创建并提交' : '商品草稿已创建')
     }
     editorVisible.value = false
     await loadRows()
   } catch (reason) {
-    saveError.value = errorMessage(reason, '商品保存失败，请稍后重试')
-    ElMessage.error(saveError.value)
+    saveError.value = inlineFailure(reason, '商品保存失败，请稍后重试')
   } finally {
     if (watchdog !== undefined) window.clearTimeout(watchdog)
     saving.value = false
@@ -1866,17 +1866,16 @@ async function saveProduct(submit: boolean) {
 
 async function deleteProduct(row: ErpManagedProductSummary) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除商品“${row.productName}”？删除后只做逻辑删除，历史单据不会被物理清理。`,
       '删除商品',
       { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' },
     )
     await deleteErpManagedProduct(row.id, Number(row.revision ?? 0))
-    ElMessage.success('商品已删除')
+    toast.success('商品已删除')
     await loadRows()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, '商品删除失败'))
+    toast.error(reason, '商品删除失败')
   }
 }
 
@@ -2057,7 +2056,7 @@ function toCommand(submit: boolean): ErpManagedProductCommand {
 
 function addImage() {
   if (form.images.length >= 24) {
-    ElMessage.warning('商品图片最多24张')
+    toast.warning('商品图片最多24张')
     return
   }
   form.images.push({
@@ -2357,13 +2356,6 @@ function money(value: number | null | undefined) {
 
 const formatTime = displayDateTime
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (typeof reason === 'object' && reason !== null && 'message' in reason) {
-    const message = (reason as { message?: unknown }).message
-    if (typeof message === 'string' && message.trim()) return message
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

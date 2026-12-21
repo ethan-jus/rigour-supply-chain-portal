@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { ref, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   listFulfillmentQueue,
   getFulfillmentQueueDetail,
@@ -43,7 +43,7 @@ async function execute() {
   const d = detail.value
   if (!d) return
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认从该订单已选仓库出库？重复重试会核对既有执行结果。`,
       '确认订单出库',
       { type: 'warning' },
@@ -59,7 +59,7 @@ async function execute() {
     })
     detail.value = await getFulfillmentQueueDetail(d.order.orderId)
     await load()
-    ElMessage.success('已核对出库结果')
+    toast.success('已核对出库结果')
   } finally {
     busy.value = false
   }

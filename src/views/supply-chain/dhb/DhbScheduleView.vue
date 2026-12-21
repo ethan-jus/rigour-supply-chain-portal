@@ -125,7 +125,7 @@
 <script setup lang="ts">
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { Document, Tickets, Right, Refresh, InfoFilled } from '@element-plus/icons-vue'
 import SyncScheduleForm from '@/components/supply/SyncScheduleForm.vue'
 import { getDhbSyncTasks } from '@/api/core/dhb-orchestration'
@@ -224,7 +224,7 @@ async function saveDhb(settings: ScheduleSettings) {
   dhbError.value = ''
   try {
     dhb.value = await saveDhbSchedule(connector.value, settings, dhb.value.version)
-    ElMessage.success(settings.enabled ? '计划已保存，将按配置时间执行' : '停用配置已保存')
+    toast.success(settings.enabled ? '计划已保存，将按配置时间执行' : '停用配置已保存')
   } catch (error) {
     dhbError.value = message(error)
   } finally {
@@ -238,7 +238,7 @@ async function saveBi(settings: ScheduleSettings) {
   try {
     bi.value = await saveBiSchedule(settings, bi.value.version)
     biOpen.value = false
-    ElMessage.success('BI 刷新计划已保存')
+    toast.success('BI 刷新计划已保存')
   } catch (error) {
     biError.value = message(error)
   } finally {

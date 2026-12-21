@@ -139,7 +139,7 @@ import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import {
   getCrmShippingAddresses,
@@ -170,7 +170,7 @@ async function loadRows() {
       q: filters.q.trim() || undefined,
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '客户地址加载失败'))
+    toast.error(reason, '客户地址加载失败')
   } finally {
     loading.value = false
   }
@@ -233,12 +233,6 @@ function sourcePresenceTag(value: string | null | undefined) {
 
 const formatTime = displayDateTime
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

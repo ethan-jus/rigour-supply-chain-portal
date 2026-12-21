@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import CustomerShippingAddresses from '@/views/supply-chain/crm/CustomerShippingAddresses.vue'
 import { getCustomerShippingAddresses, saveCustomerShippingAddress, type CustomerShippingAddressView } from '@/api/core/crm'
 vi.mock('@/api/core/crm', () => ({ getCustomerShippingAddresses: vi.fn(), saveCustomerShippingAddress: vi.fn(), deleteCustomerShippingAddress: vi.fn() }))
@@ -9,8 +10,8 @@ const button = (name: string) => wrapper.findAll('button').find(b => b.text() ==
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getCustomerShippingAddresses).mockResolvedValue([])
-  vi.spyOn(ElMessage, 'warning').mockImplementation(() => ({ close: vi.fn() }))
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'warning').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
 })
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks(); document.body.innerHTML = '' })
 async function render(canEdit = true) {

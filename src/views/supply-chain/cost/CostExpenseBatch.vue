@@ -150,7 +150,7 @@
 import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { saveCost, type CostCommand, type CostEmployee } from '@/api/core/cost'
 import { ApiError, errorMessage } from '@/api/core/error'
 import { costOptions } from './cost-dictionaries'
@@ -211,12 +211,12 @@ const unsaved = computed(
 async function canLeave(): Promise<boolean> {
   if (!visible.value) return true
   if (saving.value) {
-    ElMessage.info('正在保存本批费用，请稍候')
+    toast.info('正在保存本批费用，请稍候')
     return false
   }
   if (!unsaved.value) return true
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       started.value
         ? '本批仍有未成功的费用。离开后将无法继续重试，请先核对已保存记录，避免重复登记。确定离开？'
         : '本批费用尚未保存，确定放弃录入？',

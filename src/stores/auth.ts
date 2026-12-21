@@ -5,7 +5,7 @@ import { apiClient } from '@/api'
 import { getToken, removeToken } from '@/utils/token'
 import { beginOidcLogin, hasRefreshToken } from '@/auth/oidc'
 import { logoutBrowserSession } from '@/auth/browser-session'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { useNavigationStore } from './navigation'
 import { useSupplyAuthorizationStore } from './supply-authorization'
 import { devInfo, devWarn } from '@/utils/dev-log'
@@ -92,7 +92,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await logoutBrowserSession()
     } catch {
-      ElMessage.error('退出未完成，登录服务暂时不可用，请稍后重试。')
+      toast.error('退出未完成，登录服务暂时不可用，请稍后重试。')
       return
     } finally {
       loggingOut = false

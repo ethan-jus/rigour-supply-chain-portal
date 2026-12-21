@@ -45,7 +45,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { feedbackDialog } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
 import { displayDateTime } from '@/utils/business-date'
 import { fieldClock, fieldDistance, type FieldPersonDay, type FieldTrack } from '@/api/core/sales-fieldwork'
@@ -100,7 +100,7 @@ async function confirmDevice(event:DeviceEvent) {
   const version = generation
   let reason: string
   try {
-    const result = await ElMessageBox.prompt(`确认 ${props.person.employeeName} 以后使用设备 ${event.installationReference} 打卡？`, '核实常用设备', {
+    const result = await feedbackDialog.prompt(`确认 ${props.person.employeeName} 以后使用设备 ${event.installationReference} 打卡？`, '核实常用设备', {
       inputPlaceholder:'填写核实依据', inputValidator:value=>!!value?.trim() && value.length <= 500 || '请填写 1 至 500 字的核实依据',
       confirmButtonText:'确认常用设备', cancelButtonText:'取消',
     })

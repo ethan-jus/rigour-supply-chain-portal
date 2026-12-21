@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 const mocks = vi.hoisted(() => ({ logout: vi.fn(), remove: vi.fn(), error: vi.fn() }))
 vi.mock('@/auth/browser-session', () => ({ logoutBrowserSession: mocks.logout }))
 vi.mock('@/utils/token', () => ({ getToken: () => null, removeToken: mocks.remove }))
-vi.mock('element-plus', () => ({ ElMessage: { error: mocks.error } }))
+vi.mock('@/utils/feedback', () => ({ toast: { error: mocks.error } }))
 import { useAuthStore } from '@/stores/auth'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
 import {

@@ -51,7 +51,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getDictionarySourceMappings, updateDictionarySourceMapping, getEffectiveBizDict, getBizDicts, type DictionarySourceMapping, type DictView, type DictItemView } from '@/api/core/business-settings'
 const props = defineProps<{ dictionaryCode: string; dictionaries: DictView[]; canWrite: boolean; focus?: { scope: string; value: string; label: string } }>()
 const rows = ref<DictionarySourceMapping[]>([])
@@ -101,7 +101,7 @@ async function save() {
   saving.value = true
   try {
     await updateDictionarySourceMapping(selected.value.id, { targetDictionaryCode: targetDictionary.value, targetItemCode: targetItem.value, revision: selected.value.revision })
-    dialog.value = false; ElMessage.success('来源映射已保存'); await load()
+    dialog.value = false; toast.success('来源映射已保存'); await load()
   } finally { saving.value = false }
 }
 onMounted(async () => { catalog.value = await getBizDicts({}) })

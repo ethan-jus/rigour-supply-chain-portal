@@ -262,7 +262,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
   historyOverview,
@@ -336,7 +336,7 @@ async function action(name: Parameters<typeof historyAction>[0], command: unknow
   error.value = ''
   try {
     await historyAction(name, command)
-    ElMessage.success('已保存核对结果')
+    toast.success('已保存核对结果')
     await load()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '保存失败，未完成变更'
@@ -371,7 +371,7 @@ function showSource(row: HistoryRow) {
 }
 async function newOrder(row: HistoryRow) {
   try {
-    const { value } = await ElMessageBox.prompt(
+    const { value } = await feedbackDialog.prompt(
       '确认这是真实新订单而非飞书历史补录，并填写核对依据。保存后再同步销售订单。',
       '新订单确认',
       { inputPattern: /.{5,1000}/, inputErrorMessage: '请填写至少5字核对依据' },
@@ -405,12 +405,12 @@ async function saveAllocation() {
 }
 async function owner(row: HistoryRow) {
   try {
-    const code = await ElMessageBox.prompt(
+    const code = await feedbackDialog.prompt(
       '填写已核实的、实际回款时门店业务员的员工编码。不能直接使用现在的负责人。',
       '回款业绩人员',
     )
-    const name = await ElMessageBox.prompt('填写该员工姓名', '员工姓名')
-    const proof = await ElMessageBox.prompt('填写门店转交生效记录或原回款归属证据', '归属依据', {
+    const name = await feedbackDialog.prompt('填写该员工姓名', '员工姓名')
+    const proof = await feedbackDialog.prompt('填写门店转交生效记录或原回款归属证据', '归属依据', {
       inputPattern: /.{5,1000}/,
     })
     await action('receipt-owner', {

@@ -22,7 +22,7 @@
 import { computed, onErrorCaptured, provide, ref, watch } from 'vue'
 import { routeLocationKey, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { isPageRenderFailure } from '@/utils/page-error'
-import { publishRequestFailure } from '@/utils/request-feedback'
+import { publishRequestFailure } from '@/utils/feedback-state'
 import { workspaceMediaVisibilityKey } from '@/utils/background-media'
 
 const props = defineProps<{

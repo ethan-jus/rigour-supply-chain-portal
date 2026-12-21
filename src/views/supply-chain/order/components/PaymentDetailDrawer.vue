@@ -91,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import { onMounted as onPaymentMounted } from 'vue'
 import { loadPaymentDictionaries, paymentConfirmationLabel } from '@/utils/order-register-status'
 onPaymentMounted(() => { void loadPaymentDictionaries() })
@@ -169,12 +170,6 @@ watch(
   { immediate: true },
 )
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped>

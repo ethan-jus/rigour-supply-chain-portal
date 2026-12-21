@@ -72,9 +72,8 @@
 <script setup lang="ts">
 import ErpRecordDrawer from './ErpRecordDrawer.vue'
 import { ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getErpSupplierProfile, type ErpSupplierProfileView } from '@/api/core/erp-internal'
-import { errorMessage } from '@/api/core/error'
 const visible = defineModel<boolean>({ default: false }),
   props = defineProps<{ supplierId?: string }>()
 const supplier = ref<ErpSupplierProfileView>(),
@@ -90,7 +89,7 @@ async function load() {
     const row = await getErpSupplierProfile(props.supplierId)
     if (token === request) supplier.value = row
   } catch (reason) {
-    if (token === request) ElMessage.error(errorMessage(reason, '供应商详情加载失败'))
+    if (token === request) toast.error(reason, '供应商详情加载失败')
   } finally {
     if (token === request) loading.value = false
   }

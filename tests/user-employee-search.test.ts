@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { defineComponent, h } from 'vue'
 import UserView from '@/views/supply-chain/settings/UserView.vue'
 import { supplyAccessApi, type SupplyEmployee } from '@/api/core/supply-settings'
@@ -42,7 +43,7 @@ const options = () => wrapper.findAll('.employee-option').map(o => o.text())
 
 beforeEach(async () => {
   vi.clearAllMocks()
-  vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'error').mockImplementation(() => ({ close: vi.fn() }))
   vi.mocked(supplyAccessApi.members).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 })
   vi.mocked(supplyAccessApi.memberRoles).mockResolvedValue([])
   vi.mocked(supplyAccessApi.references).mockResolvedValue([])

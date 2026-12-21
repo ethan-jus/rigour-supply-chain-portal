@@ -345,7 +345,8 @@ import PayrollComponentView from './PayrollComponentView.vue'
 import EmployeeCityScopeFields from './components/EmployeeCityScopeFields.vue'
 import type { HrEmployeeCityScopeCommand } from '@/api/core/hr/models/HrEmployeeCityScopeCommand'
 import { isCityManagerPosition, payrollCategories } from '@/utils/hr-payroll-profile'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   getHrEmployee,
   getHrPositions,
@@ -592,7 +593,7 @@ async function save() {
   }
   try {
     if (props.record?.employmentStatus === 'ACTIVE' && form.employmentStatus !== 'ACTIVE')
-      await ElMessageBox.confirm('员工离职后，关联业务账号将失去访问资格。', '确认员工状态变更', {
+      await feedbackDialog.confirm('员工离职后，关联业务账号将失去访问资格。', '确认员工状态变更', {
         type: 'warning',
       })
     saving.value = true
@@ -618,7 +619,7 @@ async function save() {
     })
     visible.value = false
     emit('saved')
-    ElMessage.success('员工档案已保存')
+    toast.success('员工档案已保存')
   } catch (e) {
     if (e !== 'cancel' && e !== 'close')
       saveError.value = e instanceof Error ? e.message : '员工保存失败'

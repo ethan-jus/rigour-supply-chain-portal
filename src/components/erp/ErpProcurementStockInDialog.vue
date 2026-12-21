@@ -90,8 +90,7 @@
 </template>
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { errorMessage } from '@/api/core/error'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   getProcurementOrders,
   getProcurementOrder,
@@ -142,7 +141,7 @@ async function search(keyword: string) {
         (o) => !o.sourceSystemCode && ['SUBMITTED', 'PARTIAL_IN'].includes(o.statusCode),
       )
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '可入库采购单加载失败'))
+    toast.error(reason, '可入库采购单加载失败')
   } finally {
     if (token === searchToken) searching.value = false
   }
@@ -159,7 +158,7 @@ async function selectOrder(id: string) {
       lines.value = data.lines.map((l) => ({ ...l, receiptQuantity: undefined }))
     }
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '采购单加载失败'))
+    toast.error(reason, '采购单加载失败')
   } finally {
     if (token === detailToken) loading.value = false
   }
@@ -186,7 +185,7 @@ async function save() {
   if (!detail.value) return
   const selected = lines.value.filter((l) => (l.receiptQuantity || 0) > 0)
   if (!selected.length) {
-    ElMessage.warning('请填写至少一项本次入库数量')
+    toast.warning('请填写至少一项本次入库数量')
     return
   }
   saving.value = true
@@ -204,9 +203,9 @@ async function save() {
     })
     visible.value = false
     emit('saved')
-    ElMessage.success('采购入库成功')
+    toast.success('采购入库成功')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '入库失败，请刷新采购单后重试'))
+    toast.error(reason, '入库失败，请刷新采购单后重试')
   } finally {
     saving.value = false
   }

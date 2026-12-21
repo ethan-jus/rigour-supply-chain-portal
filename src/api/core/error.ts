@@ -44,7 +44,8 @@ export function errorMessage(reason: unknown, fallback: string): string {
   const details = Array.isArray(failure.details)
     ? failure.details.map(detail => detail?.message).filter(Boolean).join('；') : ''
   if (details && ['VALIDATION_ERROR', 'VALIDATION_FAILED'].includes(failure.code || '')) return details
-  return failure.code ? getErrorMessage(failure.code, failure.message || fallback) : failure.message || fallback
+  const text = typeof failure.message === 'string' && failure.message.trim() ? failure.message : fallback
+  return failure.code ? getErrorMessage(failure.code, text) : text
 }
 
 const HTTP_ERRORS: Record<number, [string, string]> = {

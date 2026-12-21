@@ -2,7 +2,6 @@
   <section v-loading="loading" class="field-policy" aria-label="签到与轨迹规则">
     <div class="policy-toolbar"><el-select v-if="choices.length" v-model="selectedCode" aria-label="当前外勤规则" :disabled="saving" @change="resetForm"><el-option v-for="row in choices" :key="row.policy.policyCode" :value="row.policy.policyCode" :label="row.policy.policyName" /></el-select><el-tag v-if="selected" effect="plain">v{{ selected.versionNo }} · {{ scheduled ? '待生效' : '已发布' }}</el-tag><el-button :disabled="saving" @click="reload">刷新</el-button></div>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-    <el-alert v-if="notice" :title="notice" type="success" :closable="false" />
     <p v-if="form && !selected" class="initial-note">配置首个作业日与轨迹规则，发布后开始生效。</p>
     <el-form v-if="form" class="policy-form" :disabled="!canPublish || saving" label-position="top" @submit.prevent="publish">
       <div class="identity-row"><el-form-item label="规则名称"><el-input v-model="form.policyName" maxlength="128" aria-label="规则名称" /></el-form-item><el-form-item label="适用范围"><el-select v-model="form.scopeType" aria-label="适用范围" @change="changeScope"><el-option label="全部销售" value="ALL" /><el-option label="指定团队" value="TEAM" /><el-option v-if="originalScope" :label="originalScopeLabel" :value="originalScope" /></el-select></el-form-item><el-form-item v-if="form.scopeType === 'TEAM'" label="销售团队"><el-select v-model="form.scopeId" filterable aria-label="销售团队" placeholder="选择销售团队"><el-option v-for="team in teams" :key="team.id" :value="team.id" :label="team.name" /></el-select></el-form-item></div>
@@ -26,13 +25,14 @@
   </section>
 </template>
 <script setup lang="ts">
+import { toast } from '@/utils/feedback'
 import { computed, onMounted, ref } from 'vue'
 import { salesFieldPolicyApi, type FieldPolicy, type FieldPolicyVersion, type PunchPhotoRule } from '@/api/core/sales-field-policy'
 import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const rows = ref<FieldPolicyVersion[]>([]), selectedCode = ref(''), form = ref<FieldPolicy | null>(null)
 const teams = ref<{ id: string; name: string }[]>([])
-const loading = ref(false), saving = ref(false), error = ref(''), notice = ref('')
+const loading = ref(false), saving = ref(false), error = ref('')
 const choices = computed(() => { const latest = new Map<string, FieldPolicyVersion>(); for (const row of rows.value) if ((latest.get(row.policy.policyCode)?.versionNo ?? 0) < row.versionNo) latest.set(row.policy.policyCode, row); return [...latest.values()] })
 const selected = computed(() => choices.value.find(row => row.policy.policyCode === selectedCode.value))
 const photoRule = ref<PunchPhotoRule | null>(null)
@@ -55,7 +55,7 @@ function initialPolicy(): FieldPolicy {
     adjustmentDeadlineHours: 24, locationEnabled: true, locationSampleIntervalSeconds: 5, locationUploadIntervalSeconds: 60, minimumLocationAccuracyMeters: 100,
     offlineUploadDeadlineMinutes: 120, scopeType: 'ALL', scopeId: null, publish: true, expectedVersion: 0 }
 }
-function resetForm() { photoRule.value = selected.value?.punchPhotos ? { ...selected.value.punchPhotos } : null; form.value = selected.value ? { ...selected.value.policy } : rows.value.length === 0 && canPublish.value ? initialPolicy() : null; error.value = ''; notice.value = '' }
+function resetForm() { photoRule.value = selected.value?.punchPhotos ? { ...selected.value.punchPhotos } : null; form.value = selected.value ? { ...selected.value.policy } : rows.value.length === 0 && canPublish.value ? initialPolicy() : null; error.value = '' }
 function changeScope() { if (form.value) form.value.scopeId = form.value.scopeType === originalScope.value ? selected.value!.policy.scopeId : null }
 async function reload() {
   loading.value = true; error.value = ''
@@ -65,20 +65,20 @@ async function reload() {
 }
 async function savePhotoRule() {
   if (!selected.value || !photoRule.value || !canPublish.value || !photoDirty.value || saving.value) return
-  saving.value = true; savingPhoto.value = true; error.value = ''; notice.value = ''
+  saving.value = true; savingPhoto.value = true; error.value = ''
   const code = selected.value.policy.policyCode
   try {
     const rule = await salesFieldPolicyApi.savePunchPhotos(code, { ...photoRule.value })
     rows.value.filter(row => row.policy.policyCode === code).forEach(row => { row.punchPhotos = rule })
     photoRule.value = { ...rule }
-    notice.value = '拍照要求已保存，将用于下一次打卡。'
+    toast.success('拍照要求已保存，将用于下一次打卡。')
   } catch (cause) { error.value = cause instanceof Error ? cause.message : '拍照要求保存失败，请重试' }
   finally { saving.value = false; savingPhoto.value = false }
 }
 async function publish() {
   if (!form.value || !canPublish.value || !dirty.value || !valid.value || ambiguousScope.value || saving.value) return
-  saving.value = true; error.value = ''; notice.value = ''
-  try { const firstPublication = !selected.value; const result = await salesFieldPolicyApi.publish({ ...form.value }); await reload(); notice.value = `已发布 v${result.versionNo}，${firstPublication ? '立即生效' : '从下一个作业日生效'}。` }
+  saving.value = true; error.value = ''
+  try { const firstPublication = !selected.value; const result = await salesFieldPolicyApi.publish({ ...form.value }); await reload(); toast.success(`已发布 v${result.versionNo}，${firstPublication ? '立即生效' : '从下一个作业日生效'}。`) }
   catch (cause) { error.value = cause instanceof Error ? cause.message : '发布失败，请重试' }
   finally { saving.value = false }
 }

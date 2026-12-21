@@ -187,7 +187,7 @@ import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import {
   createCrmCustomerArea,
@@ -285,7 +285,7 @@ async function loadRows() {
       expandAll()
     } else pageData.value = await getCrmCustomerTypes(params)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, `${pageConfig.value.title}加载失败`))
+    toast.error(reason, `${pageConfig.value.title}加载失败`)
   } finally {
     loading.value = false
   }
@@ -354,15 +354,15 @@ async function saveArea() {
   try {
     if (editingAreaId.value) {
       await updateCrmCustomerArea(editingAreaId.value, command)
-      ElMessage.success('区域/城市已保存')
+      toast.success('区域/城市已保存')
     } else {
       await createCrmCustomerArea(command)
-      ElMessage.success('区域/城市已新增')
+      toast.success('区域/城市已新增')
     }
     editorVisible.value = false
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '区域/城市保存失败'))
+    toast.error(reason, '区域/城市保存失败')
   } finally {
     saving.value = false
   }
@@ -370,7 +370,7 @@ async function saveArea() {
 
 async function deleteArea(row: CrmDictionaryView) {
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除「${row.name}」？存在下级或已被客户引用时后端会拒绝删除。`,
       '删除区域/城市',
       {
@@ -380,17 +380,16 @@ async function deleteArea(row: CrmDictionaryView) {
       },
     )
     await deleteCrmCustomerArea(row.id, Number(row.revision ?? 0))
-    ElMessage.success('区域/城市已删除')
+    toast.success('区域/城市已删除')
     await loadRows()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, '区域/城市删除失败'))
+    toast.error(reason, '区域/城市删除失败')
   }
 }
 
 function buildAreaCommand(): CrmCustomerAreaCommand | null {
   if (!areaForm.areaName.trim()) {
-    ElMessage.warning('请输入区域/城市名称')
+    toast.warning('请输入区域/城市名称')
     return null
   }
   return {
@@ -420,12 +419,6 @@ function empty(value: string | null | undefined) {
 
 const formatTime = displayDateTime
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

@@ -13,7 +13,8 @@ import 'misans/lib/Normal/MiSans-Regular.min.css'
 import 'misans/lib/Normal/MiSans-Demibold.min.css'
 import 'misans/lib/Normal/MiSans-Bold.min.css'
 import './assets/styles/index.scss'
-import { publishRequestFailure } from '@/utils/request-feedback'
+import { ApiError } from '@/api/core/error'
+import { publishRequestFailure } from '@/utils/feedback-state'
 
 import { applyDisplay, readDisplay } from '@/utils/display-preferences'
 
@@ -22,7 +23,7 @@ const app = createApp(App)
 const pinia = createPinia()
 app.config.errorHandler = (error) => {
   console.error('页面操作异常', error instanceof Error ? error.name : 'UnknownError')
-  publishRequestFailure({ message: '页面操作发生异常，请重试；若仍失败，请联系管理员。' })
+  publishRequestFailure(error instanceof ApiError ? error : { message: '页面操作发生异常，请重试。若仍失败，请联系管理员。' })
 }
 window.addEventListener('unhandledrejection', event => publishRequestFailure(event.reason))
 

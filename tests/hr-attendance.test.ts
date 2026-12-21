@@ -207,7 +207,7 @@ describe('一期考勤', () => {
     await click('撤销确认')
     const prompt = new DOMWrapper(document.body.querySelector('.el-message-box')!)
     await prompt.get('textarea').setValue('按调整后的考勤日历重新核定')
-    await prompt.get('button.el-button--primary').trigger('click')
+    await prompt.get('button.el-button--danger').trigger('click')
     await flushPromises()
     expect(api.reopenAttendanceRecord).toHaveBeenCalledWith(
       '2026-09',
@@ -705,11 +705,11 @@ describe('一期考勤', () => {
     await flushPromises()
     const prompt = new DOMWrapper(document.body.querySelector('.el-message-box')!)
     expect(prompt.text()).toContain('相关工资需重新核算确认后再发放')
-    await prompt.get('button.el-button--primary').trigger('click')
+    await prompt.get('button.el-button--danger').trigger('click')
     await flushPromises()
     expect(api.reopenAttendanceRecord).not.toHaveBeenCalled()
     await prompt.get('textarea').setValue('重新核对缺卡次数')
-    await prompt.get('button.el-button--primary').trigger('click')
+    await prompt.get('button.el-button--danger').trigger('click')
     await flushPromises()
     expect(api.reopenAttendanceRecord).toHaveBeenCalledWith(
       '2026-09',

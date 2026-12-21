@@ -107,7 +107,8 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { coefficientModeOptions, payrollRatePercent } from '@/utils/payroll-rule-options'
-import { ElMessage, formContextKey } from 'element-plus'
+import { formContextKey } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import 'element-plus/theme-chalk/el-message.css'
 import type { PayrollMetricStep } from '@/api/core/payroll-scheme/models/PayrollMetricStep'
 import {
@@ -125,25 +126,25 @@ const editingDisabled = computed(() => props.disabled || form?.disabled || false
 function copyIntervals() {
   if (!steps.value.length) return
   copyPayrollIntervalGroup(steps.value)
-  ElMessage.success(`整组区间已复制（${steps.value.length}个），可切换指标或角色后粘贴。`)
+  toast.success(`整组区间已复制（${steps.value.length}个），可切换指标或角色后粘贴。`)
 }
 function pasteIntervals() {
   if (editingDisabled.value) return
   const copied = readCopiedPayrollIntervalGroup()
   if (!copied) return
   steps.value = copied
-  ElMessage.success(`整组区间已粘贴（${copied.length}个），保存规则后生效。`)
+  toast.success(`整组区间已粘贴（${copied.length}个），保存规则后生效。`)
 }
 function copyRow(row: PayrollMetricStep) {
   copyPayrollInterval(row)
-  ElMessage.success('本行区间已复制，可新增区间后点击“粘贴到本行”。')
+  toast.success('本行区间已复制，可新增区间后点击“粘贴到本行”。')
 }
 function pasteRow(target: PayrollMetricStep) {
   if (editingDisabled.value) return
   const copied = readCopiedPayrollInterval()
   if (!copied || !steps.value.includes(target)) return
   steps.value = steps.value.map((row) => (row === target ? copied : row))
-  ElMessage.success('本行区间已粘贴，仅覆盖当前行，保存规则后生效。')
+  toast.success('本行区间已粘贴，仅覆盖当前行，保存规则后生效。')
 }
 const percent = (value: number | null) => payrollRatePercent(value) ?? undefined
 const rate = (value: number | undefined | null) => (value == null ? null : value / 100)

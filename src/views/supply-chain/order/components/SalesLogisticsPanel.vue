@@ -89,7 +89,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getSalesLogistics, type SalesLogisticsContext } from '@/api/core/sales-logistics'
 import { getTransport, type TransportDetail } from '@/api/core/transport-records'
 import {
@@ -170,7 +170,7 @@ async function view(id: string) {
     detail.value = await getTransport(id)
     opened.value = true
   } catch (e) {
-    ElMessage.error(errorMessage(e, '运输详情加载失败'))
+    toast.error(e, '运输详情加载失败')
   }
 }
 async function changed() {

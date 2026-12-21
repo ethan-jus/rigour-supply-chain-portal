@@ -182,13 +182,12 @@
 import ErpRecordDrawer from './ErpRecordDrawer.vue'
 import ErpProcurementContractLink from './ErpProcurementContractLink.vue'
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   getProcurementOrder,
   type ProcurementOrderDetail,
   type ProcurementOrderLine,
 } from '@/api/core/erp-documents'
-import { errorMessage } from '@/api/core/error'
 import { businessDictionaryLabel, loadBusinessDictionaries } from '@/utils/business-dictionary'
 import { procurementPayable } from '@/utils/procurement'
 const visible = defineModel<boolean>({ default: false }),
@@ -224,7 +223,7 @@ async function load() {
     const data = await getProcurementOrder(props.orderId)
     if (token === request) order.value = data
   } catch (reason) {
-    if (token === request) ElMessage.error(errorMessage(reason, '采购订单加载失败'))
+    if (token === request) toast.error(reason, '采购订单加载失败')
   } finally {
     if (token === request) loading.value = false
   }

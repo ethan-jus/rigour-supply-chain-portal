@@ -412,7 +412,8 @@ import {
   watch,
 } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { type TableInstance } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { ArrowDown } from '@element-plus/icons-vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
@@ -690,7 +691,7 @@ async function open(r: CostRecord, mode: boolean, section = '') {
     editorKey.value++
     editorOpen.value = true
   } catch (e) {
-    ElMessage.error(errorMessage(e, '运输记录加载失败'))
+    toast.error(e, '运输记录加载失败')
   }
 }
 const view = (r: CostRecord) => open(r, true),
@@ -716,10 +717,10 @@ async function reconcileShipmentOrders() {
       editorKey.value++
     }
     const count = displayedOrderNumbers(updated.record, updated.platform, updated.shipments).length
-    ElMessage.success(`发货关联核对完成，当前关联 ${count} 个业务单号`)
+    toast.success(`发货关联核对完成，当前关联 ${count} 个业务单号`)
     await load()
   } catch (e) {
-    if (!disposed) ElMessage.error(errorMessage(e, '补齐发货关联失败'))
+    if (!disposed) toast.error(e, '补齐发货关联失败')
   } finally {
     reconcilingShipmentOrders.value = false
   }
@@ -727,7 +728,7 @@ async function reconcileShipmentOrders() {
 async function act(row: CostRecord, action: 'void' | 'delete') {
   try {
     const label = { void: '作废', delete: '删除' }[action]
-    const answer = await ElMessageBox.prompt(
+    const answer = await feedbackDialog.prompt(
       `${label}该运输记录，请填写原因。`,
       `${label}运输记录`,
       {
@@ -740,7 +741,7 @@ async function act(row: CostRecord, action: 'void' | 'delete') {
       },
     )
     await changeCostStatus('logistics', row, action, answer.value || '')
-    ElMessage.success(`已${label}`)
+    toast.success(`已${label}`)
     table.value?.clearSelection()
     await load()
     if (editorOpen.value && active.value?.record.id === row.id) {
@@ -748,7 +749,7 @@ async function act(row: CostRecord, action: 'void' | 'delete') {
       else await open(row, true)
     }
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(errorMessage(e, '操作失败'))
+    toast.error(e, '操作失败')
   }
 }
 const batchVoiding = ref(false)
@@ -760,7 +761,7 @@ async function voidSelected() {
   let done = 0
   const failed: string[] = []
   try {
-    const answer = await ElMessageBox.prompt(
+    const answer = await feedbackDialog.prompt(
       `作废选中的 ${targets.length} 笔运输记录，请填写原因。`,
       '作废运输记录',
       {
@@ -783,13 +784,13 @@ async function voidSelected() {
     table.value?.clearSelection()
     await load()
     if (failed.length)
-      ElMessageBox.alert(
+      feedbackDialog.alert(
         `已作废 ${done} 笔，${failed.length} 笔未完成。${failed.slice(0, 5).join('；')}`,
         '处理结果',
       )
-    else ElMessage.success(`已作废 ${done} 笔运输记录`)
+    else toast.success(`已作废 ${done} 笔运输记录`)
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(errorMessage(e, '操作未完成，请刷新核对'))
+    toast.error(e, '操作未完成，请刷新核对')
   } finally {
     batchVoiding.value = false
   }
@@ -874,7 +875,7 @@ async function finishSync(run: HuolalaRun) {
         editorKey.value++
       }
     } catch (e) {
-      ElMessage.warning(errorMessage(e, '列表已更新，当前详情刷新失败，请重新打开'))
+      toast.warning(errorMessage(e, '列表已更新，当前详情刷新失败，请重新打开'))
     }
   }
 }
@@ -962,7 +963,7 @@ async function openImport() {
     ])
     importReady.value = true
   } catch (e) {
-    ElMessage.error(errorMessage(e, '档案加载失败'))
+    toast.error(e, '档案加载失败')
   }
 }
 async function generated(id: string) {

@@ -1106,7 +1106,7 @@ import CrmPoolPolicyEditor from './CrmPoolPolicyEditor.vue'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   List,
   MapLocation,
@@ -1472,9 +1472,9 @@ async function viewLeadResult(lead: StoreLead) {
       await navigateStore(target, lead.resultStoreId)
       return
     }
-    ElMessage.warning('门店已入库，当前归属或地区不在您的查看权限内')
+    toast.warning('门店已入库，当前归属或地区不在您的查看权限内')
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '请求失败，请稍后重试')
   } finally {
     resultLoading.value = ''
   }
@@ -1653,7 +1653,7 @@ async function reload() {
       try {
         await openDetail(route.query.storeId)
       } catch (e) {
-        ElMessage.warning(message(e))
+        toast.warning(message(e))
       }
     }
     const dictionaryGeneration = loadGeneration
@@ -1702,11 +1702,11 @@ async function claim(row: StoreRow) {
   try {
     await crmStoreApi.claim(row.id, row.revision, request)
     claimRequests.delete(row.id)
-    ElMessage.success('已认领，可在我的客户中查看')
+    toast.success('已认领，可在我的客户中查看')
     detailOpen.value = false
     await search()
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '请求失败，请稍后重试')
     await loadRows()
   } finally {
     pendingId.value = ''
@@ -1736,7 +1736,7 @@ async function openDetail(row: StoreRow | string) {
     if (generation === detailGeneration) {
       selected.value = null
       detailOpen.value = false
-      ElMessage.error(message(e))
+      toast.error(e, '请求失败，请稍后重试')
     }
   } finally {
     if (generation === detailGeneration) detailLoading.value = false
@@ -1760,7 +1760,7 @@ async function loadHistory() {
       if (generation === detailGeneration) events.value = result
     }
   } catch (e) {
-    ElMessage.error(message(e))
+    toast.error(e, '请求失败，请稍后重试')
   } finally {
     if (generation === detailGeneration) detailLoading.value = false
   }
@@ -1772,7 +1772,7 @@ async function invalidateVisit(visit: StoreVisit) {
   if (!row || invalidatingVisit.value || !can('crm:store:visit-review')) return
   invalidatingVisit.value = visit.id
   try {
-    await ElMessageBox.prompt('该拜访将不再计入有效次数，销售可对此申诉。', '标记拜访无效', {
+    await feedbackDialog.prompt('该拜访将不再计入有效次数，销售可对此申诉。', '标记拜访无效', {
       inputType: 'textarea', inputPlaceholder: '请填写无效原因',
       confirmButtonText: '标记无效', cancelButtonText: '取消',
       inputValidator: value => (!!value?.trim() && value.trim().length <= 1000) || '请填写1000字以内的无效原因',
@@ -1783,25 +1783,25 @@ async function invalidateVisit(visit: StoreVisit) {
         try {
           await crmStoreApi.invalidateVisit(row.id, visit, instance.inputValue.trim())
           done()
-        } catch (error) { ElMessage.error(message(error)) }
+        } catch (error) { toast.error(error, '请求失败，请稍后重试') }
         finally { instance.confirmButtonLoading = false }
       },
     })
-    ElMessage.success('已标记为无效')
+    toast.success('已标记为无效')
     await Promise.all([loadHistory(), loadRows()])
     const detail = await crmStoreApi.detail(row.id, effectiveView.value)
     if (selected.value?.id === row.id) selected.value = detail
   } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error(message(error))
+    toast.error(error, '请求失败，请稍后重试')
   } finally { invalidatingVisit.value = '' }
 }
 
 async function copy(value: string) {
   try {
     await navigator.clipboard.writeText(value)
-    ElMessage.success('已复制')
+    toast.success('已复制')
   } catch {
-    ElMessage.warning('复制失败，请手动选择复制')
+    toast.warning('复制失败，请手动选择复制')
   }
 }
 const offersOpen = ref(false)
@@ -1812,19 +1812,19 @@ async function showOffers() {
 }
 async function acceptTransfer(item: TransferOffer) {
   await crmStoreApi.accept(item)
-  ElMessage.success('已接收，可在我的客户中查看')
+  toast.success('已接收，可在我的客户中查看')
   await showOffers()
   await search()
 }
 async function offerTransfer(row: StoreRow) {
-  const answer = await ElMessageBox.prompt(
+  const answer = await feedbackDialog.prompt(
     '对方在「待我接收」确认后生效。重新指定会替换原交接，留空提交可撤回。', '交接给同事',
     { inputPlaceholder: '请输入接收人的员工编码', confirmButtonText: '确认', cancelButtonText: '取消' },
   ).catch(() => null)
   if (!answer) return
   const target = answer.value?.trim() || null
   await crmStoreApi.offer(row,target)
-  ElMessage.success(target ? '交接已发起，等待同事接收' : '已撤回交接')
+  toast.success(target ? '交接已发起，等待同事接收' : '已撤回交接')
   detailOpen.value = false
   await search()
 }
@@ -1838,7 +1838,7 @@ function setHandoverRows(items: StoreRow[]) {
 async function handover() {
   if (handingOver.value || !canHandover.value || !handoverRows.value.length) return
   const items = handoverRows.value.slice()
-  const answer = await ElMessageBox.prompt(
+  const answer = await feedbackDialog.prompt(
     `将 ${items.length} 家客户释放到公海，其他销售可认领。保留订单和拜访历史。`,
     '客户交接', { inputPlaceholder: '交接原因', confirmButtonText: '确认释放', cancelButtonText: '取消',
       inputValidator: (v) => (!!v?.trim() && v.trim().length <= 500) || '请填写500字以内的交接原因' },
@@ -1851,22 +1851,22 @@ async function handover() {
       try { await crmStoreApi.handover(row, answer.value.trim()) }
       catch { failed.push(row.name) }
     }
-    if (failed.length) ElMessage.warning(`已释放 ${items.length - failed.length} 家，${failed.length} 家未确认，请刷新核对（${failed.slice(0,3).join('、')}）`)
-    else ElMessage.success(`已释放 ${items.length} 家客户到公海`)
+    if (failed.length) toast.warning(`已释放 ${items.length - failed.length} 家，${failed.length} 家未确认，请刷新核对（${failed.slice(0,3).join('、')}）`)
+    else toast.success(`已释放 ${items.length} 家客户到公海`)
     await search()
   } finally { handingOver.value = false }
 }
 async function addAlias(row: StoreRow) {
-  const answer = await ElMessageBox.prompt('销售可用别名搜索此门店，正式店名保持不变。','添加搜索别名',{
+  const answer = await feedbackDialog.prompt('销售可用别名搜索此门店，正式店名保持不变。','添加搜索别名',{
     inputValidator: (v) => (!!v?.trim() && v.trim().length <= 100) || '请填写100字以内的门店别名',
   }).catch(() => null)
   if (!answer) return
   await crmStoreApi.alias(row,answer.value.trim())
-  ElMessage.success('搜索别名已保存')
+  toast.success('搜索别名已保存')
 }
 async function release(row: StoreRow) {
   try {
-    const { value } = await ElMessageBox.prompt(
+    const { value } = await feedbackDialog.prompt(
       '释放后门店进入公海，原归属人按认领时规则进入冷却期；拜访、成交和跟进历史保留。',
       '释放到公海',
       {
@@ -1878,11 +1878,11 @@ async function release(row: StoreRow) {
       },
     )
     await crmStoreApi.release(row.id, row.revision, value)
-    ElMessage.success('已释放到公海，本人按原规则进入认领冷却期')
+    toast.success('已释放到公海，本人按原规则进入认领冷却期')
     detailOpen.value = false
     await search()
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e))
+    toast.error(e, '请求失败，请稍后重试')
   }
 }
 const leadPage = ref(1),
@@ -1955,7 +1955,7 @@ async function onStorefrontReviewRequested(lead: StoreLead) {
 }
 async function onLeadReviewed() {
   reviewing.value = null
-  ElMessage.success('审核完成')
+  toast.success('审核完成')
   await loadLeads()
 }
 const createOpen = ref(false),
@@ -1999,7 +1999,7 @@ async function navigateStore(target: StoreView, id?: string) {
       try {
         await openDetail(id)
       } catch (e) {
-        ElMessage.warning(message(e))
+        toast.warning(message(e))
       }
     }
     return
@@ -2010,7 +2010,7 @@ const statusEditing = ref<StoreRow | null>(null)
 async function onStatusSaved() {
   const changed = statusEditing.value
   statusEditing.value = null
-  ElMessage.success('经营状态已更新，变更记录已保存')
+  toast.success('经营状态已更新，变更记录已保存')
   if (changed && detailOpen.value && selected.value?.id === changed.id) {
     if (view.value === 'MINE') detailOpen.value = false
     else await openDetail(changed)
@@ -2026,21 +2026,21 @@ async function changeArchive(row: StoreRow | null, restore: boolean) {
   try {
     const { business } = await crmStoreApi.deletionImpact(row.id)
     if (!restore && business.length) {
-      await ElMessageBox.alert(`「${row.name}」涉及${business.join('、')}，请先核对关联业务。`, '暂不能删除')
+      await feedbackDialog.alert(`「${row.name}」涉及${business.join('、')}，请先核对关联业务。`, '暂不能删除')
       return
     }
     const impact = restore ? '恢复后可在正常名录中查到。' : '未发现关联业务。删除后将从正常名录和销售作业入口移除，可在名录筛选「已删除」后恢复。'
-    const { value } = await ElMessageBox.prompt(`「${row.name}」${impact}请填写原因。`, action, {
+    const { value } = await feedbackDialog.prompt(`「${row.name}」${impact}请填写原因。`, action, {
       inputType: 'textarea', inputValidator: (v: string) => (!!v?.trim() && v.trim().length <= 500) || '请填写 1 至 500 字原因',
       confirmButtonText: action,
     })
     await crmStoreApi.archive(row, restore, value.trim())
     editing.value = null
     detailOpen.value = false
-    ElMessage.success(restore ? '门店已恢复' : '门店已删除')
+    toast.success(restore ? '门店已恢复' : '门店已删除')
     await search()
   } catch (e) {
-    if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e))
+    toast.error(e, '请求失败，请稍后重试')
   } finally { changingArchive.value = false }
 }
 function openEdit(row: StoreRow) {

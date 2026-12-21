@@ -303,6 +303,7 @@
 </template>
 
 <script setup lang="ts">
+import { errorMessage } from '@/api/core/error'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { displayDateTime } from '@/utils/business-date'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
@@ -311,7 +312,7 @@ import HistoryOrderReview from '@/components/supply/HistoryOrderReview.vue'
 import type { DhbPageScope } from '@/api/core/dhb-page-sync'
 
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { Check, Refresh } from '@element-plus/icons-vue'
 import {
   createDhbManualResolution,
@@ -575,7 +576,7 @@ async function loadIssueWorkbench() {
       activeIssueGroupKey.value = ALL_ISSUE_GROUPS
     }
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '订货宝待处理闭环加载失败'))
+    toast.error(reason, '订货宝待处理闭环加载失败')
   } finally {
     issueLoading.value = false
   }
@@ -605,7 +606,7 @@ async function loadCandidateReceipts(issue: IssueItemWithAction) {
     }
     receiptDetails.value = { ...receiptDetails.value, ...nextDetails }
   } catch (reason) {
-    ElMessage.warning(errorMessage(reason, '候选入库单详情加载失败，可继续按候选单号裁决'))
+    toast.warning(errorMessage(reason, '候选入库单详情加载失败，可继续按候选单号裁决'))
   }
 }
 
@@ -613,11 +614,11 @@ async function submitManualResolution() {
   const issue = selectedIssue.value
   if (!issue) return
   if (!issue.connectorId) {
-    ElMessage.warning('当前异常缺少连接器ID，不能保存裁决')
+    toast.warning('当前异常缺少连接器ID，不能保存裁决')
     return
   }
   if (!selectedReceiptId.value) {
-    ElMessage.warning('请先选择正确的订货宝入库单')
+    toast.warning('请先选择正确的订货宝入库单')
     return
   }
   resolutionSubmitting.value = true
@@ -637,10 +638,10 @@ async function submitManualResolution() {
       reason: resolutionReason.value.trim() || '人工确认调拨出库与入库关系',
     })
     resolutionDialogVisible.value = false
-    ElMessage.success('人工裁决已保存')
+    toast.success('人工裁决已保存')
     await replayIssue(issue)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '人工裁决保存失败'))
+    toast.error(reason, '人工裁决保存失败')
   } finally {
     resolutionSubmitting.value = false
   }
@@ -649,7 +650,7 @@ async function submitManualResolution() {
 async function replayIssue(issue: IssueItemWithAction) {
   const task = orderSyncTask(issue)
   if (!task) {
-    ElMessage.warning('未找到启用的订货宝 Order 同步任务，不能单对象重放')
+    toast.warning('未找到启用的订货宝 Order 同步任务，不能单对象重放')
     return
   }
   replayingSourceId.value = issue.sourceId
@@ -659,13 +660,13 @@ async function replayIssue(issue: IssueItemWithAction) {
       sourceId: issue.sourceId,
     })
     if (result.status === 'SUCCEEDED') {
-      ElMessage.success('单对象重放已完成')
+      toast.success('单对象重放已完成')
     } else {
-      ElMessage.warning(result.errorMessage || '单对象重放未完全成功，请查看同步日志')
+      toast.warning(result.errorMessage || '单对象重放未完全成功，请查看同步日志')
     }
     await loadIssueWorkbench()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '单对象重放失败'))
+    toast.error(reason, '单对象重放失败')
   } finally {
     replayingSourceId.value = ''
   }
@@ -724,14 +725,6 @@ function statusTag(
   return 'info'
 }
 
-function errorMessage(reason: unknown, fallback: string): string {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    const message = (reason as { message?: unknown }).message
-    if (typeof message === 'string' && message.trim()) return message
-  }
-  if (reason instanceof Error && reason.message) return reason.message
-  return fallback
-}
 
 onMounted(() => {
   void loadIssueWorkbench()

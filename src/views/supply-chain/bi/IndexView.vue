@@ -692,7 +692,7 @@ import {
   watch,
 } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   Aim,
   Close,
@@ -874,7 +874,7 @@ function openCityProductReport(row?: DetailRow) {
   productReportContext.value = {}
   if (row) {
     if (!row.code || !/^[1-9]\d*$/.test(row.code)) {
-      ElMessage.warning('该项尚未关联有效的ERP档案，请先核对商品关联')
+      toast.warning('该项尚未关联有效的ERP档案，请先核对商品关联')
       return
     }
     const field = (
@@ -1351,11 +1351,11 @@ async function triggerRefresh() {
     if (run.statusCode === 'SUCCESS' || run.upsertedCount > 0) {
       await refreshDashboard()
       await Promise.all([loadFilterOptions(), loadDataTrust()])
-      if (run.statusCode !== 'SUCCESS') ElMessage.warning(run.failureReason || '部分来源同步失败')
-      else ElMessage.success('同步完成')
-    } else ElMessage.warning(run.failureReason || '同步任务未完成')
+      if (run.statusCode !== 'SUCCESS') toast.warning(run.failureReason || '部分来源同步失败')
+      else toast.success('同步完成')
+    } else toast.warning(run.failureReason || '同步任务未完成')
   } catch (error) {
-    ElMessage.error(errorText(error, '数据同步失败'))
+    toast.error(errorText(error, '数据同步失败'))
   } finally {
     refreshing.value = false
   }
@@ -1371,7 +1371,7 @@ async function loadDashboard(source: Filters = filters) {
   if (!categoryFilterSupported.value && snapshot.productCategoryId) {
     snapshot.productCategoryId = ''
     filters.productCategoryId = ''
-    ElMessage.info('商品分类仅适用于商品、毛利和库存统计，当前专题已清除该条件')
+    toast.info('商品分类仅适用于商品、毛利和库存统计，当前专题已清除该条件')
   }
   loading.value = true
   errorMessage.value = ''
@@ -1554,7 +1554,7 @@ function openSection(target: CockpitSection, overrides: Record<string, string | 
   const collection = target === 'sales-collection'
   const accessiblePath = target === 'overview' ? '/supply-chain/bi' : `/supply-chain/bi/${collection ? 'sales' : target}`
   if (!navigationStore.hasPath('SUPPLY_CHAIN', accessiblePath)) {
-    ElMessage.warning('当前账号未获该专题访问权限')
+    toast.warning('当前账号未获该专题访问权限')
     return
   }
   detailVisible.value = false
@@ -1594,7 +1594,7 @@ function openCollectionScope(row: DetailRow, target: 'customer' | 'payment-risk'
 }
 function resolveRowScope(row: DetailRow) {
   const scope = drillScope(row, appliedFilters.value)
-  if (!scope) ElMessage.warning('该汇总尚未绑定有效城市或销售人员，请先补齐业务归属')
+  if (!scope) toast.warning('该汇总尚未绑定有效城市或销售人员，请先补齐业务归属')
   return scope
 }
 function periodRange(period?: string) {
@@ -1626,7 +1626,7 @@ function warnOrderScope() {
     appliedFilters.value.customerTypeCode ||
     appliedFilters.value.sourceSystemCode
   )
-    ElMessage.warning(
+    toast.warning(
       '订单明细仅沿用日期、城市、销售和具体商品条件；分类、客户类型、来源筛选以看板导出为准。',
     )
 }
@@ -1714,11 +1714,11 @@ function openDetailRow(row: DetailRow) {
       return
     }
     if (row.dimension === 'CATEGORY') {
-      ElMessage.info('该分类尚未绑定 ERP 分类档案')
+      toast.info('该分类尚未绑定 ERP 分类档案')
       return
     }
     if (row.dimension === 'BRAND') {
-      ElMessage.info('该品牌尚未绑定 ERP 品牌档案，暂不能查看品牌商品')
+      toast.info('该品牌尚未绑定 ERP 品牌档案，暂不能查看品牌商品')
       return
     }
     const code = String(row.code || '')
@@ -1803,7 +1803,7 @@ async function exportDetail() {
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : 'Excel导出失败，请重试')
+    toast.error(error, 'Excel导出失败，请重试')
   } finally {
     detailExporting.value = false
   }

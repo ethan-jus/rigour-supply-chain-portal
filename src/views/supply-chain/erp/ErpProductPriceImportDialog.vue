@@ -91,7 +91,7 @@
 <script setup lang="ts">
 import type { Row } from 'exceljs'
 import { ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { importErpCustomerTypePrices } from '@/api/core/erp-customer-type-price'
 import { getErpManagedProducts } from '@/api/core/erp-product'
 import {
@@ -136,7 +136,7 @@ async function ensureProducts() {
   try {
     products.value = await loadAllProducts()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '商品档案加载失败'))
+    toast.error(reason, '商品档案加载失败')
   }
 }
 
@@ -174,14 +174,14 @@ async function onFilePicked(event: Event) {
     const parsed = await parseFile(picked)
     if (!parsed.headers.length || !parsed.rows.length) {
       sheet.value = null
-      ElMessage.warning('没有读取到有效数据行')
+      toast.warning('没有读取到有效数据行')
       return
     }
     sheet.value = parsed
     mapping.value = autoMapColumns(parsed, props.customerTypes)
   } catch (reason) {
     sheet.value = null
-    ElMessage.error(errorMessage(reason, '文件解析失败，请使用 xlsx 或 csv 格式（xls 请另存为 xlsx）'))
+    toast.error(reason, '文件解析失败，请使用 xlsx 或 csv 格式（xls 请另存为 xlsx）')
   }
 }
 
@@ -209,14 +209,14 @@ async function parseFile(file: File): Promise<ParsedSheet> {
 async function runPreview() {
   if (!sheet.value) return
   if (mapping.value.productCodeColumn === null) {
-    ElMessage.warning('请先选择商品编码列')
+    toast.warning('请先选择商品编码列')
     return
   }
   previewing.value = true
   try {
     await ensureProducts()
     preview.value = matchImportRows(sheet.value, mapping.value, props.customerTypes, products.value ?? [])
-    if (!preview.value.items.length) ElMessage.warning('没有匹配到可导入的价格')
+    if (!preview.value.items.length) toast.warning('没有匹配到可导入的价格')
   } finally {
     previewing.value = false
   }
@@ -241,11 +241,11 @@ async function submitImport() {
       created += result.created
       updated += result.updated
     }
-    ElMessage.success(`导入完成：新增 ${created} 条，更新 ${updated} 条`)
+    toast.success(`导入完成：新增 ${created} 条，更新 ${updated} 条`)
     visible.value = false
     emit('imported')
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '导入失败'))
+    toast.error(reason, '导入失败')
   } finally {
     importing.value = false
   }
@@ -262,12 +262,6 @@ function reset() {
   preview.value = null
 }
 
-function errorMessage(reason: unknown, fallback: string): string {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

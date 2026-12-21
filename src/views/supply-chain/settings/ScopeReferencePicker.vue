@@ -19,7 +19,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   supplyAccessApi,
   type ScopeDimension,
@@ -53,7 +53,7 @@ watch(
     try {
       rows.value = await supplyAccessApi.references(dimension)
     } catch (e) {
-      ElMessage.error(e instanceof Error ? e.message : '范围目录加载失败')
+      toast.error(e, '范围目录加载失败')
     } finally {
       loading.value = false
     }

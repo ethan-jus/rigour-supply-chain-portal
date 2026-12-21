@@ -431,8 +431,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { inlineFailure } from '@/utils/feedback-state'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
-import { errorMessage } from '@/api/core/error'
 import { MEMBER_PASSWORD_HINT, memberPasswordError } from '@/utils/member-password'
 import { displayDateTime } from '@/utils/business-date'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -441,7 +441,7 @@ import CompactPagination from '@/components/supply/CompactPagination.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import DepartmentSidebar from '@/components/supply/DepartmentSidebar.vue'
 import type { ScopeReference } from '@/api/core/supply-settings'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   supplyAccessApi,
   supplySettingsApi,
@@ -485,7 +485,7 @@ async function previewPermissions(userId: string, action?: string) {
     permissionPreview.value = await supplySettingsApi.permissionPreview(userId, action)
     previewVisible.value = true
   } catch (e) {
-    error(e, '权限预览失败')
+    toast.error(e, '权限预览失败')
   }
 }
 const scopeName = (mode: string) =>
@@ -633,7 +633,7 @@ async function load() {
     if (request === listRequest) {
       rows.value = []
       total.value = 0
-      error(e, '用户加载失败')
+      toast.error(e, '用户加载失败')
     }
   } finally {
     if (request === listRequest) loading.value = false
@@ -670,7 +670,7 @@ async function searchAccounts(keyword: string) {
   try {
     accounts.value = await supplyAccessApi.accounts(keyword)
   } catch (e) {
-    error(e, '账号检索失败')
+    toast.error(e, '账号检索失败')
   } finally {
     accountLoading.value = false
   }
@@ -729,55 +729,57 @@ async function save() {
     await supplyAccessApi.saveMember(editingId.value, data)
     visible.value = false
     await Promise.all([load(), access.refresh()])
-    ElMessage.success('供应链用户已保存')
+    toast.success('供应链用户已保存')
   } catch (e) {
-    saveError.value = errorMessage(e, '用户保存失败，请重试')
+    saveError.value = inlineFailure(e, '用户保存失败，请重试')
   } finally {
     saving.value = false
   }
 }
 async function toggle(row: SupplyMember) {
   if (row.status !== 'ACTIVE' && !access.can('supply:user:assign-role')) {
-    ElMessage.warning('重新启用需具备分配角色权限')
+    toast.warning('重新启用需具备分配角色权限')
     return
   }
   if (isSelf(row.id)) {
-    ElMessage.warning('不能禁用当前登录用户')
+    toast.warning('不能禁用当前登录用户')
     return
   }
   try {
     const status = row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE'
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `${status === 'ACTIVE' ? '启用' : '禁用'}“${row.name}”的供应链账号？`,
       '变更供应链资格',
-      { type: 'warning' },
+      { type: 'warning', confirmButtonText: status === 'ACTIVE' ? '启用账号' : '禁用账号' },
     )
     await supplyAccessApi.memberStatus(row.id, status, row.version)
+    toast.success(status === 'ACTIVE' ? '账号已启用' : '账号已禁用')
     await load()
   } catch (e) {
-    error(e, '状态变更失败')
+    toast.error(e, '状态变更失败')
   }
 }
 async function remove(row: SupplyMember) {
   if (isSelf(row.id)) {
-    ElMessage.warning('不能删除当前登录用户')
+    toast.warning('不能删除当前登录用户')
     return
   }
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `永久删除${row.name}的登录账号“${row.username}”？登录凭证和所有会话将被清除，历史业务记录会保留。其他应用仍在使用的账号会被阻止删除。`,
       '永久删除账号',
       { type: 'warning', confirmButtonText: '永久删除', cancelButtonText: '取消' },
     )
     await supplyAccessApi.deleteMember(row.id, row.version)
+    toast.success('登录账号已删除')
     await load()
   } catch (e) {
-    error(e, '删除失败')
+    toast.error(e, '删除失败')
   }
 }
 async function password(row: SupplyMember) {
   try {
-    const result = await ElMessageBox.prompt(
+    const result = await feedbackDialog.prompt(
       `此操作重置统一登录密码，并使原有会话失效。${MEMBER_PASSWORD_HINT}。`,
       `重置 ${row.username} 的密码`,
       {
@@ -787,9 +789,9 @@ async function password(row: SupplyMember) {
     )
     await supplyAccessApi.resetPassword(row.id, result.value, row.version)
     await load()
-    ElMessage.success('密码已重置')
+    toast.success('密码已重置')
   } catch (e) {
-    error(e, '密码重置失败')
+    toast.error(e, '密码重置失败')
   }
 }
 function openBatch() {
@@ -808,10 +810,10 @@ async function applyBatch() {
       applicationVersion: 0,
     }
     const preview = await supplyAccessApi.previewBatch(command)
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认对 ${preview.members.length} 人${{ APPEND: '追加', REMOVE: '移除', REPLACE: '替换' }[command.mode]} ${preview.roleCount} 个角色？`,
       '批量授权预览',
-      { type: 'warning' },
+      { confirmButtonText: '确认分配' },
     )
     await supplyAccessApi.assignBatch({
       ...command,
@@ -819,15 +821,12 @@ async function applyBatch() {
     })
     batchVisible.value = false
     await Promise.all([load(), access.refresh()])
-    ElMessage.success('批量角色设置已完成')
+    toast.success('批量角色设置已完成')
   } catch (e) {
-    error(e, '批量设置失败')
+    toast.error(e, '批量设置失败')
   } finally {
     saving.value = false
   }
-}
-function error(e: unknown, fallback: string) {
-  if (e !== 'cancel' && e !== 'close') ElMessage.error(errorMessage(e, fallback))
 }
 onMounted(async () => {
   await Promise.all([
@@ -845,7 +844,7 @@ onMounted(async () => {
       .then((data) => {
         roles.value = data
       })
-      .catch((e) => error(e, '角色目录加载失败')),
+      .catch((e) => toast.error(e, '角色目录加载失败')),
   ])
 })
 </script>

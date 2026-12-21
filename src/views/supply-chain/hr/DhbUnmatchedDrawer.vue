@@ -80,7 +80,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   getHrEmployees,
   resolveStaff,
@@ -137,7 +137,7 @@ async function submit() {
   saving.value = true
   try {
     await resolveStaff(current.value.id, ignore.value ? null : target.value, reason.value.trim())
-    ElMessage.success(ignore.value ? '账号已忽略' : '账号已关联')
+    toast.success(ignore.value ? '账号已忽略' : '账号已关联')
     visible.value = false
     emit('resolved')
   } catch (e) {

@@ -620,7 +620,8 @@ import { displayCell } from '@/utils/business-display'
 import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox, type TreeInstance } from 'element-plus'
+import { type TreeInstance } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import SupplyListFilters from '@/components/supply/SupplyListFilters.vue'
 import SupplyFilterTabs from '@/components/supply/SupplyFilterTabs.vue'
@@ -761,7 +762,7 @@ async function actRule(row: PayrollComponentVersionView, action: PayrollComponen
         : '立即恢复本月及以后使用本规则；系统检查范围冲突，并将已确认记录标记待复核。请填写启用原因。'
   let reason: string
   try {
-    const result = await ElMessageBox.prompt(message, `${label}：${row.definition.name}`, {
+    const result = await feedbackDialog.prompt(message, `${label}：${row.definition.name}`, {
       confirmButtonText: label,
       cancelButtonText: '取消',
       inputType: 'textarea',
@@ -777,7 +778,7 @@ async function actRule(row: PayrollComponentVersionView, action: PayrollComponen
   try {
     const result = await actPayrollComponent(row, action, reason, randomId())
     const impact = result.attendanceReviews + result.payrollReviews
-    ElMessage.success(
+    toast.success(
       impact
         ? `规则已${label}，${result.attendanceReviews}条考勤、${result.payrollReviews}条薪酬标记待复核`
         : `规则已${label}`,
@@ -1170,12 +1171,12 @@ const editorDirty = computed(
 )
 async function closeEditor(done?: () => void): Promise<boolean> {
   if (saving.value || ruleBusy.value) {
-    ElMessage.info('正在处理规则，请稍候')
+    toast.info('正在处理规则，请稍候')
     return false
   }
   if (editorDirty.value) {
     try {
-      await ElMessageBox.confirm('修改尚未保存，关闭后将丢弃本次修改。', '关闭规则配置', {
+      await feedbackDialog.confirm('修改尚未保存，关闭后将丢弃本次修改。', '关闭规则配置', {
         confirmButtonText: '放弃修改',
         cancelButtonText: '继续编辑',
         type: 'warning',
@@ -1355,7 +1356,7 @@ async function save() {
       },
     })
     visible.value = false
-    ElMessage.success('规则已保存')
+    toast.success('规则已保存')
     await load()
   } catch (e) {
     editorError.value = errorMessage(e, '保存失败')

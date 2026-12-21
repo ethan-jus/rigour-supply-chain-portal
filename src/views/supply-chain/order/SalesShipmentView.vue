@@ -380,7 +380,7 @@ import DhbPageSyncButton from '@/components/supply/DhbPageSyncButton.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 const { can } = useSupplyPermissions()
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import {
   deleteSalesShipment,
   getSalesShipment,
@@ -452,7 +452,7 @@ async function loadRows() {
       shipmentStatusCode: empty(filters.shipmentStatusCode),
     })
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '发货单列表加载失败'))
+    toast.error(reason, '发货单列表加载失败')
   } finally {
     loading.value = false
   }
@@ -483,7 +483,7 @@ async function openDetail(row: SalesShipmentSummary) {
   try {
     detail.value = await getSalesShipment(row.id)
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '发货单详情加载失败'))
+    toast.error(reason, '发货单详情加载失败')
   }
 }
 
@@ -522,7 +522,7 @@ async function openLogisticsEdit(row: SalesShipmentSummary) {
     })
     logisticsEditVisible.value = true
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '发货物流信息加载失败'))
+    toast.error(reason, '发货物流信息加载失败')
   }
 }
 
@@ -552,10 +552,10 @@ async function saveLogistics() {
     const updated = await updateSalesShipmentLogistics(shipment.id, command)
     if (detail.value?.id === updated.id) detail.value = updated
     logisticsEditVisible.value = false
-    ElMessage.success('发货物流信息已保存')
+    toast.success('发货物流信息已保存')
     await loadRows()
   } catch (reason) {
-    ElMessage.error(errorMessage(reason, '发货物流信息保存失败'))
+    toast.error(reason, '发货物流信息保存失败')
   } finally {
     savingLogistics.value = false
   }
@@ -563,11 +563,11 @@ async function saveLogistics() {
 
 async function deleteRow(row: SalesShipmentSummary) {
   if (isExternalSource(row)) {
-    ElMessage.warning('外部来源发货单仅支持查看')
+    toast.warning('外部来源发货单仅支持查看')
     return
   }
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       `确认删除发货单「${row.shipmentNo}」？后端会做逻辑删除，不会物理清库。`,
       '删除发货单',
       {
@@ -577,11 +577,10 @@ async function deleteRow(row: SalesShipmentSummary) {
       },
     )
     await deleteSalesShipment(row.id, row.revision)
-    ElMessage.success('发货单已删除')
+    toast.success('发货单已删除')
     await loadRows()
   } catch (reason) {
-    if (reason === 'cancel' || reason === 'close') return
-    ElMessage.error(errorMessage(reason, '发货单删除失败'))
+    toast.error(reason, '发货单删除失败')
   }
 }
 
@@ -629,12 +628,6 @@ function formatNumber(value: number | string | null | undefined) {
 
 const formatTime = displayDateTime
 
-function errorMessage(reason: unknown, fallback: string) {
-  if (reason && typeof reason === 'object' && 'message' in reason) {
-    return String((reason as { message?: unknown }).message || fallback)
-  }
-  return fallback
-}
 </script>
 
 <style scoped lang="scss">

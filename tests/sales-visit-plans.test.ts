@@ -21,13 +21,13 @@ vi.mock('@/api', () => ({ apiClient: api }))
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ hasPermission: (permission: string) => authPermissions.has(permission) }),
 }))
-vi.mock('element-plus', () => ({
-  ElMessage: {
+vi.mock('@/utils/feedback', () => ({
+  toast: {
     success: messages.success,
     warning: messages.warning,
     error: messages.error,
   },
-  ElMessageBox: { confirm: messages.confirm },
+  feedbackDialog: { confirm: messages.confirm },
 }))
 
 import SalesVisitPlans from '@/views/supply-chain/sales/SalesVisitPlans.vue'

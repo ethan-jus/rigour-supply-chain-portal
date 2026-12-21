@@ -89,7 +89,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import {
   confirmDhbBinding,
   getHrEmployees,
@@ -161,7 +161,7 @@ async function confirm() {
       selected.value.version,
       changing.value ? targetId.value : String(selected.value.employeeId),
     )
-    ElMessage.success('关联已确认，风险提示已解除')
+    toast.success('关联已确认，风险提示已解除')
     emit('resolved')
     emit('update:modelValue', false)
   } catch (e) {

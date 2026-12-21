@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessageBox, ElMessage } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import RoleMembersDrawer from '@/views/supply-chain/settings/RoleMembersDrawer.vue'
 import RoleAssignmentEditor from '@/views/supply-chain/settings/RoleAssignmentEditor.vue'
 import { supplyAccessApi, type SupplyRole, type SupplyMember } from '@/api/core/supply-settings'
@@ -79,7 +80,7 @@ beforeEach(() => {
   vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(
     'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>,
   )
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
 })
 afterEach(() => {
   wrapper?.unmount()

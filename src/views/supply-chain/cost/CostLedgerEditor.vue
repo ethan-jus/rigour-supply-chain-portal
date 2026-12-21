@@ -610,7 +610,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import type { CostCommand, CostEmployee } from '@/api/core/cost'
 import type { LedgerPartyReference } from '@/api/core/cost-ledger'
 import CostDictSelect from './CostDictSelect.vue'
@@ -673,7 +673,7 @@ async function transportChanged() {
   if (previousType === next) return
   if (plan.value.sources.length || plan.value.sender.partyCode || plan.value.sender.manualName) {
     try {
-      await ElMessageBox.confirm(
+      await feedbackDialog.confirm(
         '切换运输类型将清空已选择的单据及收发货信息，是否继续？',
         '切换运输类型',
         { type: 'warning' },
@@ -726,7 +726,7 @@ function warehouseChanged(row: LedgerPartyReference | null) {
   if (!row.cityCode?.trim() || !props.cities.some((c) => c.code === row.cityCode)) {
     form.value.cityCode = ''
     cityChanged()
-    ElMessage.warning(
+    toast.warning(
       row.cityCode?.trim()
         ? '仓库归属城市未关联经营城市，请先维护仓库档案'
         : '仓库未配置归属城市，请先维护仓库档案',
@@ -744,7 +744,7 @@ function salesWarehouseChanged(row: LedgerPartyReference | null) {
   }
   if (!row.cityCode || !props.cities.some((c) => c.code === row.cityCode)) {
     plan.value.sender = { ...newParty(), pointCode }
-    ElMessage.warning('请先在仓库档案维护有效的业务归属地区')
+    toast.warning('请先在仓库档案维护有效的业务归属地区')
     return
   }
   plan.value.sender = {
@@ -772,7 +772,7 @@ function allocationPointChanged(row: LedgerAllocation) {
 }
 function removePoint(key: string) {
   if (allocations.value.some((a) => a.allocation.receivingPointCode === key)) {
-    ElMessage.warning('请先调整关联此收货方的分摊行')
+    toast.warning('请先调整关联此收货方的分摊行')
     return
   }
   plan.value.receivingPoints = plan.value.receivingPoints.filter((p) => p.pointCode !== key)
@@ -793,7 +793,7 @@ function addFee() {
 }
 function removeFee(key: string) {
   if (plan.value.feeItems.length === 1) {
-    ElMessage.warning('至少保留一项费用')
+    toast.warning('至少保留一项费用')
     return
   }
   plan.value.feeItems = plan.value.feeItems.filter((f) => f.feeKey !== key)
@@ -827,7 +827,7 @@ function addAllocation() {
           appendAllocation(source, fee, point)
           return
         }
-  ElMessage.info('请先选择成本归属单据，或修改已有分摊行')
+  toast.info('请先选择成本归属单据，或修改已有分摊行')
 }
 function addNoSource() {
   if (plan.value.sources.some((s) => s.orderTypeCode === 'NONE')) return
@@ -882,25 +882,25 @@ function recalculate() {
       })
     }
   } catch (e) {
-    ElMessage.warning((e as Error).message)
+    toast.warning((e as Error).message)
   }
 }
 function picked(rows: PickedLedgerSource[]) {
   const issue = rows.find((row) => row.referenceIssue)?.referenceIssue
   if (issue) {
-    ElMessage.warning(issue)
+    toast.warning(issue)
     return
   }
   const expected = sourceOrderType.value
   if (rows.some((r) => r.orderTypeCode !== expected)) {
-    ElMessage.warning('所选单据类型与运输类型不一致，请重新选择')
+    toast.warning('所选单据类型与运输类型不一致，请重新选择')
     return
   }
   const senders = new Set(
     [plan.value.sender.partyCode, ...rows.map((r) => r.senderCode)].filter(Boolean),
   )
   if (senders.size > 1) {
-    ElMessage.warning('所选单据发货仓库不同，请按实际运输分开登记')
+    toast.warning('所选单据发货仓库不同，请按实际运输分开登记')
     return
   }
   if (
@@ -913,7 +913,7 @@ function picked(rows: PickedLedgerSource[]) {
         !r.destinationAddress?.trim(),
     )
   ) {
-    ElMessage.warning(
+    toast.warning(
       '所选销售单的客户收货资料不完整，请先维护客户档案的收货人、电话和地址后重新选择',
     )
     return

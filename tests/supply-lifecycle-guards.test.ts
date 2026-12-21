@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import UserView from '@/views/supply-chain/settings/UserView.vue'
 import RoleMembersDrawer from '@/views/supply-chain/settings/RoleMembersDrawer.vue'
 import RoleView from '@/views/supply-chain/settings/RoleView.vue'
@@ -108,8 +109,8 @@ beforeEach(() => {
     pageSize: 20,
   })
   vi.mocked(supplyAccessApi.roleImpact).mockResolvedValue({ ...impact })
-  vi.spyOn(ElMessage, 'warning').mockImplementation(() => ({ close: vi.fn() }))
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'warning').mockImplementation(() => ({ close: vi.fn() }))
+  vi.spyOn(toast, 'success').mockImplementation(() => ({ close: vi.fn() }))
   vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(
     'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>,
   )

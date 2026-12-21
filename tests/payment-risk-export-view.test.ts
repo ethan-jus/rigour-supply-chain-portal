@@ -92,11 +92,11 @@ describe('风险回款看板导出入口', () => {
         ['风险等级', 'HIGH'],
       ]) {
         wrapper
-          .findAllComponents(ElSelect)
+          .findAllComponents(label === '部门' ? ElTreeSelect : ElSelect)
           .find((c) => c.props('ariaLabel') === label)!
           .vm.$emit('update:modelValue', label === '风险等级' ? [value] : value)
       }
-      wrapper.findComponent(ElTreeSelect).vm.$emit('update:modelValue', ['1'])
+      wrapper.findAllComponents(ElTreeSelect).find(c => c.props('ariaLabel') === '产品分类（多选）')!.vm.$emit('update:modelValue', ['1'])
       await wrapper.get('form').trigger('submit')
       await wrapper.get('button[aria-label="成都 2026-09 订单金额"]').trigger('click')
       const productToggle = wrapper.findAll('button').find((b) => b.text() === '产品')!

@@ -190,7 +190,7 @@ import { useRoute } from 'vue-router'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { businessMonth, businessDateTime } from '@/utils/business-date'
 import { getSalesPayrollBoard, type PayBoardEmployee } from '@/api/core/sales-payroll-board'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { toast, feedbackDialog } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
 import { apiClient } from '@/api/core/client'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
@@ -199,14 +199,14 @@ const canPublish = computed(() => useAuthStore().hasPermission('hr:payroll:publi
 async function publish(r: PayBoardEmployee) {
   if (!r.payrollId) return
   try {
-    await ElMessageBox.confirm(
+    await feedbackDialog.confirm(
       '向 ' + r.name + ' 公布 ' + month.value + ' 的第 ' + r.revision + ' 版工资条？',
       '公布工资条',
     )
     await apiClient.put('/hr/payroll/' + encodeURIComponent(r.payrollId) + '/publication', null, {
       params: { revision: r.revision },
     })
-    ElMessage.success('工资条已公布')
+    toast.success('工资条已公布')
   } catch (e) {
     if (e instanceof Error) error.value = e.message
   }

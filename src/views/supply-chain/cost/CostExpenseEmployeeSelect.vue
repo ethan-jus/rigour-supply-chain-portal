@@ -45,7 +45,7 @@
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '@/utils/feedback'
 import { getCostEmployees, type CostEmployee } from '@/api/core/cost'
 import { errorMessage } from '@/api/core/error'
 const props = defineProps<{
@@ -119,7 +119,7 @@ async function load() {
     if (employee.value && !result.some((row) => row.employeeCode === employee.value)) {
       employee.value = null
       emit('picked', null)
-      ElMessage.info('城市或费用日期已变更，请重新选择实际报销人')
+      toast.info('城市或费用日期已变更，请重新选择实际报销人')
     }
   } catch (reason) {
     if (request === serial) error.value = errorMessage(reason, '员工加载失败，请重试')
