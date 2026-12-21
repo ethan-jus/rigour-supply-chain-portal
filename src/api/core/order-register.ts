@@ -19,6 +19,7 @@ export interface OrderRegisterCoverage {
 }
 
 export interface PaymentContribution {
+  reversedAmount?: number | null
   ownerName: string
   amount: number
   paymentTime?: string | null
@@ -254,6 +255,7 @@ export interface PaymentProductAllocation {
 }
 
 export interface OrderRegisterPaymentItem {
+  reversedAmount?: number | null
   syncReview?: OrderSyncReview | null
   paymentOwner?: { employeeCode: string | null; employeeName: string | null; evidence: string | null; departmentName: string | null; regionCode: string | null; status: 'PENDING' | 'CONFIRMED' } | null
   voucherTransactionNos?: string[]

@@ -322,7 +322,12 @@
             <template #default="{ row }"><strong class="order-party-name">{{ employeeLabel(row.ownerEmployeeCode, row.ownerEmployeeName) }}</strong></template>
           </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('paidAmount')" label="收款金额" width="120" align="right" prop="paidAmount">
-            <template #default="{ row }">{{ moneyText(row.paidAmount) }}</template>
+            <template #default="{ row }">
+              <el-tooltip v-if="row.reversedAmount" :content="reversalText(row.paidAmount, row.reversedAmount)">
+                <span class="net-receipt" tabindex="0">{{ moneyText(row.paidAmount) }}<small>已退 {{ moneyText(row.reversedAmount) }}</small></span>
+              </el-tooltip>
+              <template v-else>{{ moneyText(row.paidAmount) }}</template>
+            </template>
           </el-table-column>
           <el-table-column v-if="allocationActive" label="筛选商品分摊金额" width="170" align="right">
             <template #default="{ row }"><strong class="allocation-value">{{ allocationMoney(row.allocatedPaymentAmount) }}</strong></template>
@@ -538,6 +543,7 @@ import { CircleCheck } from '@element-plus/icons-vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
   moneyText,
+  reversalText,
   paymentRecordStatusLabel,
   paymentRecordStatusTag,
 } from '@/utils/order-register-status'
@@ -838,6 +844,9 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.net-receipt { cursor: help; font-variant-numeric: tabular-nums; }
+.net-receipt small { display: block; color: var(--el-text-color-secondary); font-size: 12px; line-height: 18px; }
+
 
 .allocation-note { margin: 0 0 10px; color: #64748b; font-size: var(--app-font-size-base); }
 .allocation-detail { padding: 16px 28px; background: #f8fafc; }

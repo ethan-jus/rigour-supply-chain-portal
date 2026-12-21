@@ -17,6 +17,7 @@
           <strong>{{ entry.ownerName }}</strong>
           <strong class="amount">{{ moneyText(entry.amount) }}</strong>
         </div>
+        <div v-if="entry.reversedAmount" class="meta">{{ reversalText(entry.amount, entry.reversedAmount) }}</div>
         <div class="meta">
           <span>{{ entry.departmentName || '部门待核' }}</span>
           <time>{{ entry.paymentTime ? displayDateTime(entry.paymentTime) : '日期待核' }}</time>
@@ -35,7 +36,7 @@ import { computed } from 'vue'
 import { ArrowDown } from '@element-plus/icons-vue'
 import type { PaymentContribution } from '@/api/core/order-register'
 import { displayDateTime } from '@/utils/business-date'
-import { moneyText } from '@/utils/order-register-status'
+import { moneyText, reversalText } from '@/utils/order-register-status'
 
 const props = defineProps<{ names?: string[], entries?: PaymentContribution[] }>()
 const label = computed(() => props.names?.join('、') ||

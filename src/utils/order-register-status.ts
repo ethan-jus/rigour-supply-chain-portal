@@ -78,6 +78,12 @@ export function moneyText(value: number | null | undefined): string {
   })}`
 }
 
+/** 净额仅加回本笔已核销的红冲，还原凭证原收。 */
+export function reversalText(net: number, reversed: number): string {
+  const gross = (Math.round(Number(net) * 100) + Math.round(Number(reversed) * 100)) / 100
+  return `原收 ${moneyText(gross)}，已退 ${moneyText(reversed)}，净收 ${moneyText(net)}`
+}
+
 export function numberText(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return '-'
   return Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
