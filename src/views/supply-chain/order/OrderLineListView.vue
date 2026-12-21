@@ -454,7 +454,6 @@ import { vClearFilterOnEmptyInput } from '@/utils/filter-select-clear'
 import {
   exportOrderRegisterCsv,
   getOrderRegisterLines,
-  type OrderRegisterCoverage,
   type OrderRegisterLineItem,
   type OrderRegisterLinePage,
 } from '@/api/core/order-register'
@@ -552,24 +551,6 @@ function discountRateText(value: number | null | undefined): string {
   return value == null ? '-' : `${(value * 100).toFixed(2)}%`
 }
 
-function coverageText(coverage: OrderRegisterCoverage | null): string {
-  if (!coverage) return ''
-  if (coverage.message) return coverage.message
-  if (coverage.historyComplete === false) {
-    return coverage.coverageFrom
-      ? `历史数据仅可从 ${coverage.coverageFrom} 起准确回溯，此前范围不完整。`
-      : '历史数据覆盖不完整，明细统计不能视为已确认完整。'
-  }
-  return ''
-}
-
-function notifyCoverage(coverage: OrderRegisterCoverage | null) {
-  const message = coverageText(coverage)
-  if (!message) return
-  toast.warning({ message, duration: 8000 })
-}
-
-
 function unitLabel(code: string | null | undefined) {
   return businessDictionaryLabel('COMMON', 'PRODUCT_UNIT', code, '单位')
 }
@@ -652,7 +633,6 @@ async function loadLines() {
       ? { total: 0, begin: query.begin, step: query.step, items: [], coverage: null,
           totals: { lineAmount: 0, orderAmount: 0, discountAmount: 0, receivedAmount: 0, unpaidAmount: 0, productCount: 0, quantitySum: 0 } }
       : await getOrderRegisterLines(query)
-    notifyCoverage(pageData.value.coverage)
     void loadProductInfo()
   } catch (reason) {
     loadFailed.value = true

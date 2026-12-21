@@ -802,7 +802,6 @@ import {
   exportOrderRegisterCsv,
   getMonthlyPerformance,
   getOrderRegisterOrders,
-  type OrderRegisterCoverage,
   type OrderRegisterOrderItem,
   type OrderRegisterOrderPage,
 } from '@/api/core/order-register'
@@ -1012,25 +1011,6 @@ function openInvoiceApply(row: { orderNo?: string }) {
   invoiceApplyVisible.value = true
 }
 
-function coverageText(coverage: OrderRegisterCoverage | null): string {
-  if (!coverage) return ''
-  if (coverage.message) return coverage.message
-  if (coverage.historyComplete === false) {
-    return coverage.coverageFrom
-      ? `历史数据仅可从 ${coverage.coverageFrom} 起准确回溯，此前范围不完整。`
-      : '历史数据覆盖不完整，未回款等历史口径不能视为已确认。'
-  }
-  return ''
-}
-
-/** 历史覆盖提示改成可关闭的轻提示，不再常驻占用列表高度。 */
-function notifyCoverage(coverage: OrderRegisterCoverage | null) {
-  const message = coverageText(coverage)
-  if (!message) return
-  toast.warning({ message, duration: 8000 })
-}
-
-
 function buildQuery() {
   const dateParams = orderRegisterDateParams(filters.orderDateRange)
   return {
@@ -1064,7 +1044,6 @@ async function loadOrders() {
   try {
     pageData.value = await getOrderRegisterOrders(buildQuery())
     void refreshLogisticsCounts()
-    notifyCoverage(pageData.value.coverage)
   } catch (reason) {
     loadFailed.value = true
     toast.error(reason, '订单列表加载失败，请稍后重试')

@@ -389,22 +389,26 @@ describe('订单列表页', () => {
     wrapper.unmount()
   })
 
-  it('历史覆盖不完整时以可关闭提示告知，不把未知历史当零', async () => {
+  it('存在历史余额覆盖说明时，首次加载和重新查询均不弹出警告', async () => {
     const warning = vi.spyOn(toast, 'warning')
+    const message = '切换日前订单缺少历史资金事件，结果不视为完整历史余额'
     mocks.getOrders.mockResolvedValue({
       ...pageResponse(),
-      coverage: { historyComplete: false, coverageFrom: null },
+      coverage: { historyComplete: false, message },
     })
     const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
-    await flushPromises()
-    expect(warning).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining('历史数据覆盖不完整'),
-        duration: 8000,
-      }),
-    )
-    warning.mockRestore()
-    wrapper.unmount()
+    try {
+      await flushPromises()
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.getOrders).toHaveBeenCalledTimes(2)
+      expect(warning).not.toHaveBeenCalled()
+      expect(wrapper.text()).not.toContain(message)
+      expect(wrapper.text()).toContain('测试客户')
+    } finally {
+      warning.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it('查询条件自然换行，查询重置在右侧，辅助操作移到底部', async () => {

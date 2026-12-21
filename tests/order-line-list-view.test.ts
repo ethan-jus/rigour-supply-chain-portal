@@ -111,6 +111,7 @@ vi.mock('vue-router', async (importOriginal) => {
   }
 })
 
+import { toast } from '@/utils/feedback'
 import OrderLineListView from '@/views/supply-chain/order/OrderLineListView.vue'
 
 function linePage() {
@@ -185,6 +186,28 @@ describe('订单明细页', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getLines.mockResolvedValue(linePage())
+  })
+
+  it('存在历史余额覆盖说明时，首次加载和重新查询均不弹出警告', async () => {
+    const warning = vi.spyOn(toast, 'warning')
+    const message = '切换日前订单缺少历史资金事件，结果不视为完整历史余额'
+    mocks.getLines.mockResolvedValue({
+      ...linePage(),
+      coverage: { historyComplete: false, message },
+    })
+    const wrapper = mount(OrderLineListView, { global: { plugins: [ElementPlus] } })
+    try {
+      await flushPromises()
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(mocks.getLines).toHaveBeenCalledTimes(2)
+      expect(warning).not.toHaveBeenCalled()
+      expect(wrapper.text()).not.toContain(message)
+      expect(wrapper.text()).toContain('测试客户')
+    } finally {
+      warning.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it('回款人独立展示、筛选和导出，重置后清空且不冒充下单业务员', async () => {
