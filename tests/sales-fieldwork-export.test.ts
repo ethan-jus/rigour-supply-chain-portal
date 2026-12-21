@@ -1,13 +1,11 @@
 import { Workbook } from 'exceljs'
 import { beforeEach, expect, it, vi } from 'vitest'
-import {
-  exportTeamWorkbook,
-  exportVisitWorkbook,
-} from '@/views/supply-chain/sales/fieldwork-export'
+import { exportTeamWorkbook } from '@/views/supply-chain/sales/fieldwork-export'
 import { employee, report } from './fixtures/fieldwork-mileage'
 
-const { get, save } = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }))
-vi.mock('@/api/core/client', () => ({ apiClient: { get } }))
+import { exportVisits } from '@/api/core/export-tasks'
+const { get, post, save } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), save: vi.fn() }))
+vi.mock('@/api/core/client', () => ({ apiClient: { get, post } }))
 vi.mock('@/utils/file-download', () => ({ downloadBlob: save }))
 beforeEach(() => {
   get.mockReset()
@@ -63,23 +61,28 @@ it('按查询日期和有效条件跨页导出团队，分页变化时不生成�
   expect(save).not.toHaveBeenCalled()
 })
 
-it('无敏感权限时只导出列表的普通字段，不请求照片、录音或轨迹', async () => {
-  const visit = { ...employee.visits[0]!, files: 1, photos: 1 }
-  get.mockResolvedValueOnce({
-    items: [visit],
-    total: 1,
-    storeVisitCounts: { [visit.id]: { storeVisits: 5, salespersonVisits: 2 } },
+it('标准导出保留业务筛选、忽略当前页，不在浏览器获取照片、录音和轨迹', async () => {
+  const filters = {
+    visitType: 'RETURN' as const,
+    page: 9,
+    size: 20,
+    city: '无锡',
+    includeDescendants: true,
+  }
+  await exportVisits(filters, { images: false, map: false, audio: false })
+  expect(post).toHaveBeenCalledWith('/sales/management/exports/visits', undefined, {
+    params: {
+      visitType: 'RETURN',
+      city: '无锡',
+      includeDescendants: true,
+      images: false,
+      map: false,
+      audio: false,
+    },
+    cacheBypass: true,
+    errorFeedback: 'inline',
   })
-  await exportVisitWorkbook(
-    { visitType: 'RETURN' },
-    { photos: false, map: false, audio: false },
-    new AbortController().signal,
-  )
-  expect(get).toHaveBeenCalledTimes(1)
-  const sheet = await exportedSheet()
-  expect(sheet.getCell('H3').value).toBe('回访')
-  expect(sheet.getCell('L3').value).toBe('无权限')
-  expect(sheet.getCell('M3').value).toBe('无权限')
-  expect(sheet.columnCount).toBe(14)
-  expect(sheet.getImages()).toHaveLength(0)
+  expect(get).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+  expect(filters.page).toBe(9)
 })

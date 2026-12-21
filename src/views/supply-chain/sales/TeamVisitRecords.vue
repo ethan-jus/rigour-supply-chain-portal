@@ -299,7 +299,7 @@
       <p v-if="data && !data.items.length" class="field-empty">没有符合条件的拜访记录</p>
       <ListTableFooter v-if="data">
         <template #actions>
-          <el-button :loading="exporting" :disabled="!data.total" @click="exportVisits">导出</el-button>
+          <el-button v-if="auth.hasPermission('sales:visit-record:export')" :loading="exporting" :disabled="!data.total" @click="openExport">导出</el-button>
         </template>
         <CompactPagination
           :total="data.total"
@@ -325,6 +325,20 @@
       @map="openMap"
       @changed="ledgerRevision++"
     />
+    <el-dialog v-model="exportOpen" title="导出拜访记录" width="min(460px, 95vw)" append-to-body>
+      <p>当前筛选约 {{ data?.total.toLocaleString() }} 条，生成后可在“我的导出”下载。</p>
+      <p v-if="(data?.total || 0) > 50000" role="alert">每次最多 5 万条，请缩小筛选范围。</p>
+      <el-radio-group v-model="includeImages">
+        <el-radio :value="false">标准明细 · Excel</el-radio>
+        <el-radio v-if="canPhotos" :value="true" :disabled="(data?.total || 0)>3000">含门头缩略图 · ZIP</el-radio>
+      </el-radio-group>
+      <p v-if="canPhotos" class="export-hint">标准明细可登录查看详情。含图导出每次最多 3,000 条，每 500 条分卷，耗时较长。</p>
+      <el-checkbox v-if="canMap && auth.hasPermission('sales:fieldwork:read')" v-model="includeMap">包含门店地图链接</el-checkbox>
+      <template #footer>
+        <el-button @click="exportOpen=false">取消</el-button>
+        <el-button type="primary" :loading="exporting" :disabled="(data?.total || 0) > (includeImages ? 3000 : 50000)" @click="exportVisits">开始导出</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -357,7 +371,9 @@ import {
   type ReportLedger,
   type ReportVisit,
 } from '@/api/core/sales-fieldwork-report'
-import { useFieldworkExport } from './use-fieldwork-export'
+import { exportVisits as createVisitExport } from '@/api/core/export-tasks'
+import { submitExport } from '@/utils/export-center'
+import { toast } from '@/utils/feedback'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
@@ -438,11 +454,26 @@ const ledgerFilters = computed(() => ({
   size: size.value,
 }))
 const ledgerKey = computed(() => JSON.stringify(ledgerFilters.value))
-const { exporting, runExport } = useFieldworkExport(() => [owner.value, ledgerKey.value])
-function exportVisits() {
+const exporting = ref(false), exportOpen = ref(false), includeImages = ref(false), includeMap = ref(false)
+function openExport() {
+  includeImages.value = false
+  includeMap.value = false
+  exportOpen.value = true
+}
+watch([ledgerKey, owner], () => { exportOpen.value = false })
+async function exportVisits() {
+  if (exporting.value || !data.value?.total) return
   const filters = { ...ledgerFilters.value }
-  const rights = { photos: canPhotos.value, map: canMap.value, audio: canAudio.value }
-  void runExport(async (signal) => (await import('./fieldwork-export')).exportVisitWorkbook(filters, rights, signal))
+  const fields = { images: canPhotos.value && includeImages.value, map: canMap.value && includeMap.value, audio: canAudio.value }
+  exporting.value = true
+  try {
+    await submitExport(() => createVisitExport(filters, fields))
+    exportOpen.value = false
+  } catch (e) {
+    toast.error(e, '导出提交失败')
+  } finally {
+    exporting.value = false
+  }
 }
 const ledgerRevision = ref(0)
 const selected = ref<ReportVisit | null>(null)
@@ -655,6 +686,7 @@ watch(
   gap: 8px;
   width: 100%;
 }
+.export-hint { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.6; }
 .visit-ledger.supply-page {
   --visit-font:
     Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;

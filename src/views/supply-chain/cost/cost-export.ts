@@ -1,3 +1,4 @@
+import { checkReportSize, withReportWriter, writeReport } from '@/utils/workbook-budget'
 import { downloadBlob, csvFilename } from '@/utils/file-download'
 import type { CellValue, Workbook } from 'exceljs'
 
@@ -68,6 +69,7 @@ export async function buildCostWorkbook(title: string, headers: string[], rows: 
   if (!headers.length || rows.some((row) => row.length !== headers.length))
     throw new Error('导出字段与数据不一致，请重新导出')
   const { Workbook } = await import('exceljs')
+  checkReportSize(rows.length, headers.length)
   const workbook = new Workbook()
   workbook.creator = '供应链数字化平台'
   const sheet = workbook.addWorksheet(title.slice(0, 31))
@@ -172,7 +174,7 @@ export async function downloadCostWorkbook(
   title: string,
   shouldDownload?: () => boolean,
 ) {
-  const bytes = new Uint8Array(await workbook.xlsx.writeBuffer())
+  const bytes = new Uint8Array(await writeReport(workbook))
   if (shouldDownload && !shouldDownload()) return
   downloadBlob(
     new Blob([bytes], {
@@ -187,6 +189,59 @@ export async function exportCostRows(
   headers: string[],
   rows: (string | number | null | undefined)[][],
 ) {
+  if (useCostCsv(rows.length, headers.length)) return downloadCostCsv(title, headers, rows)
   const workbook = await buildCostWorkbook(title, headers, rows)
   await downloadCostWorkbook(workbook, title)
+}
+
+export function useCostCsv(count: number, columns: number) {
+  return count > 20000 || count * columns > 300000
+}
+
+function csvField(value: ExportValue, header?: string) {
+  let text = String(value ?? '')
+  const amount = header && numericHeaders.has(header) && /^-?\d+(?:\.\d+)?$/.test(text)
+  if (
+    !amount &&
+    (/^\s*[=+@-]/.test(text) || /^[\t\r\n]/.test(text) || /^0\d+$|^\d{15,}$/.test(text))
+  )
+    text = "'" + text
+  return '"' + text.replaceAll('"', '""') + '"'
+}
+
+// Keep the selected, localized fields only. Never expose the full unfiltered transport file.
+export async function downloadCostCsv(
+  title: string,
+  headers: string[],
+  rows: ExportValue[][],
+  notes: ExportValue[][] = [],
+  current?: () => boolean,
+) {
+  if (!headers.length || rows.length > 100000 || rows.some((row) => row.length !== headers.length))
+    throw new Error('导出字段不一致或超过 10 万行，请缩小范围')
+  await withReportWriter(async () => {
+    const chunks: Blob[] = []
+    let size = 0
+    let lines = ['\uFEFF' + headers.map((h) => csvField(h)).join(',')]
+    function flush() {
+      const part = new Blob([lines.join('\r\n') + '\r\n'])
+      size += part.size
+      if (size > 100 * 1024 * 1024) throw new Error('文件超过 100 MB，请缩小导出范围')
+      chunks.push(part)
+      lines = []
+    }
+    for (let i = 0; i < rows.length; i++) {
+      lines.push(rows[i]!.map((v, j) => csvField(v, headers[j])).join(','))
+      if (lines.length >= 1000) {
+        flush()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        if (current && !current()) return
+      }
+    }
+    if (notes.length)
+      lines.push('', '"导出说明"', ...notes.map((row) => row.map((v) => csvField(v)).join(',')))
+    if (lines.length) flush()
+    if (!current || current())
+      downloadBlob(new Blob(chunks, { type: 'text/csv;charset=utf-8' }), csvFilename(title))
+  })
 }

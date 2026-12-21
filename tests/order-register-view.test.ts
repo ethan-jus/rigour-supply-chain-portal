@@ -370,7 +370,8 @@ describe('订单列表页', () => {
     expect(params.dhbOrderNo).toBe('0988')
     expect(params.begin).toBeUndefined()
     expect(params.step).toBeUndefined()
-    expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), '订单列表-20260918.csv')
+    expect(mocks.downloadBlob).not.toHaveBeenCalled()
+    expect((await import('@/utils/export-center')).showExports.value).toBe(true)
     wrapper.unmount()
   })
 

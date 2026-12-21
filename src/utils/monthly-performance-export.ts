@@ -1,3 +1,4 @@
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import type { MonthlyPerformanceReport, MonthlyPerformanceRow } from '@/api/core/order-register'
 
 export function performanceMonths(from: string, to: string): string[] {
@@ -31,6 +32,7 @@ function groupRows(rows: MonthlyPerformanceRow[], sales: boolean) {
 /** 浏览器导出两张表；汇总数据来自后端权限过滤后的整单聚合，不受列表分页影响。 */
 export async function buildMonthlyPerformanceWorkbook(report: MonthlyPerformanceReport) {
   const { Workbook } = await import('exceljs')
+  checkReportSize(report.rows.length, 12)
   const workbook = new Workbook()
   workbook.creator = '订单中心'
   workbook.created = new Date(report.generatedAt)
@@ -121,6 +123,6 @@ export async function buildMonthlyPerformanceWorkbook(report: MonthlyPerformance
 
 export async function monthlyPerformanceBlob(report: MonthlyPerformanceReport) {
   const workbook = await buildMonthlyPerformanceWorkbook(report)
-  const buffer = await workbook.xlsx.writeBuffer()
+  const buffer = await writeReport(workbook)
   return new Blob([new Uint8Array(buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }

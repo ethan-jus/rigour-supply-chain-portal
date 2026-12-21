@@ -797,7 +797,8 @@ import {
 } from '@/utils/order-register-status'
 import { orderInvoiceStatusLabel, orderInvoiceStatusTag } from '@/utils/order-invoice-status'
 import { dateRangeParams, empty, orderRegisterDateParams } from '@/utils/order-register-query'
-import { csvFilename, downloadBlob } from '@/utils/file-download'
+import { submitExport } from '@/utils/export-center'
+import { downloadBlob } from '@/utils/file-download'
 import {
   exportOrderRegisterCsv,
   getMonthlyPerformance,
@@ -1198,8 +1199,7 @@ async function exportCsv() {
     const params: Record<string, unknown> = { ...query }
     delete params.begin
     delete params.step
-    const blob = await exportOrderRegisterCsv('orders', params)
-    downloadBlob(blob, csvFilename('订单列表'))
+    await submitExport(() => exportOrderRegisterCsv('orders', params))
   } catch (reason) {
     toast.error(reason, '导出失败，请稍后重试')
   } finally {

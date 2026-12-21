@@ -1081,7 +1081,7 @@ const {
   canCancelExport,
   startExport,
   cancelExport,
-} = useCostDashboardExport(request, cities, () => toast.success('已开始下载 Excel'))
+} = useCostDashboardExport(request, cities, () => toast.success('已开始下载报表'))
 const exportDialogOpen = ref(false),
   exportFields = ref<string[]>([])
 function openCustomExport() {

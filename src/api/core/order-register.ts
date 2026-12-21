@@ -353,11 +353,9 @@ export function exportOrderRegisterCsv(
   kind: OrderRegisterExportKind,
   params: Record<string, unknown>,
 ) {
-  const path = `${ORDER_REGISTER_BASE_PATH}/${kind}/export`
-  return apiClient.get<Blob>(path, {
-    params: productFilterParams(params),
-    responseType: 'blob',
-    timeout: 180000,
+  const path = `${ORDER_REGISTER_BASE_PATH}/exports/${kind}`
+  return apiClient.post<import('./export-tasks').ExportStatus>(path, params, {
+    errorFeedback: 'inline',
     stayOnUnauthorized: true,
   })
 }

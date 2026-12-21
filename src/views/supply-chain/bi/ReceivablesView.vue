@@ -387,6 +387,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import BiDepartmentFilters from './components/BiDepartmentFilters.vue'
 import { useDashboardFilters } from './department-filters'
 const departmentScope = useDashboardFilters()
@@ -670,6 +671,7 @@ async function download() {
     filters = { ...query.value, aging: band.value || undefined, ...queueFilter() }
   exporting.value = true
   try {
+    checkReportSize(Number(count), 16)
     const { default: ExcelJS } = await import('exceljs')
     const book = new ExcelJS.Workbook(),
       sheet = book.addWorksheet('逾期及未收明细')
@@ -718,7 +720,7 @@ async function download() {
       )
     }
     sheet.columns.forEach((c) => (c.width = 18))
-    const url = URL.createObjectURL(new Blob([new Uint8Array(await book.xlsx.writeBuffer())]))
+    const url = URL.createObjectURL(new Blob([new Uint8Array(await writeReport(book))]))
     const a = document.createElement('a')
     a.href = url
     a.download = '回款风险-' + filters.asOf + '.xlsx'

@@ -1,3 +1,4 @@
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import type { PayrollCommissionReview, PayrollRecord } from '@/api/core/payroll'
 import {
   commissionDiagnosticFields,
@@ -30,6 +31,7 @@ export async function buildCommissionReviewWorkbook(
   )
     throw new Error('提成试算与所选工资单不一致，请刷新后重新导出')
   await loadPayrollProductUnits()
+  checkReportSize(reviews.reduce((n, r) => n + r.lines.length + (r.orderIssues?.length || 0) + 1, 0), 40)
   const book = new Workbook()
   const summary = book.addWorksheet('提成试算差异')
   summary.addRow([
@@ -164,7 +166,7 @@ export async function exportCommissionReviewWorkbook(
 ) {
   await loadPayrollProductUnits(true)
   const book = await buildCommissionReviewWorkbook(records, reviews)
-  const bytes = new Uint8Array(await book.xlsx.writeBuffer())
+  const bytes = new Uint8Array(await writeReport(book))
   const url = URL.createObjectURL(
     new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

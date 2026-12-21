@@ -1,3 +1,4 @@
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import type { Cell, Workbook, Worksheet } from 'exceljs'
 import type {
   CityProductReportQuery,
@@ -205,6 +206,7 @@ export async function buildCityProductExcel(
     if (reason) throw new Error(reason)
   }
   const { default: ExcelJS } = await import('exceljs')
+  checkReportSize((Object.keys(sheetNames) as CityProductExportKind[]).reduce((n, k) => n + report[k].length, 0), 14)
   const workbook = new ExcelJS.Workbook()
   workbook.creator = '瑞盖供应链'
   const warnings: string[] = []
@@ -582,7 +584,7 @@ export async function buildCityProductExcel(
   )
   for (const address of warnings) metadata('精度警示', precisionNotice, address)
   finishSheet(stats)
-  const bytes = await workbook.xlsx.writeBuffer()
+  const bytes = await writeReport(workbook)
   const filename =
     `${context.businessKind ? (context.businessKind === 'monthly' ? '城市单品月报' : '城市经营汇总') : '城市商品报表'}-${context.categoryName}-${businessDate(report.from)}-${businessDate(report.to)}.xlsx`.replace(
       /[\\/:*?"<>|\u0000-\u001f]/g,

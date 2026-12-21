@@ -1,3 +1,4 @@
+import { checkReportSize, writeReport } from '@/utils/workbook-budget'
 import { payrollOptionLabel, commissionMethodOptions } from './payroll-rule-options'
 import {
   commissionCategories,
@@ -50,6 +51,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
   await loadPayrollProductUnits()
   const excel = await import('exceljs')
   const { Workbook } = excel.default || excel
+  checkReportSize(records.length, 120)
   const workbook = new Workbook()
   if (performance) appendPayrollPerformance(workbook, records, performance)
   const commissionCities = new Map(performance?.map((row) => [
@@ -461,7 +463,7 @@ export async function exportPayrollRecords(records: PayrollRecord[], filename: s
   // 每次下载刷新当前租户单位名称，业务字典改名或新增单位后不沿用旧导出缓存。
   await loadPayrollProductUnits(true)
   const workbook = await buildPayrollWorkbook(records, performance)
-  const bytes = new Uint8Array(await workbook.xlsx.writeBuffer())
+  const bytes = new Uint8Array(await writeReport(workbook))
   const url = URL.createObjectURL(
     new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

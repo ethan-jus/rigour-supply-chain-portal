@@ -542,7 +542,7 @@ import {
   paymentRecordStatusTag,
 } from '@/utils/order-register-status'
 import { dateRangeParams, empty, orderRegisterDateParams } from '@/utils/order-register-query'
-import { csvFilename, downloadBlob } from '@/utils/file-download'
+import { submitExport } from '@/utils/export-center'
 import { vClearFilterOnEmptyInput } from '@/utils/filter-select-clear'
 import { auditActorLabel } from '@/utils/audit-actor'
 import {
@@ -803,8 +803,7 @@ async function exportCsv() {
     const params: Record<string, unknown> = { ...query }
     delete params.begin
     delete params.step
-    const blob = await exportOrderRegisterCsv('payments', params)
-    downloadBlob(blob, csvFilename('订单回款'))
+    await submitExport(() => exportOrderRegisterCsv('payments', params))
   } catch (reason) {
     toast.error(reason, '导出失败，请稍后重试')
   } finally {
