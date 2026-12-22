@@ -159,9 +159,9 @@ const metrics: {
     },
   },
   {
-    title: '有效门店',
-    subtitle: 'ACTIVE STORES',
-    unit: '家',
+    title: '合作客户',
+    subtitle: 'ACTIVE CUSTOMERS',
+    unit: '户',
     swatch: '#88d6fa',
     palette: {
       accentBright: '#a8e4ff',

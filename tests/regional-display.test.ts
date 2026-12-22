@@ -13,8 +13,8 @@ import {
 
 vi.mock('@/views/regional-screen/ColumnChart.vue', () => ({
   default: {
-    props: ['leaders', 'values', 'title', 'axisMax', 'axisStep'],
-    template: '<div class="chart" :data-leaders="leaders.join()" :data-max="axisMax" :data-step="axisStep">{{title}}</div>',
+    props: ['leaders', 'values', 'title', 'unit', 'axisMax', 'axisStep'],
+    template: '<div class="chart" :data-unit="unit" :data-leaders="leaders.join()" :data-max="axisMax" :data-step="axisStep">{{title}}</div>',
   },
 }))
 
@@ -131,6 +131,9 @@ describe('区域公共大屏', () => {
     await vi.advanceTimersByTimeAsync(5000)
     const charts = screen.findAll('.chart')
     expect(charts).toHaveLength(4)
+    expect(charts[1].text()).toBe('合作客户')
+    expect(charts[1].attributes('data-unit')).toBe('户')
+    expect(screen.findAll('.legend-item')[1].text()).toBe('合作客户')
     expect(charts[0].attributes('data-max')).toBe('2000')
     expect(charts[3].attributes('data-step')).toBe('60')
     // 顶部移除冗余「自定义」Tab：4 个预设按钮 + 1 个日期区间按钮
