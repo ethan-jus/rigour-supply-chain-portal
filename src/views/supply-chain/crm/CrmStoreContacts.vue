@@ -146,9 +146,9 @@ function open(
   history.value = []
 }
 async function save() {
+  if (busy.value) return
   addCustom()
   const roles = selectedRoles()
-  if (busy.value) return
   if (
     ['create', 'edit', 'link'].includes(mode.value) &&
     (!roles.length || roles.some(item => item.name.length > 50) || (mode.value !== 'link' && !name.value.trim()))
