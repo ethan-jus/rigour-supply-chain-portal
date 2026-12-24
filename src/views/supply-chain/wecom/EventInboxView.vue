@@ -15,6 +15,7 @@
     </el-alert>
     <el-empty v-else-if="!scope && !loading" description="暂无可查看的授权范围" />
     <template v-if="report">
+      <SceneOperations :scope="scope" />
       <el-alert v-if="report.state !== 'ACTIVE'" type="warning" :closable="false" show-icon
         title="当前范围已暂停。请先在企微员工授权中重新核对。" />
       <el-alert v-else-if="report.noticeDelay > 30" type="warning" :closable="false" show-icon
@@ -84,6 +85,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import SceneOperations from './SceneOperations.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
