@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MatchCorrections from './MatchCorrections.vue'
 import ReviewCards from './ReviewCards.vue'
 import PersonLink from './PersonLink.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -323,6 +324,7 @@ onBeforeUnmount(() => {
       <span>门店联系人</span
       ><el-button v-if="editable" type="primary" @click="open('create')">新增联系人</el-button>
     </div>
+    <MatchCorrections v-if="editable && view === 'ALL'" :store-id="storeId" :contacts="contacts" @saved="load" />
     <ReviewCards v-if="editable" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
     <PersonLink v-if="editable" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
     <el-radio-group v-model="filter" class="contact-filters" aria-label="联系人渠道">
