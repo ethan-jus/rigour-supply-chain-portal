@@ -131,8 +131,9 @@ it('无电话的企微联系人显示官方标识但不渲染电话占位行，�
   expect(page.find('img.wecom-logo').exists()).toBe(true)
   expect(page.find('.contact-filters').text()).toContain('企微 1')
   expect(page.find('.contact-filters').text()).toContain('有电话 0')
-  expect(page.find('.contact').text()).toContain('张三')
-  expect(page.find('.contact').text()).toContain('李四')
+  expect(page.find('.contact').text()).toContain('状态待更新')
+  expect(page.find('.contact').text()).not.toContain('张三')
+  expect(page.find('.contact').text()).not.toContain('李四')
 })
 
 it('多角色在单行展示，变更顺序同时调整兼容首项并保留停用编码', async () => {

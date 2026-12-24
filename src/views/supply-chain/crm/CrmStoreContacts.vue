@@ -16,6 +16,8 @@ import { auditActorLabel } from '@/utils/audit-actor'
 import type { ContactRole } from '@/api/core/crm-store-contacts'
 import { getEffectiveBizDict } from '@/api/core/business-settings'
 
+import WecomIdentity from './WecomIdentity.vue'
+import { stateLabel, useWecomStatus } from './wecom-status'
 const props = defineProps<{ storeId: string; view: ContactView; editable: boolean }>()
 const contacts = ref<StoreContact[]>([]),
   loading = ref(false),
@@ -44,7 +46,14 @@ const requests = new Map<string, string>()
 const wecomCount = ref<number | null>(null)
 const filter = ref('all')
 const activeContacts = computed(() => contacts.value.filter(p => p.status === 'ACTIVE'))
-const wecomContacts = computed(() => activeContacts.value.filter(p => p.wecomRelations.some(r => r.status === 'ACTIVE')))
+const { states, failed } = useWecomStatus(() => ({
+  storeId: props.storeId, view: props.view, keys: activeContacts.value.map(p => p.id),
+}))
+const wecomContacts = computed(() => activeContacts.value.filter(p =>
+  states.value.size ? ['SELF', 'COLLEAGUE'].includes(states.value.get(p.id)?.status ?? '') :
+    p.wecomRelations.some(r => r.status === 'ACTIVE')))
+const visibleCount = computed(() => states.value.size ?
+  failed.value || states.value.size !== activeContacts.value.length ? null : wecomContacts.value.length : wecomCount.value)
 const phoneContacts = computed(() => activeContacts.value.filter(p => p.methods.some(m => m.type === 'PHONE' && m.status !== 'INVALID')))
 const visibleContacts = computed(() => filter.value === 'wecom' ? wecomContacts.value : filter.value === 'phone' ? phoneContacts.value : contacts.value)
 let generation = 0
@@ -314,9 +323,10 @@ onBeforeUnmount(() => {
     </div>
     <el-radio-group v-model="filter" class="contact-filters" aria-label="联系人渠道">
       <el-radio-button value="all">全部 {{ loading || error ? '—' : contacts.length }}</el-radio-button>
-      <el-radio-button value="wecom"><img :src="wecomLogo" alt="企微" class="wecom-logo" />企微 {{ loading || error ? '—' : wecomCount ?? '—' }}</el-radio-button>
+      <el-radio-button value="wecom"><img :src="wecomLogo" alt="企微" class="wecom-logo" />企微 {{ loading || error ? '—' : visibleCount ?? '—' }}</el-radio-button>
       <el-radio-button value="phone">有电话 {{ loading || error ? '—' : phoneContacts.length }}</el-radio-button>
     </el-radio-group>
+    <small v-if="failed">部分企微状态待更新，请稍后刷新，暂勿重复添加</small>
     <p class="hint">
       角色、主要联系人及离职状态按门店维护；姓名和联系方式属于本人。电话保存后待核实，微信线索不代表企微已建联。
     </p>
@@ -336,10 +346,11 @@ onBeforeUnmount(() => {
           ><el-tag v-if="person.status === 'LEFT'" type="info">离职 / 关系失效</el-tag></span
         >
       </div>
-      <details v-if="person.wecomRelations.some(r => r.status === 'ACTIVE')" class="wecom-relations">
-        <summary><img :src="wecomLogo" alt="" class="wecom-logo" />企微联系人 · 查看跟进关系</summary>
-        <div v-for="relation in person.wecomRelations.filter(r => r.status === 'ACTIVE')" :key="relation.employeeId + relation.addedAt" class="contact-channel"><span>{{ relation.employeeName }}</span><small>{{ new Date(relation.addedAt).toLocaleDateString('zh-CN') }} 添加</small></div>
-      </details>
+      <div v-if="person.status === 'ACTIVE'" class="wecom-relations">
+        <img :src="wecomLogo" alt="企微" class="wecom-logo" />{{ stateLabel(states.get(person.id)?.status) }}
+        <small v-if="states.get(person.id)?.syncedAt"> · 完整同步 {{ new Date(states.get(person.id)!.syncedAt!).toLocaleString('zh-CN') }}</small>
+        <WecomIdentity :row="states.get(person.id)" :store-id="storeId" :view="view" />
+      </div>
       <div v-for="channel in person.methods" :key="channel.id" class="contact-channel">
         <span
           >{{ channel.type === 'PHONE' ? '电话' : channel.type === 'EMAIL' ? '邮箱' : channel.type === 'WECHAT_HINT' ? '微信线索' : '其他联系方式' }} {{ channel.value
@@ -552,6 +563,6 @@ small {
 .wecom-logo { width: 18px; height: 18px; vertical-align: middle; margin-right: 5px; }
 .contact-filters { margin-top: 12px; }
 .wecom-relations { margin: 12px 0; color: var(--el-color-primary); }
-.wecom-relations summary { cursor: pointer; }
+
 .contact-channel > span, .contact-address { min-width: 0; overflow-wrap: anywhere; }
 </style>
