@@ -27,6 +27,7 @@
         >
       </div>
       <div class="heading-actions">
+        <el-button v-if="canPreview" @click="previewOpen = true">门店匹配预览</el-button>
         <el-button v-if="view === 'MINE' || (view === 'ALL' && can('crm:store:manage'))" @click="wecomOpen = true">企微私域</el-button>
         <el-radio-group
           v-if="view === 'MINE' && can('crm:pool:team-read')"
@@ -1095,6 +1096,9 @@
       @saved="onStoreSaved"
     />
   </section>
+  <el-dialog v-if="canPreview && context" v-model="previewOpen" title="订货宝 · 门店匹配预览" width="min(1120px, 96vw)" destroy-on-close>
+    <StoreMatchPreview v-if="previewOpen" :areas="context.areas" />
+  </el-dialog>
   <el-dialog v-model="wecomOpen" :title="view === 'MINE' ? '我的企微客户' : '企微私域概览'" width="1000px" destroy-on-close><CrmWecomOverview :view="view === 'MINE' ? 'MINE' : 'ALL'" /></el-dialog>
   <el-dialog v-model="poolPolicyOpen" title="客户保护规则" width="900px" destroy-on-close :close-on-click-modal="false"><CrmPoolPolicyEditor /></el-dialog>
 </template>
@@ -1123,6 +1127,7 @@ import TemporaryCheckinHistory from './TemporaryCheckinHistory.vue'
 import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import CrmStoreEditor from './CrmStoreEditor.vue'
 import CrmStoreContacts from './CrmStoreContacts.vue'
+import StoreMatchPreview from './StoreMatchPreview.vue'
 import CrmWecomOverview from './CrmWecomOverview.vue'
 import type { ContactView } from '@/api/core/crm-store-contacts'
 import CrmStoreIntake from './CrmStoreIntake.vue'
@@ -1411,6 +1416,9 @@ const acquireLabels: Record<string, string> = {
   INITIALIZATION: '初始化',
 }
 const poolPolicyOpen = ref(false)
+const previewOpen = ref(false)
+const canPreview = computed(() => view.value === 'ALL' && can('crm:match:read') && can('crm:store:library-read'))
+watch([context, view], () => { previewOpen.value = false })
 const wecomOpen = ref(false)
 const endReasonLabels: Record<string, string> = {
   VOLUNTARY_RETURN: '主动释放',
