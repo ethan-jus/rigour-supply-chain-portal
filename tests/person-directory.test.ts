@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
+import ElementPlus from 'element-plus'
+import { createPinia } from 'pinia'
+import Directory from '@/views/supply-chain/crm/PersonDirectoryView.vue'
+import { directoryApi } from '@/api/core/person-directory'
+import { constantRoutes } from '@/router/routes'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
+const account = reactive({ user: { id: '100', tenantId: 'tenant' } })
+const context = reactive({
+  mode: 'ACTIVE',
+  version: 1,
+  permissions: ['crm:person:read', 'crm:pool:private-read'],
+})
+vi.mock('@/api/core/client', () => ({ apiClient: api }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => account }))
+vi.mock('@/stores/supply-authorization', () => ({
+  useSupplyAuthorizationStore: () => ({
+    context,
+    can: (s: string) => context.permissions.includes(s),
+  }),
+}))
+vi.mock('@/stores/navigation', () => ({ useNavigationStore: () => ({ hasPath: () => true }) }))
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
+  useRouter: () => ({ push: api.push }),
+}))
+
+const shop = {
+  storeId: '9180234456789012345',
+  storeName: '测试西安店',
+  roles: ['店长', '采购'],
+  primary: true,
+  ownerDisplayName: '示例业务员',
+  changes: [],
+  wecomState: 'SELF',
+}
+const person = {
+  contactId: '9180234456789012346',
+  name: '示例联系人',
+  contactUpdatedAt: '2026-12-23T00:00:00Z',
+  stores: [shop],
+  channels: ['WECOM'],
+  methods: [],
+  phoneState: 'NONE',
+  wecomState: 'SELF',
+  visibleStoreCount: 1,
+}
+const page = {
+  items: [person],
+  total: 1,
+  asOf: 1000,
+  expiresAt: 61000,
+  unit: 'PERSON',
+  capabilities: { wecom: true, email: false },
+  cities: [],
+  owners: [],
+  dataStatus: 'READY',
+}
+const show = () => mount(Directory, { global: { plugins: [createPinia(), ElementPlus] } })
+let wrapper: ReturnType<typeof show>
+beforeEach(() => {
+  vi.resetAllMocks()
+  api.post.mockResolvedValue(page)
+  api.get.mockResolvedValue(page)
+  context.permissions = ['crm:person:read', 'crm:pool:private-read']
+})
+afterEach(() => {
+  wrapper?.unmount()
+  vi.useRealTimers()
+})
+it('registers an independent guarded route', () => {
+  const route = constantRoutes
+    .find((r) => r.path === '/supply-chain')
+    ?.children?.find((r) => r.path === 'crm/people/directory')
+  expect(route?.meta).toMatchObject({
+    permission: 'crm:person:read',
+    routeKey: 'supply.crm.people.directory',
+  })
+})
+it('keeps the keyword out of URLs and uses exact decimal keys', async () => {
+  const signal = new AbortController().signal
+  await directoryApi.search({ view: 'MINE', keyword: '合成姓名不记录' }, 20, undefined, signal)
+  expect(api.post).toHaveBeenCalledWith(
+    '/crm/people/query',
+    expect.objectContaining({ keyword: '合成姓名不记录' }),
+    expect.objectContaining({ cacheBypass: true, signal }),
+  )
+  await directoryApi.detail(person.contactId, 'MINE', undefined, signal)
+  expect(api.get.mock.calls[0][0]).toBe('/crm/people/9180234456789012346')
+  expect(() => directoryApi.detail('1/2', 'MINE', undefined, signal)).toThrow()
+})
+it('allows people without phones and opens a fresh detail response', async () => {
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('无号码')
+  expect(wrapper.text()).toContain('店长、采购')
+  expect(wrapper.text()).toContain('本人已加')
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === '详情')!
+    .trigger('click')
+  await flushPromises()
+  expect(api.get.mock.calls[0][0]).toContain(person.contactId)
+  expect(wrapper.text()).toContain('联系人详情')
+  context.version++
+  await flushPromises()
+  expect(wrapper.text()).not.toContain(person.name)
+})
+it('does not query when only the legacy permission is present', async () => {
+  context.permissions = ['crm:customer:read', 'crm:pool:private-read']
+  wrapper = show()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('暂无可查看的客户范围')
+})
+it('discards a late reply on account change', async () => {
+  let resolve!: (p: typeof page) => void
+  api.post.mockReturnValueOnce(
+    new Promise((r) => {
+      resolve = r
+    }),
+  )
+  wrapper = show()
+  account.user.id = 'other'
+  resolve(page)
+  await flushPromises()
+  expect(wrapper.text()).not.toContain(person.name)
+  expect(api.post.mock.calls[0][2].signal.aborted).toBe(true)
+})
+it('clears expired results and does not treat expiry as an empty city', async () => {
+  api.post.mockResolvedValue({ ...page, expiresAt: page.asOf })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('重新查询')
+  expect(wrapper.text()).not.toContain(person.name)
+})
+it('distinguishes normal empty results from rejected access', async () => {
+  api.post.mockResolvedValue({ ...page, items: [], total: 0, dataStatus: 'NOT_CONNECTED' })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('企微尚未接入')
+  expect(wrapper.text()).toContain('暂无符合条件的联系人')
+  api.post.mockRejectedValueOnce({ response: { status: 403 } })
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('核对授权')
+})

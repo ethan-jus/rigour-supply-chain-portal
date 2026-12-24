@@ -187,8 +187,12 @@ export function setupPermissionGuard(router: Router): void {
     const permitted = !permission || (usesSupplyPermission
       ? supplyAccess.can(permission) || (!supplyAccess.context?.initialized && supplyAccess.context?.canInitialize === true)
       : authStore.hasPermission(permission))
-    if (!permitted) {
-      devWarn('路由权限不足，跳转403页面', { path: to.fullPath, permission })
+    const directoryDenied = permission === 'crm:person:read' && (
+      supplyAccess?.context?.mode !== 'ACTIVE' || !supplyAccess.can(permission)
+      || !useNavigationStore().hasPath('SUPPLY_CHAIN', to.path)
+    )
+    if (!permitted || directoryDenied) {
+      devWarn('路由权限不足，跳转403页面', { path: to.path, permission })
       next({ path: '/403' })
       return
     }

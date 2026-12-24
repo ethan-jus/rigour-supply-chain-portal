@@ -161,6 +161,11 @@ export const SUPPLY_DOMAIN_PAGES: SupplyDomainPage[] = [
   ]),
   ...groupPages('crm', 'CRM', 'merchant-crm-service', [
     {
+      key: 'people',
+      title: '客户经营',
+      pages: [{ key: 'directory', title: '客户管理' }],
+    },
+    {
       key: 'stores',
       title: '客户管理',
       pages: [

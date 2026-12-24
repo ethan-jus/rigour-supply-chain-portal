@@ -21,6 +21,10 @@ const domainRoutes: Record<string, { component: NonNullable<RouteRecordRaw['comp
   'supply.crm.customers.levels-tags': { component: loadCrmCustomerDictionary, permission: 'crm:customer:read' },
   'supply.crm.customers.profiles': { component: () => import('@/views/supply-chain/crm/CrmCustomerManagementView.vue'), permission: 'crm:customer:read' },
   'supply.crm.customers.shipping-addresses': { component: () => import('@/views/supply-chain/crm/CrmShippingAddressView.vue'), permission: 'crm:customer:read' },
+  'supply.crm.people.directory': {
+    component: () => import('@/views/supply-chain/crm/PersonDirectoryView.vue'),
+    permission: 'crm:person:read',
+  },
   'supply.crm.stores.analysis': { component: loadCrmStorePool, permission: 'crm:coverage:read' },
   'supply.crm.stores.cooperated': { component: loadCrmStorePool, permission: 'crm:store:cooperation-read' },
   'supply.crm.stores.leads': { component: loadCrmStorePool, permission: 'crm:lead:read' },

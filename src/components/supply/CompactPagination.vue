@@ -35,6 +35,8 @@ const props = withDefaults(defineProps<{
   pageSize: number
   total: number
   pageSizes?: number[]
+  /** Cursor lists only know the pages already reached and the next token. */
+  reachablePage?: number
 }>(), { pageSizes: () => [20, 50, 100, 200] })
 const emit = defineEmits<{
   'update:currentPage': [page: number]
@@ -48,6 +50,7 @@ const pages = computed(() => {
   const current = Math.min(last, Math.max(1, props.currentPage))
   const start = current <= 3 ? 1 : Math.min(current - 1, last - 2)
   return [...new Set([1, ...Array.from({ length: Math.min(3, last) }, (_, i) => start + i), last])]
+    .filter((page) => props.reachablePage == null || page <= props.reachablePage)
     .sort((a, b) => a - b)
 })
 
