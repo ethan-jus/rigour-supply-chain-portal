@@ -54,6 +54,7 @@ const ROUTES: Record<string, string | null> = {
   'supply.integration.overview': '/supply-chain/integration',
   'supply.integration.huolala': '/supply-chain/integration/huolala',
   'supply.integration.wecom-scope': '/supply-chain/integration/wecom-scope',
+  'supply.integration.wecom-events': '/supply-chain/integration/wecom-events',
   ...SUPPLY_DOMAIN_ROUTE_MAP,
   ...Object.fromEntries(scmReportRoutes.map(route => [route.meta.routeKey, `/supply-chain/${route.path}`])),
 }

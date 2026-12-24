@@ -452,7 +452,7 @@ describe('数据库导航注册表', () => {
       SUPPLY_DOMAIN_PAGES.filter((item) => item.groupTitle === '同步控制').map(
         (item) => item.title,
       ),
-    ).toEqual(['订货宝同步中心', '货拉拉接入', '企微员工授权', '定时任务'])
+    ).toEqual(['订货宝同步中心', '货拉拉接入', '企微员工授权', '企微事件收件箱', '定时任务'])
     expect(SUPPLY_DOMAIN_PAGES.map((item) => item.routeKey)).not.toContain(
       'supply.erp.master-data.skus',
     )

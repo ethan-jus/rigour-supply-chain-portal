@@ -54,6 +54,7 @@ const domainRoutes: Record<string, { component: NonNullable<RouteRecordRaw['comp
   'supply.hr.target-settings': { component: () => import('@/views/supply-chain/hr/HrTargetSettingsView.vue'), permission: 'hr:targets:read' },
   'supply.integration.huolala': { component: () => import('@/views/supply-chain/huolala/HuolalaIntegrationView.vue'), permission: 'integration:huolala:read' },
   'supply.integration.wecom-scope': { component: () => import('@/views/supply-chain/wecom/EmployeeScopeView.vue'), permission: 'integration:wecom-scope:read' },
+  'supply.integration.wecom-events': { component: () => import('@/views/supply-chain/wecom/EventInboxView.vue'), permission: 'integration:wecom-events:read' },
   'supply.integration.overview': { component: () => import('@/views/supply-chain/dhb/DhbPage.vue') },
   'supply.integration.schedules': { component: () => import('@/views/supply-chain/dhb/DhbScheduleView.vue'), permission: 'integration:dhb:read' },
   'supply.settings.numbering-dictionaries': { component: () => import('@/views/supply-chain/settings/BusinessDictionaryView.vue'), permission: 'business-settings:dict:read' },
