@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonLink from './PersonLink.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { errorMessage } from '@/api/core/error'
 import { toast } from '@/utils/feedback'
@@ -321,6 +322,7 @@ onBeforeUnmount(() => {
       <span>门店联系人</span
       ><el-button v-if="editable" type="primary" @click="open('create')">新增联系人</el-button>
     </div>
+    <PersonLink v-if="editable" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
     <el-radio-group v-model="filter" class="contact-filters" aria-label="联系人渠道">
       <el-radio-button value="all">全部 {{ loading || error ? '—' : contacts.length }}</el-radio-button>
       <el-radio-button value="wecom"><img :src="wecomLogo" alt="企微" class="wecom-logo" />企微 {{ loading || error ? '—' : visibleCount ?? '—' }}</el-radio-button>
