@@ -27,6 +27,7 @@
         >
       </div>
       <div class="heading-actions">
+        <el-button v-if="canReview" @click="reviewOpen = true">例外核实</el-button>
         <el-button v-if="canPreview" @click="previewOpen = true">门店匹配预览</el-button>
         <el-button v-if="view === 'MINE' || (view === 'ALL' && can('crm:store:manage'))" @click="wecomOpen = true">企微私域</el-button>
         <el-radio-group
@@ -1096,6 +1097,9 @@
       @saved="onStoreSaved"
     />
   </section>
+  <el-dialog v-if="canReview" v-model="reviewOpen" title="本次待核实的门店与联系人" width="min(740px, 96vw)" destroy-on-close>
+    <ReviewCards v-if="reviewOpen" auto-open :view="effectiveView === 'TEAM' ? 'TEAM' : effectiveView === 'MINE' ? 'MINE' : 'ALL'" />
+  </el-dialog>
   <el-dialog v-if="canPreview && context" v-model="previewOpen" title="订货宝 · 门店匹配预览" width="min(1120px, 96vw)" destroy-on-close>
     <StoreMatchPreview v-if="previewOpen" :areas="context.areas" />
   </el-dialog>
@@ -1127,6 +1131,7 @@ import TemporaryCheckinHistory from './TemporaryCheckinHistory.vue'
 import VisitStatusBadge from '@/components/supply/VisitStatusBadge.vue'
 import CrmStoreEditor from './CrmStoreEditor.vue'
 import CrmStoreContacts from './CrmStoreContacts.vue'
+import ReviewCards from './ReviewCards.vue'
 import StoreMatchPreview from './StoreMatchPreview.vue'
 import CrmWecomOverview from './CrmWecomOverview.vue'
 import type { ContactView } from '@/api/core/crm-store-contacts'
@@ -1416,9 +1421,13 @@ const acquireLabels: Record<string, string> = {
   INITIALIZATION: '初始化',
 }
 const poolPolicyOpen = ref(false)
+const reviewOpen = ref(false)
+const canReview = computed(() => (view.value === 'MINE' || view.value === 'ALL') && can('crm:match:case-read') && can('crm:match:person-confirm')
+  && can('crm:store:wecom-status') && can('crm:store:wecom-identity') && (effectiveView.value === 'MINE' ? can('crm:store:visit-write') && can('crm:pool:private-read')
+    : can('crm:store:manage') && can(effectiveView.value === 'TEAM' ? 'crm:pool:team-read' : 'crm:store:library-read')))
 const previewOpen = ref(false)
 const canPreview = computed(() => view.value === 'ALL' && can('crm:match:read') && can('crm:store:library-read'))
-watch([context, view], () => { previewOpen.value = false })
+watch([context, effectiveView], () => { previewOpen.value = false; reviewOpen.value = false })
 const wecomOpen = ref(false)
 const endReasonLabels: Record<string, string> = {
   VOLUNTARY_RETURN: '主动释放',

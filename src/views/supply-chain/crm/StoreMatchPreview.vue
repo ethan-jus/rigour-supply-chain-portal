@@ -17,6 +17,7 @@
     <el-alert v-if="failed" title="读取失败，请检查当前权限后重试" type="error" :closable="false" />
     <el-empty v-else-if="!city" description="当前范围暂无可选城市" />
     <div v-else v-loading="loading" class="results">
+      <ReviewCards v-if="auth.hasPermission('crm:match:case-read')" view="SOURCE" :city="city" />
       <p class="hint">仅供核对，不会建店或更改交易归属。期间按北京时间显示，含开始时刻，不含结束时刻。</p>
       <template v-if="report?.watermark">
         <p class="batch">批次水位 {{ report.watermark }} · 规则 {{ report.rule }} · 当前筛选 {{ report.total }} 条</p>
@@ -73,6 +74,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ReviewCards from './ReviewCards.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
