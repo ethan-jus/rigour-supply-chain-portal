@@ -35,7 +35,7 @@ onBeforeUnmount(() => generation++)
     <div class="wecom-toolbar"><el-radio-group v-model="pending" :disabled="loading" @change="load()" aria-label="企微关联状态"><el-radio-button :value="false">全部有效关系</el-radio-button><el-radio-button :value="true">待关联门店</el-radio-button></el-radio-group><span>按联系人去重 · {{ total }} 人</span></div>
     <el-table :data="rows" empty-text="暂无可展示的企微联系人">
       <el-table-column label="联系人" min-width="150"><template #default="{ row }"><img :src="wecomLogo" alt="企微" class="wecom-logo" />{{ row.name }}</template></el-table-column>
-      <el-table-column label="门店" min-width="240"><template #default="{ row }"><div v-for="store in row.stores" :key="store.id">{{ store.name }} · {{ store.role }}</div><span v-if="!row.stores.length">{{ row.linked ? '已关联（当前无查看权限）' : '待关联门店' }}</span></template></el-table-column>
+      <el-table-column label="门店" min-width="240"><template #default="{ row }"><div v-for="store in row.stores" :key="store.id">{{ store.name }} · <template v-if="store.roles?.length"><el-tag v-for="item in store.roles" :key="item.code">{{ item.name }}</el-tag></template><span v-else>{{ store.role }}</span></div><span v-if="!row.stores.length">{{ row.linked ? '已关联（当前无查看权限）' : '待关联门店' }}</span></template></el-table-column>
       <el-table-column label="企微跟进销售" min-width="180"><template #default="{ row }"><div v-for="relation in row.relations" :key="relation.employeeId + relation.addedAt">{{ relation.employeeName }} · {{ new Date(relation.addedAt).toLocaleDateString('zh-CN') }}</div></template></el-table-column>
       <el-table-column label="关系状态" width="120"><template #default>有效关系</template></el-table-column>
     </el-table>

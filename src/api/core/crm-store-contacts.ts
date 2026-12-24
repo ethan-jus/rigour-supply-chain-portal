@@ -10,10 +10,15 @@ export interface ContactMethod {
   verifiedBy: string | null
   revision: number
 }
+export interface ContactRole {
+  code?: string | null
+  name: string
+}
 export interface StoreContact {
   id: string
   name: string
   role: string
+  roles?: ContactRole[]
   primary: boolean
   status: 'ACTIVE' | 'LEFT'
   revision: number

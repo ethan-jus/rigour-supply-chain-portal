@@ -13,6 +13,9 @@ import { crmWecomApi } from '@/api/core/crm-wecom'
 import wecomLogo from '@/assets/images/wecom-official.png'
 import { auditActorLabel } from '@/utils/audit-actor'
 
+import type { ContactRole } from '@/api/core/crm-store-contacts'
+import { getEffectiveBizDict } from '@/api/core/business-settings'
+
 const props = defineProps<{ storeId: string; view: ContactView; editable: boolean }>()
 const contacts = ref<StoreContact[]>([]),
   loading = ref(false),
@@ -22,7 +25,6 @@ const mode = ref(''),
   current = ref<StoreContact | null>(null),
   method = ref<ContactMethod | null>(null)
 const name = ref(''),
-  role = ref(''),
   phone = ref(''),
   wechat = ref(''),
   reason = ref('')
@@ -67,6 +69,54 @@ async function load() {
     if (version === generation) loading.value = false
   }
 }
+const roleOptions = ref<ContactRole[]>([])
+const selectedNames = ref<string[]>([])
+const customRole = ref('')
+function toggleRole(name: string) {
+  if (busy.value || status.value === 'LEFT') return
+  selectedNames.value = selectedNames.value.includes(name)
+    ? selectedNames.value.filter(value => value !== name)
+    : [...selectedNames.value, name]
+}
+function addCustom() {
+  const name = customRole.value.trim()
+  if (name && !selectedNames.value.includes(name)) toggleRole(name)
+  customRole.value = ''
+}
+function contactRoles(person: StoreContact): ContactRole[] {
+  return person.roles?.length ? person.roles : [{ name: person.role }]
+}
+function roleText(person: StoreContact) {
+  return contactRoles(person).map(item => item.name).join(' · ')
+}
+let roleRequest = 0
+async function loadRoles() {
+  const request = ++roleRequest
+  roleOptions.value = []
+  try {
+    const data = await getEffectiveBizDict('STORE_CONTACT_ROLE')
+    if (request === roleRequest) roleOptions.value = data.items
+      .filter(item => item.enabled !== false && !item.canonicalItemCode)
+      .map(item => ({code: 'D_' + item.dictionaryItemCode.toUpperCase(), name: item.dictionaryItemName}))
+  } catch {
+    // Keep historical values editable when the dictionary is unavailable.
+  }
+}
+function changeRoleStatus() {
+  const person = current.value
+  if (!person) return
+  // Do not silently restore a former employee's secondary duties.
+  selectedNames.value = status.value === 'ACTIVE' && person.status === 'LEFT'
+    ? [] : contactRoles(person).map(item => item.name)
+  customRole.value = ''
+}
+function selectedRoles() {
+  const old = current.value ? contactRoles(current.value) : []
+  if (status.value === 'LEFT') return old
+  const names = [...new Set(selectedNames.value.map(value => value.trim()).filter(Boolean))]
+  return names.map(name => old.find(item => item.name === name) ??
+    roleOptions.value.find(item => item.name === name) ?? {name})
+}
 function open(
   next: string,
   contact: StoreContact | null = null,
@@ -76,7 +126,9 @@ function open(
   current.value = contact
   method.value = channel
   name.value = contact?.name ?? ''
-  role.value = contact?.role ?? ''
+  customRole.value = ''
+  selectedNames.value = contact ? contactRoles(contact).map(item => item.name) : []
+  if (['create','edit','link'].includes(next)) void loadRoles()
   primary.value = contact?.primary ?? false
   status.value = contact?.status ?? 'ACTIVE'
   phone.value = ''
@@ -94,12 +146,14 @@ function open(
   history.value = []
 }
 async function save() {
+  addCustom()
+  const roles = selectedRoles()
   if (busy.value) return
   if (
     ['create', 'edit', 'link'].includes(mode.value) &&
-    (!role.value.trim() || (mode.value !== 'link' && !name.value.trim()))
+    (!roles.length || roles.some(item => item.name.length > 50) || (mode.value !== 'link' && !name.value.trim()))
   ) {
-    toast.warning('请填写姓名或称呼与本店角色')
+    toast.warning('请填写姓名或称呼，并添加至少一个不超过50字的角色')
     return
   }
   if (mode.value !== 'create' && !reason.value.trim()) {
@@ -115,7 +169,8 @@ async function save() {
         props.view,
         command({
           name: name.value.trim(),
-          role: role.value.trim(),
+          role: roles[0].name,
+          roles,
           primary: primary.value,
           phone: phone.value.trim() || null,
           wechatHint: wechat.value.trim(),
@@ -128,7 +183,8 @@ async function save() {
         person.id,
         command({
           name: name.value.trim(),
-          role: role.value.trim(),
+          role: roles[0].name,
+          roles,
           primary: status.value === 'ACTIVE' && primary.value,
           status: status.value,
           revision: person.revision,
@@ -165,7 +221,8 @@ async function save() {
         command({
           sourceStoreId: sourceId.value,
           contactId: sourceContactId.value,
-          role: role.value.trim(),
+          role: roles[0].name,
+          roles,
           primary: primary.value,
           reason: reason.value.trim(),
         }),
@@ -249,7 +306,9 @@ onBeforeUnmount(() => {
     <el-empty v-else-if="!loading && !contacts.length" description="尚未登记联系人" />
     <article v-for="person in visibleContacts" :key="person.id" class="contact">
       <div class="contact-toolbar">
-        <strong>{{ person.name }} · {{ person.role }}</strong
+        <strong>{{ person.name }}
+          <el-tag v-for="item in contactRoles(person)" :key="item.name" effect="plain">{{ item.name }}</el-tag>
+        </strong
         ><span
           ><el-tag v-if="person.primary">主要联系人</el-tag
           ><el-tag v-if="person.status === 'LEFT'" type="info">离职 / 关系失效</el-tag></span
@@ -340,19 +399,29 @@ onBeforeUnmount(() => {
                 v-for="person in sourceContacts"
                 :key="person.id"
                 :value="person.id"
-                :label="`${person.name} · ${person.role}`" /></el-select
+                :label="`${person.name} · ${roleText(person)}`" /></el-select
           ></el-form-item>
         </template>
         <el-form-item v-if="['create', 'edit'].includes(mode)" label="姓名 / 称呼" required
           ><el-input v-model="name" maxlength="100" aria-label="姓名或称呼"
         /></el-form-item>
         <el-form-item v-if="['create', 'edit', 'link'].includes(mode)" label="本店角色" required
-          ><el-input
-            v-model="role"
-            maxlength="50"
-            placeholder="老板、店长、前台等"
-            aria-label="本店角色"
-        /></el-form-item>
+          >
+          <el-space wrap>
+            <el-button v-for="item in roleOptions" :key="item.code ?? item.name"
+              :type="selectedNames.includes(item.name) ? 'primary' : 'default'"
+              :disabled="busy || status === 'LEFT'" @click="toggleRole(item.name)">{{ item.name }}</el-button>
+          </el-space>
+          <el-input v-model="customRole" maxlength="50" placeholder="每次自填一个角色"
+            aria-label="本店角色" :disabled="busy || status === 'LEFT'" @keydown.enter.prevent="addCustom">
+            <template #append><el-button :disabled="busy || status === 'LEFT'" @click="addCustom">添加</el-button></template>
+          </el-input>
+          <el-space wrap>
+            <el-tag v-for="item in selectedNames" :key="item" :closable="!busy && status !== 'LEFT'"
+              @close="toggleRole(item)">{{ item }}</el-tag>
+            <small>可多选，首项供旧版显示</small>
+          </el-space>
+        </el-form-item>
         <el-form-item v-if="mode === 'create'" label="电话（选填）"
           ><el-input
             v-model="phone"
@@ -367,7 +436,7 @@ onBeforeUnmount(() => {
           ><el-checkbox v-model="primary">设为本店主要联系人</el-checkbox></el-form-item
         >
         <el-form-item v-if="mode === 'edit'" label="本店关系"
-          ><el-radio-group v-model="status"
+          ><el-radio-group v-model="status" @change="changeRoleStatus"
             ><el-radio value="ACTIVE">有效</el-radio
             ><el-radio value="LEFT">离职 / 关系失效</el-radio></el-radio-group
           ></el-form-item

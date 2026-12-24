@@ -14,7 +14,7 @@ export interface WecomPerson {
   contactId: string | null
   name: string
   linked: boolean
-  stores: { id: string; name: string; role: string }[]
+  stores: { id: string; name: string; role: string; roles?: StoreContact['roles'] }[]
   relations: StoreContact['wecomRelations']
 }
 export const crmWecomApi = {

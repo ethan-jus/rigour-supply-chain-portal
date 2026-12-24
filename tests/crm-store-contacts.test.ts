@@ -5,6 +5,12 @@ import { crmWecomApi } from '@/api/core/crm-wecom'
 import CrmStoreContacts from '@/views/supply-chain/crm/CrmStoreContacts.vue'
 import { crmStoreContactsApi as api, type StoreContact } from '@/api/core/crm-store-contacts'
 
+vi.mock('@/api/core/business-settings', () => ({
+  getEffectiveBizDict: async () => ({items: [
+    {dictionaryItemCode:'OWNER', dictionaryItemName:'老板'},
+    {dictionaryItemCode:'MANAGER', dictionaryItemName:'店长'},
+  ]}),
+}))
 vi.mock('@/api/core/crm-store-contacts', () => ({
   crmStoreContactsApi: {
     list: vi.fn(),
@@ -74,7 +80,9 @@ it('没有电话也能新建；网络失败重试保留同一请求', async () =
   await button('新增联系人').trigger('click')
   await flushPromises()
   await page.find('input[aria-label="姓名或称呼"]').setValue('前台小李')
+  await button('老板').trigger('click')
   await page.find('input[aria-label="本店角色"]').setValue('前台')
+  await flushPromises()
   vi.mocked(api.create).mockRejectedValueOnce(new Error('网络中断')).mockResolvedValue(person)
   await button('保存').trigger('click')
   await flushPromises()
@@ -82,7 +90,9 @@ it('没有电话也能新建；网络失败重试保留同一请求', async () =
   await flushPromises()
   const calls = vi.mocked(api.create).mock.calls
   expect(calls[0][2]).toEqual(calls[1][2])
-  expect(calls[0][2]).toMatchObject({ phone: null })
+  expect(calls[0][2]).toMatchObject({
+    phone: null, role: '老板', roles: [{code:'D_OWNER', name:'老板'}, {name:'前台'}],
+  })
   expect(calls[0].slice(0, 2)).toEqual(['100', 'ALL'])
 })
 it('关系失效仍保留电话和历史，并禁止继续核验或补电话', async () => {
@@ -123,4 +133,22 @@ it('无电话的企微联系人显示官方标识但不渲染电话占位行，�
   expect(page.find('.contact-filters').text()).toContain('有电话 0')
   expect(page.find('.contact').text()).toContain('张三')
   expect(page.find('.contact').text()).toContain('李四')
+})
+
+it('多角色在单行展示，变更顺序同时调整兼容首项并保留停用编码', async () => {
+  const roles = [{code:'D_MANAGER',name:'店长'},{code:'D_ARCHIVED',name:'历史职务'}]
+  vi.mocked(api.list).mockResolvedValue([{...person, roles}])
+  await setup()
+  expect(page.findAll('.contact')).toHaveLength(1)
+  expect(page.find('.contact').text()).toContain('历史职务')
+  await button('编辑关系').trigger('click')
+  await flushPromises()
+  await button('店长').trigger('click')
+  await button('店长').trigger('click')
+  await page.get('textarea').setValue('现场核实')
+  await button('保存').trigger('click')
+  await flushPromises()
+  expect(api.update).toHaveBeenCalledWith('100','ALL','10',expect.objectContaining({
+    role:'历史职务',roles:[roles[1],roles[0]],revision:1,personRevision:1,
+  }))
 })
