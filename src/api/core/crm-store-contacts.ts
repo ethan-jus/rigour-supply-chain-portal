@@ -2,7 +2,7 @@ import { apiClient } from './client'
 
 export interface ContactMethod {
   id: string
-  type: 'PHONE' | 'WECHAT_HINT'
+  type: 'PHONE' | 'WECHAT_HINT' | 'EMAIL'
   value: string
   status: 'PENDING' | 'VERIFIED' | 'INVALID'
   verificationMethod: string | null
@@ -33,7 +33,7 @@ export interface StoreContact {
 }
 export type ContactView = 'MINE' | 'TEAM' | 'ALL'
 const path = (store: string) => `/crm/stores/${encodeURIComponent(store)}/contacts`
-const options = (view: ContactView) => ({ stayOnUnauthorized: true, params: { view } })
+const options = (view: ContactView) => ({ stayOnUnauthorized: true, params: { view, includeEmail: true } })
 export const crmStoreContactsApi = {
   list: (store: string, view: ContactView) =>
     apiClient.get<StoreContact[]>(path(store), options(view)),

@@ -132,11 +132,12 @@ function open(
   primary.value = contact?.primary ?? false
   status.value = contact?.status ?? 'ACTIVE'
   phone.value = ''
+  email.value = ''
   wechat.value = ''
   reason.value = ''
   value.value = ''
   methodType.value = 'PHONE'
-  methodStatus.value = 'VERIFIED'
+  methodStatus.value = channel?.type === 'EMAIL' ? (channel.status === 'INVALID' ? 'PENDING' : 'INVALID') : 'VERIFIED'
   verification.value = 'PHONE_CALL'
   sourceKeyword.value = ''
   sourceId.value = ''
@@ -144,6 +145,18 @@ function open(
   sourceContacts.value = []
   sourceStores.value = []
   history.value = []
+}
+const email = ref('')
+function emailError(raw: string): string {
+  const text = raw.trim()
+  if (text.length > 200) return '邮箱不能超过200字符'
+  const [local, domain, ...extra] = text.split('@')
+  if (!local || local.length > 64 || !domain || extra.length ||
+    Array.from(raw).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
+    !/^[a-zA-Z0-9_+%-]+(?:[.][a-zA-Z0-9_+%-]+)*$/.test(local) ||
+    !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:[.][a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(domain))
+    return '请填写单个有效的英文邮箱，如 name+tag@example.com'
+  return ''
 }
 async function save() {
   if (busy.value) return
@@ -154,6 +167,14 @@ async function save() {
     (!roles.length || roles.some(item => item.name.length > 50) || (mode.value !== 'link' && !name.value.trim()))
   ) {
     toast.warning('请填写姓名或称呼，并添加至少一个不超过50字的角色')
+    return
+  }
+  if (mode.value === 'verify' && method.value?.type !== 'PHONE' &&
+      (method.value?.type !== 'EMAIL' || methodStatus.value === 'VERIFIED')) return
+  const emailIssue = mode.value === 'create' && email.value.trim() ? emailError(email.value)
+    : mode.value === 'method' && methodType.value === 'EMAIL' ? emailError(value.value) : ''
+  if (emailIssue) {
+    toast.warning(emailIssue)
     return
   }
   if (mode.value !== 'create' && !reason.value.trim()) {
@@ -174,6 +195,7 @@ async function save() {
           primary: primary.value,
           phone: phone.value.trim() || null,
           wechatHint: wechat.value.trim(),
+          ...(email.value.trim() ? { email: email.value.trim() } : {}),
         }),
       )
     else if (mode.value === 'edit' && person)
@@ -208,7 +230,7 @@ async function save() {
         command({
           revision: method.value.revision,
           status: methodStatus.value,
-          verificationMethod: verification.value,
+          verificationMethod: method.value.type === 'PHONE' && methodStatus.value === 'VERIFIED' ? verification.value : '',
           reason: reason.value.trim(),
         }),
       )
@@ -320,18 +342,20 @@ onBeforeUnmount(() => {
       </details>
       <div v-for="channel in person.methods" :key="channel.id" class="contact-channel">
         <span
-          >{{ channel.type === 'PHONE' ? '电话' : '微信线索' }} {{ channel.value
+          >{{ channel.type === 'PHONE' ? '电话' : channel.type === 'EMAIL' ? '邮箱' : channel.type === 'WECHAT_HINT' ? '微信线索' : '其他联系方式' }} {{ channel.value
           }}<small>{{
-            channel.status === 'VERIFIED'
+            channel.type === 'PHONE' && channel.status === 'VERIFIED'
               ? '已核验'
               : channel.status === 'INVALID'
                 ? '已失效'
                 : channel.type === 'PHONE'
                   ? '待核实'
-                  : '未确认建联'
+                  : channel.type === 'EMAIL' ? '待核实' : channel.type === 'WECHAT_HINT' ? '未确认建联' : '只读'
           }}</small></span
         >
-        <el-button
+        <el-button v-if="editable && person.status === 'ACTIVE' && channel.type === 'EMAIL'"
+            size="small" @click="open('verify', person, channel)">{{ channel.status === 'INVALID' ? '恢复待核实' : '标记失效' }}</el-button>
+          <el-button
           v-if="editable && person.status === 'ACTIVE' && channel.type === 'PHONE'"
           link
           type="primary"
@@ -360,7 +384,7 @@ onBeforeUnmount(() => {
             create: '新增联系人',
             edit: '编辑联系人与门店关系',
             method: '补充联系方式',
-            verify: '核验电话',
+            verify: '维护联系方式状态',
             link: '关联已有联系人',
             history: '变更记录',
           } as Record<string, string>
@@ -429,6 +453,10 @@ onBeforeUnmount(() => {
             placeholder="手机或含区号的座机"
             aria-label="电话"
         /></el-form-item>
+        <el-form-item v-if="mode === 'create'" label="邮箱（选填）">
+          <el-input v-model="email" aria-label="邮箱" placeholder="name@example.com" />
+        </el-form-item>
+        <p v-if="mode === 'create' || (mode === 'method' && methodType === 'EMAIL') || method?.type === 'EMAIL'">邮箱属于本人，其他关联门店的有权人员也能看到。更换时请先新增，再将旧邮箱标为失效。</p>
         <el-form-item v-if="mode === 'create'" label="微信线索"
           ><el-input v-model="wechat" maxlength="200" placeholder="选填，不算已建联"
         /></el-form-item>
@@ -445,20 +473,20 @@ onBeforeUnmount(() => {
           ><el-form-item label="类型"
             ><el-radio-group v-model="methodType"
               ><el-radio value="PHONE">电话</el-radio
-              ><el-radio value="WECHAT_HINT">微信线索</el-radio></el-radio-group
+              ><el-radio value="EMAIL">邮箱</el-radio><el-radio value="WECHAT_HINT">微信线索</el-radio></el-radio-group
             ></el-form-item
           ><el-form-item label="联系方式" required
-            ><el-input v-model="value" maxlength="200" /></el-form-item
+            ><el-input v-model="value" :maxlength="methodType === 'EMAIL' ? undefined : 200" /></el-form-item
         ></template>
         <template v-if="mode === 'verify'"
-          ><p>{{ method?.value }}</p>
+          ><p class="contact-address">{{ method?.value }}</p>
           <el-form-item label="核验状态"
             ><el-radio-group v-model="methodStatus"
-              ><el-radio value="VERIFIED">已确认可用</el-radio
+              ><el-radio v-if="method?.type === 'PHONE'" value="VERIFIED">已确认可用</el-radio
               ><el-radio value="INVALID">已失效</el-radio
               ><el-radio value="PENDING">待核实</el-radio></el-radio-group
             ></el-form-item
-          ><el-form-item v-if="methodStatus === 'VERIFIED'" label="核验方式"
+          ><el-form-item v-if="method?.type === 'PHONE' && methodStatus === 'VERIFIED'" label="核验方式"
             ><el-radio-group v-model="verification"
               ><el-radio value="PHONE_CALL">已拨通</el-radio
               ><el-radio value="ON_SITE">现场确认</el-radio></el-radio-group
@@ -525,4 +553,5 @@ small {
 .contact-filters { margin-top: 12px; }
 .wecom-relations { margin: 12px 0; color: var(--el-color-primary); }
 .wecom-relations summary { cursor: pointer; }
+.contact-channel > span, .contact-address { min-width: 0; overflow-wrap: anywhere; }
 </style>

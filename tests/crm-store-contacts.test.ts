@@ -152,3 +152,32 @@ it('多角色在单行展示，变更顺序同时调整兼容首项并保留停�
     role:'历史职务',roles:[roles[1],roles[0]],revision:1,personRevision:1,
   }))
 })
+
+it('邮箱按文本呈现，非电话不提供拨通，未知类型只读', async () => {
+  const mail = { ...person.methods[0], type: 'EMAIL' as const, value: 'Test+1@sub.example.com' }
+  vi.mocked(api.list).mockResolvedValue([{ ...person, methods: [mail, { ...mail, id: '99', type: 'FUTURE' as 'EMAIL' }] }])
+  await setup()
+  expect(page.text()).toContain('邮箱 Test+1@sub.example.com')
+  expect(page.text()).toContain('其他联系方式')
+  expect(page.findAll('.contact-channel button')).toHaveLength(1)
+  expect(button('核验 / 标记失效')).toBeUndefined()
+  await button('标记失效').trigger('click')
+  await flushPromises()
+  expect(page.text()).not.toContain('已拨通')
+  expect(page.text()).not.toContain('已确认可用')
+})
+it('新建校验单地址并支持只留邮箱', async () => {
+  await setup()
+  await button('新增联系人').trigger('click')
+  await flushPromises()
+  await page.find('input[aria-label="姓名或称呼"]').setValue('小李')
+  await button('老板').trigger('click')
+  const email = page.find('input[aria-label="邮箱"]')
+  await email.setValue('a@x.com,b@x.com')
+  await button('保存').trigger('click')
+  expect(api.create).not.toHaveBeenCalled()
+  await email.setValue(' Li+1@sub.example.com ')
+  await button('保存').trigger('click')
+  await flushPromises()
+  expect(vi.mocked(api.create).mock.calls[0][2]).toMatchObject({ phone: null, email: 'Li+1@sub.example.com' })
+})
