@@ -57,9 +57,9 @@ afterEach(() => {
   page?.unmount()
   document.body.innerHTML = ''
 })
-async function setup(editable = true) {
+async function setup(editable = true, multiRole = false) {
   page = mount(CrmStoreContacts, {
-    props: { storeId: '100', view: 'ALL', editable },
+    props: { storeId: '100', view: 'ALL', editable, multiRole },
     attachTo: document.body,
     global: { plugins: [ElementPlus], stubs: { teleport: true, transition: false } },
   })
@@ -76,7 +76,7 @@ it('团队只读联系人不会出现维护操作，查询使用对应权限视�
   expect(button('编辑关系')).toBeUndefined()
 })
 it('没有电话也能新建；网络失败重试保留同一请求', async () => {
-  await setup()
+  await setup(true, true)
   await button('新增联系人').trigger('click')
   await flushPromises()
   await page.find('input[aria-label="姓名或称呼"]').setValue('前台小李')
@@ -139,7 +139,7 @@ it('无电话的企微联系人显示官方标识但不渲染电话占位行，�
 it('多角色在单行展示，变更顺序同时调整兼容首项并保留停用编码', async () => {
   const roles = [{code:'D_MANAGER',name:'店长'},{code:'D_ARCHIVED',name:'历史职务'}]
   vi.mocked(api.list).mockResolvedValue([{...person, roles}])
-  await setup()
+  await setup(true, true)
   expect(page.findAll('.contact')).toHaveLength(1)
   expect(page.find('.contact').text()).toContain('历史职务')
   await button('编辑关系').trigger('click')
@@ -180,5 +180,32 @@ it('新建校验单地址并支持只留邮箱', async () => {
   await email.setValue(' Li+1@sub.example.com ')
   await button('保存').trigger('click')
   await flushPromises()
-  expect(vi.mocked(api.create).mock.calls[0][2]).toMatchObject({ phone: null, email: 'Li+1@sub.example.com' })
+  expect(vi.mocked(api.create).mock.calls[0][2]).toMatchObject({ phone: null, email: 'Li+1@sub.example.com', role: '老板', roles: [{ code: 'D_OWNER', name: '老板' }] })
+})
+
+it('默认单选替换旧角色，同时保留字典编码和首项', async () => {
+  await setup()
+  await button('编辑关系').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('当前仅支持单选')
+  await button('老板').trigger('click')
+  await page.get('textarea').setValue('现场核实')
+  await button('保存').trigger('click')
+  await flushPromises()
+  expect(api.update).toHaveBeenCalledWith('100', 'ALL', '10', expect.objectContaining({
+    role: '老板', roles: [{ code: 'D_OWNER', name: '老板' }],
+  }))
+})
+
+it('未开多选时保护已有兼任角色', async () => {
+  const roles = [{ code: 'D_MANAGER', name: '店长' }, { code: 'D_OWNER', name: '老板' }]
+  vi.mocked(api.list).mockResolvedValue([{ ...person, roles }])
+  await setup()
+  await button('编辑关系').trigger('click')
+  await flushPromises()
+  expect(button('老板').attributes('disabled')).toBeDefined()
+  await page.get('textarea').setValue('保留角色')
+  await button('保存').trigger('click')
+  await flushPromises()
+  expect(api.update).toHaveBeenCalledWith('100', 'ALL', '10', expect.objectContaining({ role: '店长', roles }))
 })

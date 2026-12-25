@@ -16,6 +16,7 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { ownershipLabel } from './store-detail'
 import { takeContactJump } from './contact-jump'
 import { Search } from '@element-plus/icons-vue'
 import { authorizationKey } from './crm-authorization'
@@ -428,7 +429,9 @@ onBeforeUnmount(() => {
           <el-table-column label="关联门店 · 店内角色" min-width="265">
             <template #default="{ row }">
               <div v-for="s in row.stores" :key="s.storeId" class="store-line">
-                {{ s.storeName }}
+                <el-button v-if="canJump()" link type="primary" @click.stop="jump(s.storeId)">{{ s.storeName }}</el-button>
+                <template v-else>{{ s.storeName }}</template>
+                <el-tag v-if="ownershipLabel(s.ownershipState)" type="info" size="small">{{ ownershipLabel(s.ownershipState) }}</el-tag>
                 <span>{{ s.roles.join('、') }}{{ s.primary ? ' · 主联系人' : '' }}</span>
               </div>
               <el-button
@@ -443,7 +446,7 @@ onBeforeUnmount(() => {
           <el-table-column label="业务员" min-width="106">
             <template #default="{ row }"
               ><div v-for="s in row.stores" :key="s.storeId" class="store-line">
-                {{ s.ownerDisplayName || '待核对' }}
+                {{ s.ownershipState === 'PUBLIC' ? '暂无归属' : s.ownerDisplayName || '待核对' }}
               </div></template
             >
           </el-table-column>
@@ -491,8 +494,9 @@ onBeforeUnmount(() => {
               s.storeName
             }}</el-button>
             <strong v-else>{{ s.storeName }}</strong>
+            <el-tag v-if="ownershipLabel(s.ownershipState)" type="info" size="small">{{ ownershipLabel(s.ownershipState) }}</el-tag>
             <p>{{ s.city }} · {{ s.roles.join('、') }}{{ s.primary ? ' · 主联系人' : '' }}</p>
-            <p>业务员 {{ s.ownerDisplayName || '待核对' }}　{{ states[s.wecomState] }}</p>
+            <p>业务员 {{ s.ownershipState === 'PUBLIC' ? '暂无归属' : s.ownerDisplayName || '待核对' }}　{{ states[s.wecomState] }}</p>
             <small v-for="(change, i) in s.changes" :key="i"
               >{{ formatTime(change.occurredAt) }}　{{ operations[change.operation] }}</small
             >

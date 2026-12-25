@@ -972,7 +972,7 @@
             >
           </el-tab-pane>
           <el-tab-pane v-if="contactView" label="联系人" name="contacts">
-            <CrmStoreContacts v-if="detailTab === 'contacts'" :key="selected.id" :store-id="selected.id" :view="contactView" :jump-person="personLink"
+            <CrmStoreContacts v-if="detailTab === 'contacts'" :key="selected.id" :store-id="selected.id" :view="contactView" :jump-person="personLink" :multi-role="context?.contactMultiRole"
               :employee-bound="!!context?.employeeId" :jump-identity="identityLink" @person="jump" @identity="jump" :editable="contactView === 'MINE' ? isOwnStore(selected) && can('crm:store:visit-write') : can('crm:store:manage')" />
           </el-tab-pane>
           <template v-if="can('crm:store:history-read')">

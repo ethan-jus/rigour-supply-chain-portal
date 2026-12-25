@@ -36,7 +36,7 @@ export interface Customer {
   linkState: string
   relationState: string
   contactRef?: Named
-  storeRefs: Named[]
+  storeRefs: (Named & { ownershipState?: string })[]
   followRows: Interval[]
   lastSuccessAt?: number
 }

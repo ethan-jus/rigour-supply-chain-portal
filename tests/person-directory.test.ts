@@ -185,3 +185,20 @@ it('初始化管理员双读权默认进入 ALL，同权限重排不清空', asy
     account.user.roles = []
   }
 })
+
+it.each([['PUBLIC', '公海'], ['PRIVATE_EXPIRED', '私海已到期']])('公司目录标记 %s，跳转全部门店', async (state, label) => {
+  context.permissions.push('crm:store:library-read')
+  account.user.roles = ['SUPPLY_BOOTSTRAP_ADMIN']
+  try {
+    api.post.mockResolvedValueOnce({ ...page, items: [{ ...person, stores: [{ ...shop, ownershipState: state, ownerDisplayName: undefined }] }] })
+    wrapper = show()
+    await flushPromises()
+    expect(wrapper.text()).toContain(label)
+    const jump = wrapper.findAll('button').find(b => b.text() === shop.storeName)
+    expect(jump).toBeDefined()
+    await jump!.trigger('click')
+    expect(api.push).toHaveBeenCalledWith({ path: '/supply-chain/crm/stores/library', query: { storeId: shop.storeId } })
+  } finally {
+    account.user.roles = []
+  }
+})

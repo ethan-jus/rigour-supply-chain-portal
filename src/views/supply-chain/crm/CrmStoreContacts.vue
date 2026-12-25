@@ -21,7 +21,7 @@ import { getEffectiveBizDict } from '@/api/core/business-settings'
 
 import WecomIdentity from './WecomIdentity.vue'
 import { stateLabel, useWecomStatus } from './wecom-status'
-const props = defineProps<{ storeId: string; view: ContactView; editable: boolean; employeeBound?: boolean; jumpPerson?: boolean; jumpIdentity?: boolean }>()
+const props = defineProps<{ storeId: string; view: ContactView; editable: boolean; multiRole?: boolean; employeeBound?: boolean; jumpPerson?: boolean; jumpIdentity?: boolean }>()
 const emit = defineEmits<{
   person: [id: string]
   identity: [id: string, until: number]
@@ -91,11 +91,13 @@ async function load() {
 const roleOptions = ref<ContactRole[]>([])
 const selectedNames = ref<string[]>([])
 const customRole = ref('')
+const preserveRoles = computed(() => !props.multiRole && (current.value?.roles?.length ?? 0) > 1)
+const roleLocked = computed(() => busy.value || status.value === 'LEFT' || preserveRoles.value)
 function toggleRole(name: string) {
-  if (busy.value || status.value === 'LEFT') return
+  if (roleLocked.value) return
   selectedNames.value = selectedNames.value.includes(name)
     ? selectedNames.value.filter(value => value !== name)
-    : [...selectedNames.value, name]
+    : props.multiRole ? [...selectedNames.value, name] : [name]
 }
 function addCustom() {
   const name = customRole.value.trim()
@@ -126,7 +128,7 @@ function changeRoleStatus() {
   if (!person) return
   // Do not silently restore a former employee's secondary duties.
   selectedNames.value = status.value === 'ACTIVE' && person.status === 'LEFT'
-    ? [] : contactRoles(person).map(item => item.name)
+    && !preserveRoles.value ? [] : contactRoles(person).map(item => item.name)
   customRole.value = ''
 }
 function selectedRoles() {
@@ -466,16 +468,17 @@ onBeforeUnmount(() => {
           <el-space wrap>
             <el-button v-for="item in roleOptions" :key="item.code ?? item.name"
               :type="selectedNames.includes(item.name) ? 'primary' : 'default'"
-              :disabled="busy || status === 'LEFT'" @click="toggleRole(item.name)">{{ item.name }}</el-button>
+              :disabled="roleLocked" @click="toggleRole(item.name)">{{ item.name }}</el-button>
           </el-space>
           <el-input v-model="customRole" maxlength="50" placeholder="每次自填一个角色"
-            aria-label="本店角色" :disabled="busy || status === 'LEFT'" @keydown.enter.prevent="addCustom">
-            <template #append><el-button :disabled="busy || status === 'LEFT'" @click="addCustom">添加</el-button></template>
+            aria-label="本店角色" :disabled="roleLocked" @keydown.enter.prevent="addCustom">
+            <template #append><el-button :disabled="roleLocked" @click="addCustom">添加</el-button></template>
           </el-input>
           <el-space wrap>
-            <el-tag v-for="item in selectedNames" :key="item" :closable="!busy && status !== 'LEFT'"
+            <el-tag v-for="item in selectedNames" :key="item" :closable="!roleLocked"
               @close="toggleRole(item)">{{ item }}</el-tag>
-            <small>可多选，首项供旧版显示</small>
+            <small v-if="multiRole">可多选，首项供旧版显示</small>
+            <small v-else>{{ preserveRoles ? '当前仅支持单选，原有多个角色将保留' : '当前仅支持单选，选择其他角色可替换' }}</small>
           </el-space>
         </el-form-item>
         <el-form-item v-if="mode === 'create'" label="电话（选填）"

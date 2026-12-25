@@ -4,6 +4,7 @@ export type { AdminArea } from './admin-divisions'
 
 export type StoreView = 'PUBLIC' | 'MINE' | 'TEAM' | 'COOPERATED' | 'ALL' | 'LEADS' | 'COVERAGE'
 export interface StoreContext {
+  contactMultiRole?: boolean
   areaVersion: string
   scopeLabel: string
   national: boolean

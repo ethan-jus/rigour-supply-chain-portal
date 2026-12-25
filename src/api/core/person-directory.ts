@@ -11,6 +11,7 @@ export interface DirectoryFilter {
   wecomStatus?: string
 }
 export interface StoreLink {
+  ownershipState?: string
   storeId: string
   storeName: string
   city?: string

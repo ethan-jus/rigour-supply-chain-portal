@@ -1,6 +1,12 @@
 import type { StoreProfile, StoreRow, StoreView } from '@/api/core/crm-store'
 import type { CustomerView } from '@/api/core/wecom-customers'
 
+export function ownershipLabel(state?: string) {
+  if (state === 'PUBLIC') return '公海'
+  if (state === 'PRIVATE_EXPIRED') return '私海已到期'
+  return ''
+}
+
 const localKey = (id: string) => /^[1-9]\d{0,18}$/.test(id)
 export function compatible(row: StoreRow, version: number | undefined) {
   return typeof version === 'number' && row.policyVersion === version &&

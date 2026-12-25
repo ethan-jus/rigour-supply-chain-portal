@@ -16,7 +16,7 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { takeIdentity } from './store-detail'
+import { ownershipLabel, takeIdentity } from './store-detail'
 import { profile as checkStoreIdentity } from './wecom-status'
 import { setContactJump } from './contact-jump'
 import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
@@ -578,9 +578,11 @@ onBeforeUnmount(() => {
           <el-table-column label="联系人 / 可见门店" min-width="162"
             ><template #default="{ row }"
               >{{ row.contactRef?.name || '—'
-              }}<small v-for="item in row.storeRefs.slice(0, 2)" :key="item.id">{{
-                item.name
-              }}</small
+              }}<small v-for="item in row.storeRefs.slice(0, 2)" :key="item.id">
+                <el-button v-if="canJump()" link type="primary" @click.stop="jump(item.id)">{{ item.name }}</el-button>
+                <template v-else>{{ item.name }}</template>
+                {{ ownershipLabel(item.ownershipState) }}
+              </small
               ><small v-if="row.storeRefs.length > 2"
                 >共 {{ row.storeRefs.length }} 家</small
               ></template
@@ -655,6 +657,7 @@ onBeforeUnmount(() => {
               s.name
             }}</el-button
             ><span v-else>{{ s.name }}</span>
+            {{ ownershipLabel(s.ownershipState) }}
           </div>
           <small v-if="detail.storeRefs.length && canJump() && access.can('crm:match:case-read')"
             >可在授权门店详情中查看核实卡。</small
