@@ -35,8 +35,8 @@ export type ContactView = 'MINE' | 'TEAM' | 'ALL'
 const path = (store: string) => `/crm/stores/${encodeURIComponent(store)}/contacts`
 const options = (view: ContactView) => ({ stayOnUnauthorized: true, params: { view, includeEmail: true } })
 export const crmStoreContactsApi = {
-  list: (store: string, view: ContactView) =>
-    apiClient.get<StoreContact[]>(path(store), options(view)),
+  list: (store: string, view: ContactView, signal?: AbortSignal) =>
+    apiClient.get<StoreContact[]>(path(store), { ...options(view), signal, cacheBypass: true }),
   create: (store: string, view: ContactView, command: object) =>
     apiClient.post<StoreContact>(path(store), command, options(view)),
   update: (store: string, view: ContactView, contact: string, command: object) =>
@@ -59,8 +59,8 @@ export const crmStoreContactsApi = {
       command,
       options(view),
     ),
-  changes: (store: string, view: ContactView, contact: string) =>
+  changes: (store: string, view: ContactView, contact: string, signal?: AbortSignal) =>
     apiClient.get<
       { id: string; operation: string; actorUserId: string; reason: string; occurredAt: string }[]
-    >(`${path(store)}/${encodeURIComponent(contact)}/changes`, options(view)),
+    >(`${path(store)}/${encodeURIComponent(contact)}/changes`, { ...options(view), signal, cacheBypass: true }),
 }

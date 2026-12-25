@@ -262,15 +262,23 @@ function jump(storeId: string) {
   })
 }
 onMounted(() => {
+  window.addEventListener('blur', expire)
+  window.addEventListener('pagehide', expire)
   document.addEventListener('visibilitychange', onVisibility)
   const target = auth.user && takeContactJump(auth.user,access.context?.version)
-  if (target && allowedViews.value.some(v => v.value === target.view)) {
+  if (target) {
+    if (!allowedViews.value.some(v => v.value === target.view) ||
+        (target.view === 'TEAM' && !access.can('crm:pool:private-read')) ||
+        !navigation.hasPath('SUPPLY_CHAIN','/supply-chain/crm/people/directory')) {
+      clear('当前范围不可用')
+      return
+    }
     returns.delete(auth.user!)
     filter.value={view:target.view}
     applied={...filter.value}
-    void load().then(()=>{
-      if (data.value && allowed.value && target.until>Date.now()) void load(1,{ contactId:target.id } as Person)
-    })
+    deadline=target.until
+    timer=setTimeout(expire, deadline-Date.now())
+    void load(1,{ contactId:target.id } as Person)
     return
   }
   const saved = auth.user && returns.get(auth.user)
@@ -285,6 +293,8 @@ onMounted(() => {
 })
 onDeactivated(() => clear())
 onBeforeUnmount(() => {
+  window.removeEventListener('blur', expire)
+  window.removeEventListener('pagehide', expire)
   document.removeEventListener('visibilitychange', onVisibility)
   clear()
 })

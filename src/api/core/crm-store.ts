@@ -13,7 +13,33 @@ export interface StoreContext {
   emptyScopeReason: string | null
 }
 export interface TransferOffer { id: string; name: string; address: string; revision: number }
+export interface StoreProfile {
+  storeId: string
+  view: StoreView
+  policyVersion: number
+  masterRevision: string
+  summaryRevision: string
+  currentOwnershipId: string | null
+  ownershipRevision: string | null
+  asOf: string
+  adminAreaVersion: string
+  regionCode: string | null
+  ownershipStartedAt: string | null
+  departmentIdAtStart?: string | null
+  currentDepartmentName: string | null
+  approvedBranchAlias: string | null
+  coordinateVerification: string | null
+  adminEffectiveAt: string | null
+  regionVersion: string | null
+  regionEffectiveAt: string | null
+  fieldStatus: Record<string, string>
+  wecomJump: boolean
+}
 export interface StoreRow {
+  policyVersion?: number
+  masterRevision?: string
+  summaryRevision?: string
+  ownershipRevision?: string | null
   id: string
   name: string
   address: string
@@ -201,19 +227,19 @@ export interface StorePoi {
   latitude: number
 }
 export interface StoreOwnership {
-  id: string
-  ownerEmployeeId: string
+  id: string | null
+  ownerEmployeeId: string | null
   acquireType: string
-  phase: string
+  phase: string | null
   startedAt: string
   endedAt: string | null
   endReason: string | null
-  deadlineAt: string
+  deadlineAt: string | null
 }
 export interface StoreEvent {
-  id: string
+  id: string | null
   type: string
-  actorUserId: string
+  actorUserId: string | null
   occurredAt: string
   beforeData: string | null
   afterData: string | null
@@ -223,17 +249,17 @@ export interface StoreVisit {
   salespersonName?: string | null
   captureRef?: string | null
   reviewSource?: string | null
-  id: string
-  storeId: string
-  ownershipId: string
-  salespersonId: string
+  id: string | null
+  storeId: string | null
+  ownershipId: string | null
+  salespersonId: string | null
   status: string
   visitedAt: string
   submittedAt: string | null
   qualifiedAt: string | null
   resultSummary: string | null
   reviewReason: string | null
-  revision: number
+  revision: number | null
   storeVisitNo: number | null
   employeeVisitNo: number | null
   ownershipVisitNo: number | null
@@ -254,6 +280,10 @@ export interface StoreCoverage {
   unknownWecomCount: number
 }
 const base = '/crm/stores'
+function visitPath(visit: StoreVisit) {
+  if (!visit.id || visit.revision == null) throw new Error('拜访记录不可操作')
+  return encodeURIComponent(visit.id)
+}
 const options = { stayOnUnauthorized: true }
 
 function submitLeadPhoto(path: string, command: StoreLeadCommand | { revision: number; proposal: StoreLeadCommand }, file: File) {
@@ -306,19 +336,19 @@ export const crmStoreApi = {
       { requestId, revision: store.revision, status, reason, management },
       options,
     ),
-  visits: (id: string, view: StoreView) =>
+  visits: (id: string, view: StoreView, signal?: AbortSignal) =>
     apiClient.get<StoreVisit[]>(`${base}/${encodeURIComponent(id)}/visits`, {
-      ...options,
+      ...options, signal, cacheBypass: true,
       params: { view },
     }),
   invalidateVisit: (store: string, visit: StoreVisit, reason: string) =>
     apiClient.post<StoreVisit>(
-      `${base}/${encodeURIComponent(store)}/visits/${encodeURIComponent(visit.id)}/invalidate`,
+      `${base}/${encodeURIComponent(store)}/visits/${visitPath(visit)}/invalidate`,
       { revision: visit.revision, reason }, options,
     ),
   reviewVisit: (store: string, visit: StoreVisit, decision: string, reason: string) =>
     apiClient.post<StoreVisit>(
-      `${base}/${encodeURIComponent(store)}/visits/${encodeURIComponent(visit.id)}/review`,
+      `${base}/${encodeURIComponent(store)}/visits/${visitPath(visit)}/review`,
       { revision: visit.revision, decision, reason },
       options,
     ),
@@ -329,8 +359,16 @@ export const crmStoreApi = {
     apiClient.get<StoreMapResult>(`${base}/map`, { ...options, params, signal, cacheBypass }),
   mapStores: (params: StoreQuery & StoreMapBounds & { coordinateSystem: string }) =>
     apiClient.get<StorePage>(`${base}/map/stores`, { ...options, params }),
-  detail: (id: string, view: StoreView) =>
-    apiClient.get<StoreRow>(`${base}/${encodeURIComponent(id)}`, { ...options, params: { view } }),
+  profile: (id: string, view: StoreView, signal: AbortSignal) =>
+    apiClient.get<StoreProfile>(`${base}/${encodeURIComponent(id)}/profile`, {
+      ...options, signal, cacheBypass: true, params: { view },
+    }),
+  sources: (id: string, signal: AbortSignal) =>
+    apiClient.get<{storeId: string; status: 'NOT_CONNECTED'}>(`${base}/${encodeURIComponent(id)}/sources`, {
+      ...options, signal, cacheBypass: true, params: { view: 'ALL' }, errorFeedback: 'inline',
+    }),
+  detail: (id: string, view: StoreView, signal?: AbortSignal) =>
+    apiClient.get<StoreRow>(`${base}/${encodeURIComponent(id)}`, { ...options, signal, cacheBypass: true, params: { view } }),
   claim: (id: string, revision: number, requestId: string) =>
     apiClient.post<void>(
       `${base}/${encodeURIComponent(id)}/claim`,
@@ -399,14 +437,14 @@ export const crmStoreApi = {
   archive: (row: StoreRow, restore: boolean, reason: string) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/${restore ? 'restore' : 'archive'}`,
       { revision: row.revision, reason, requestId: crypto.randomUUID() }, options),
-  ownerships: (id: string, view: StoreView) =>
+  ownerships: (id: string, view: StoreView, signal?: AbortSignal) =>
     apiClient.get<StoreOwnership[]>(`${base}/${encodeURIComponent(id)}/ownerships`, {
-      ...options,
+      ...options, signal, cacheBypass: true,
       params: { view },
     }),
-  events: (id: string, view: StoreView) =>
+  events: (id: string, view: StoreView, signal?: AbortSignal) =>
     apiClient.get<StoreEvent[]>(`${base}/${encodeURIComponent(id)}/events`, {
-      ...options,
+      ...options, signal, cacheBypass: true,
       params: { view },
     }),
   maintenanceContext: (id: string) =>

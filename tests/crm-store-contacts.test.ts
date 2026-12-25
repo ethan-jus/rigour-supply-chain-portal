@@ -70,7 +70,7 @@ it('团队只读联系人不会出现维护操作，查询使用对应权限视�
   await setup(false)
   await page.setProps({ view: 'TEAM' })
   await flushPromises()
-  expect(api.list).toHaveBeenLastCalledWith('100', 'TEAM')
+  expect(api.list).toHaveBeenLastCalledWith('100', 'TEAM', expect.any(AbortSignal))
   expect(page.text()).toContain('待核实')
   expect(button('新增联系人')).toBeUndefined()
   expect(button('编辑关系')).toBeUndefined()

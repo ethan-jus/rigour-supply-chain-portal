@@ -43,6 +43,8 @@ vi.mock('@/api/core/crm-store', () => ({
     map: vi.fn(),
     mapStores: vi.fn(),
     detail: vi.fn(),
+    profile: vi.fn(),
+    sources: vi.fn(),
     visits: vi.fn(),
     reviewVisit: vi.fn(),
     invalidateVisit: vi.fn(),
@@ -157,6 +159,7 @@ afterEach(() => {
   wrapper = undefined
   document.body.innerHTML = ''
   vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 async function mountPage(path = 'public', pinia = createPinia()) {
   const router = createRouter({
@@ -1005,14 +1008,14 @@ describe('门店列表、详情和地图的真实组件交互', () => {
         visitType: 'REVISIT',
       },
     ])
-    const page = await mountPage()
+    const page = await mountPage('library')
     await page.get('.store-name').trigger('click')
     await flushPromises()
     expect(document.body.textContent).toContain('拜访待核验，暂缓回收')
     const tab = document.body.querySelector<HTMLElement>('#tab-visits')!
     tab.click()
     await flushPromises()
-    expect(crmStoreApi.visits).toHaveBeenCalledWith(sampleStore.id, 'PUBLIC')
+    expect(crmStoreApi.visits).toHaveBeenCalledWith(sampleStore.id, 'ALL')
     expect(document.body.textContent).toContain('复访 · 第 2 次')
     expect(document.body.textContent).toContain('PREVIOUS')
     expect(document.body.textContent).not.toContain('撤销有效性')
@@ -1025,7 +1028,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       resultSummary: null, reviewReason: 'VOICE_ANALYSIS_PENDING', revision: 3,
       storeVisitNo: null, employeeVisitNo: null, ownershipVisitNo: null, visitType: null,
     }])
-    const page = await mountPage()
+    const page = await mountPage('library')
     await page.get('.store-name').trigger('click')
     await flushPromises()
     document.body.querySelector<HTMLElement>('#tab-visits')!.click()
@@ -1038,7 +1041,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: [...storeContext.permissions, 'crm:store:history-read', 'crm:store:visit-review'] })
     const visit: StoreVisit = { id: '51', storeId: sampleStore.id, ownershipId: '299', salespersonId: 'TEST-1', status: 'EFFECTIVE', visitedAt: '2026-11-17T00:00:00Z', submittedAt: '2026-11-17T00:20:00Z', qualifiedAt: '2026-11-17T00:00:00Z', resultSummary: '正常拜访', reviewReason: 'AUTO_EVIDENCE_COMPLETE', revision: 4, storeVisitNo: 1, employeeVisitNo: 1, ownershipVisitNo: 1, visitType: 'INITIAL' }
     vi.mocked(crmStoreApi.visits).mockResolvedValue([visit])
-    const page = await mountPage()
+    const page = await mountPage('library')
     await page.get('.store-name').trigger('click'); await flushPromises()
     document.body.querySelector<HTMLElement>('#tab-visits')!.click(); await flushPromises()
     const trigger = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(x => x.textContent?.trim() === '标记无效')!
@@ -1448,4 +1451,66 @@ it('新页预检失败不回落或并列展示旧私域弹窗', async () => {
     probe.mockRestore()
     vi.unstubAllEnvs()
   }
+})
+
+function integration() {
+  vi.stubEnv('VITE_CRM_STORE_DETAIL_ENABLED','true')
+  vi.stubEnv('VITE_CRM_STORE_SOURCES_ENABLED','true')
+  const pinia = createPinia()
+  const permissions = ['crm:store:library-read','crm:store:manage','crm:store:history-read','crm:store:source-read']
+  const auth = useAuthStore(pinia)
+  auth.user = { id: 'operator', tenantId: 'sample', permissions } as NonNullable<typeof auth.user>
+  useSupplyAuthorizationStore(pinia).$patch({ context: { mode:'ACTIVE', version:1, permissions } })
+  const stamp = { policyVersion:1, masterRevision:'2', summaryRevision:'3', currentOwnershipId:null, ownershipRevision:null }
+  const extra = { ...stamp, storeId:sampleStore.id, view:'ALL' as const, adminAreaVersion:'区划样本版本', asOf:'2026-01-01T00:00:00Z' }
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions })
+  vi.mocked(crmStoreApi.detail).mockResolvedValue({ ...sampleStore,...stamp })
+  vi.mocked(crmStoreApi.profile).mockResolvedValue(extra as Awaited<ReturnType<typeof crmStoreApi.profile>>)
+  vi.mocked(crmStoreApi.sources).mockResolvedValue({ storeId:sampleStore.id, status:'NOT_CONNECTED' })
+  return { pinia, extra }
+}
+it('四区仅合并同版本资料，第一次冲突整店重读，经营记录惰性加载，失焦清屏', async () => {
+  const { pinia,extra } = integration()
+  vi.mocked(crmStoreApi.profile).mockResolvedValueOnce({ ...extra, summaryRevision:'1' } as Awaited<ReturnType<typeof crmStoreApi.profile>>)
+  vi.mocked(crmStoreApi.visits).mockResolvedValue([])
+  const page=await mountPage('library',pinia)
+  await page.get('.store-name').trigger('click')
+  await flushPromises()
+  expect(crmStoreApi.detail).toHaveBeenCalledTimes(2)
+  expect(document.body.textContent).toContain('区划样本版本')
+  expect(document.body.textContent).toContain('来源信息')
+  expect(crmStoreApi.visits).not.toHaveBeenCalled()
+  document.querySelector<HTMLElement>('#tab-history')!.click()
+  await flushPromises()
+  expect(crmStoreApi.visits).toHaveBeenCalledTimes(1)
+  window.dispatchEvent(new Event('blur'))
+  await flushPromises()
+  expect(document.querySelector('.store-detail')).toBeNull()
+})
+it('切店和权限变更终止在途资料，不展示迟到结果', async () => {
+  const { pinia,extra } = integration()
+  let done!: (value: Awaited<ReturnType<typeof crmStoreApi.profile>>) => void
+  vi.mocked(crmStoreApi.profile).mockImplementationOnce(() => new Promise(resolve => { done=resolve }))
+  const page=await mountPage('library',pinia)
+  await page.get('.store-name').trigger('click')
+  await flushPromises()
+  const signal = vi.mocked(crmStoreApi.profile).mock.calls[0][2]
+  useSupplyAuthorizationStore(pinia).$patch({ context: {version:2, permissions:[]} })
+  expect(signal.aborted).toBe(true)
+  done(extra as Awaited<ReturnType<typeof crmStoreApi.profile>>)
+  await flushPromises()
+  expect(document.body.textContent).not.toContain('区划样本版本')
+  expect(crmStoreApi.sources).not.toHaveBeenCalled()
+})
+it('公海兼容旧服务时也不显示销售身份、核验或附件', async () => {
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext,permissions:['crm:store:manage','crm:store:history-read','crm:store:visit-review'] })
+  vi.mocked(crmStoreApi.visits).mockResolvedValue([{status:'EFFECTIVE',visitedAt:'2026-01-01',salespersonId:'PRIVATE',resultSummary:'PRIVATE',captureRef:'PRIVATE'} as StoreVisit])
+  const page=await mountPage()
+  await page.get('.store-name').trigger('click')
+  await flushPromises()
+  document.querySelector<HTMLElement>('#tab-visits')!.click()
+  await flushPromises()
+  expect(document.querySelector('#tab-contacts')).toBeNull()
+  expect(document.body.textContent).not.toContain('PRIVATE')
+  expect(document.body.textContent).not.toContain('标记无效')
 })

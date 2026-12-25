@@ -63,6 +63,7 @@ export function useWecomStatus(context: () => { view: ContactView; storeId?: str
   const pinia = getActivePinia()
   const auth = pinia ? useAuthStore(pinia) : null
   const states = ref(new Map<string,Status>())
+  const lease = ref(0)
   const failed = ref(false)
   let active = true
   let generation = 0
@@ -70,6 +71,7 @@ export function useWecomStatus(context: () => { view: ContactView; storeId?: str
   let controller: AbortController | undefined
   function clear() {
     generation++
+    lease.value = 0
     controller?.abort()
     window.clearTimeout(timer)
     states.value = new Map()
@@ -96,6 +98,7 @@ export function useWecomStatus(context: () => { view: ContactView; storeId?: str
         for (const item of result.items) if (batch.includes(item.key)) rows.set(item.key, item)
       }
       if (until <= Date.now()) throw new Error('状态待更新')
+      lease.value = until
       states.value = rows
       failed.value = [...rows.values()].some(row => row.status === 'STALE')
       timer = window.setTimeout(load, until - Date.now())
@@ -116,5 +119,5 @@ export function useWecomStatus(context: () => { view: ContactView; storeId?: str
     window.removeEventListener('offline', clear)
     window.removeEventListener('online', load)
   })
-  return { states, failed, clear }
+  return { states, failed, clear, lease }
 }

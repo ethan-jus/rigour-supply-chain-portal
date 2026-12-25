@@ -1,3 +1,4 @@
+import { stageIdentity } from '@/views/supply-chain/crm/store-detail'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
@@ -229,4 +230,18 @@ it('双权从全国进入，按 ALL 查询，页面切换到无权视图立即�
   await flushPromises()
   expect(api.post).toHaveBeenCalledTimes(1)
   expect(wrapper.text()).not.toContain(person.profile.nickname)
+})
+
+it.each(['success','wrong-store','denied','expired'])('门店一次性跳转 %s，不查询默认列表',async mode=>{
+  const until=Date.now()+15000
+  stageIdentity(account.user,{tenant:'tenant',version:context.version,store:'5',identityId:person.identityId,view:'MINE',until})
+  api.get.mockResolvedValueOnce({serverTime:1000,expiresAt:11000,items:[{key:person.identityId,identities:[{id:person.identityId,status:'SELF',profile:person.profile}]}]})
+  if(mode==='wrong-store')api.get.mockResolvedValueOnce({...page,items:[{...person,storeRefs:[]}]})
+  if(mode==='denied')api.get.mockRejectedValueOnce({response:{status:403}})
+  if(mode==='expired'){vi.useFakeTimers();vi.setSystemTime(until+1)}
+  wrapper=show()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  expect(api.get).toHaveBeenCalledTimes(mode==='expired'?0:2)
+  expect(wrapper.text().includes('合成企微客户')).toBe(mode==='success')
 })

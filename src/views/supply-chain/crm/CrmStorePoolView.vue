@@ -836,10 +836,11 @@
     <el-drawer
       v-model="detailOpen"
       :title="selected?.name || '门店详情'"
-      size="620px"
+      size="min(660px, 100%)"
       destroy-on-close
     >
       <div v-if="selected" v-loading="detailLoading" class="store-detail">
+        <p v-if="profile" class="detail-heading">分店 {{ profile.approvedBranchAlias || '待核准' }} · {{ ownerLabel(selected) }} · 门店 {{ selected.id }}</p>
         <div class="detail-tags">
           <el-tag>{{ poolLabel(selected) }}</el-tag
           ><el-tag type="success">{{
@@ -901,7 +902,7 @@
           :closable="false"
         />
         <el-tabs v-model="detailTab" @tab-change="loadHistory">
-          <el-tab-pane label="基本资料" name="profile">
+          <el-tab-pane :label="profile ? '门店资料' : '基本资料'" name="profile">
             <el-descriptions :column="1" border
               ><el-descriptions-item label="门店类型">{{
                 typePath(selected.storeTypeCode)
@@ -924,7 +925,16 @@
               ><el-descriptions-item label="经纬度 / 坐标系"
                 >{{ selected.longitude ?? '—' }}, {{ selected.latitude ?? '—' }} /
                 {{ selected.coordinateSystem ?? '—' }}</el-descriptions-item
-              ><el-descriptions-item label="公开电话">{{
+              ><template v-if="profile">
+                <el-descriptions-item label="坐标核验">{{ profile.coordinateVerification || '未记录' }}</el-descriptions-item>
+                <el-descriptions-item label="行政区划">{{ selected.areaCode }} · 版本 {{ profile.adminAreaVersion }} · 生效日未记录</el-descriptions-item>
+                <el-descriptions-item label="经营区域">{{ profile.regionCode || '未记录' }} · 版本及生效日未记录</el-descriptions-item>
+                <el-descriptions-item label="当前部门">{{ profile.currentDepartmentName || '未记录' }}</el-descriptions-item>
+                <el-descriptions-item v-if="profile.ownershipStartedAt" label="归属起点">{{ dateTime(profile.ownershipStartedAt) }}
+                  <span v-if="profile.departmentIdAtStart"> · 当时部门 ID {{ profile.departmentIdAtStart }}</span>
+                </el-descriptions-item>
+                <el-descriptions-item label="读取时间">{{ dateTime(profile.asOf) }}（北京时间）</el-descriptions-item>
+              </template><el-descriptions-item label="公开电话">{{
                 selected.publicPhone || '未维护'
               }}</el-descriptions-item
               ><el-descriptions-item label="高德 POI"
@@ -962,24 +972,46 @@
             >
           </el-tab-pane>
           <el-tab-pane v-if="contactView" label="联系人" name="contacts">
-            <CrmStoreContacts v-if="detailTab === 'contacts'" :key="selected.id" :store-id="selected.id" :view="contactView" :editable="can('crm:store:manage') || (isOwnStore(selected) && can('crm:store:visit-write'))" />
+            <CrmStoreContacts v-if="detailTab === 'contacts'" :key="selected.id" :store-id="selected.id" :view="contactView" :jump-person="personLink"
+              :jump-identity="identityLink" @person="jump" @identity="jump" :editable="can('crm:store:manage') || (isOwnStore(selected) && can('crm:store:visit-write'))" />
           </el-tab-pane>
-          <el-tab-pane v-if="can('crm:store:history-read')" label="拜访记录" name="visits">
+          <template v-if="can('crm:store:history-read')">
+            <el-tab-pane v-if="profile" label="经营记录" name="history" />
+            <template v-else>
+              <el-tab-pane label="拜访记录" name="visits" />
+              <el-tab-pane label="归属历史" name="ownership" />
+              <el-tab-pane label="资料变更" name="audit" />
+            </template>
+          </template>
+          <el-tab-pane v-if="sourcesReady" label="来源信息" name="sources">
+            <p>本系统门店主档 · {{ selected.name }}</p>
+            <el-empty description="来源待接入" />
+          </el-tab-pane>
+        </el-tabs>
+        <template v-if="can('crm:store:history-read')">
+          <el-radio-group v-if="detailTab === 'history'" v-model="historyTab" size="small" @change="loadHistory">
+            <el-radio-button value="visits">拜访记录</el-radio-button>
+            <el-radio-button value="ownership">归属历史</el-radio-button>
+            <el-radio-button value="audit">资料变更</el-radio-button>
+          </el-radio-group>
+          <el-alert v-if="historyError" type="warning" :title="historyError" :closable="false" />
+          <template v-else-if="!detailLoading">
+          <section v-if="activeHistory === 'visits'">
             <p class="muted">
               展示最近 100 条记录。已提交拜访按门店累计编号，历任负责人的记录都会保留。
             </p>
             <el-timeline>
               <el-timeline-item
-                v-for="item in storeVisits"
-                :key="item.id"
-                :timestamp="dateTime(item.visitedAt)"
+                v-for="(item,index) in storeVisits"
+                :key="item.id ?? index"
+                :timestamp="limited ? date(item.visitedAt) : dateTime(item.visitedAt)"
               >
-                <strong v-if="item.storeVisitNo">{{ item.visitType === 'INITIAL' ? '初访' : '复访' }} · 第 {{ item.storeVisitNo }} 次</strong>
-                <p>{{ item.salespersonName || ('员工 ' + item.salespersonId) }} · <VisitStatusBadge :status="item.status" :label="visitLabels[item.status] ?? item.status" /></p>
-                <p v-if="item.reviewSource === 'TEMPORARY_H5'">临时打卡历史记录 · 提交于 {{ dateTime(item.submittedAt) }}</p>
+                <strong v-if="!limited && item.storeVisitNo">{{ item.visitType === 'INITIAL' ? '初访' : '复访' }} · 第 {{ item.storeVisitNo }} 次</strong>
+                <p><span v-if="!limited && item.salespersonId">{{ item.salespersonName || ('员工 ' + item.salespersonId) }} · </span><VisitStatusBadge :status="item.status" :label="visitLabels[item.status] ?? item.status" /></p>
+                <template v-if="!limited"><p v-if="item.reviewSource === 'TEMPORARY_H5'">临时打卡历史记录 · 提交于 {{ dateTime(item.submittedAt) }}</p>
                 <p>{{ item.resultSummary || '尚未提交拜访结果' }}</p>
                 <p v-if="item.reviewReason && item.reviewSource !== 'TEMPORARY_H5'">核验依据：{{ visitReviewReason(item.reviewReason) }}</p>
-                <el-button v-if="item.status === 'EFFECTIVE' && can('crm:store:visit-review')" link type="danger" :disabled="invalidatingVisit !== ''" @click="invalidateVisit(item)">标记无效</el-button>
+                <el-button v-if="item.id && item.revision != null && item.status === 'EFFECTIVE' && can('crm:store:visit-review')" link type="danger" :disabled="invalidatingVisit !== ''" @click="invalidateVisit(item)">标记无效</el-button>
                 <TemporaryCheckinHistory v-if="item.reviewSource === 'TEMPORARY_H5' && item.captureRef" :visit="item.captureRef" :store="selected.id" :view="effectiveView" :permissions="context?.permissions ?? []" />
                 <CrmVisitEvidence
                   v-else-if="item.captureRef"
@@ -987,44 +1019,43 @@
                   :permissions="context?.permissions ?? []"
                 />
 
-              </el-timeline-item>
+              </template></el-timeline-item>
             </el-timeline>
             <el-empty v-if="!storeVisits.length" description="暂无拜访记录" />
-          </el-tab-pane>
-          <el-tab-pane v-if="can('crm:store:history-read')" label="归属历史" name="ownership"
-            ><p class="muted">最近100次归属；回公海不会删除历史。</p>
+          </section>
+          <section v-if="activeHistory === 'ownership'"><p class="muted">最近100次归属；回公海不会删除历史。</p>
             <el-timeline
               ><el-timeline-item
-                v-for="item in ownerships"
-                :key="item.id"
+                v-for="(item,index) in ownerships"
+                :key="item.id ?? index"
                 :timestamp="dateTime(item.startedAt)"
-                >员工 {{ item.ownerEmployeeId }} ·
+                ><span v-if="!limited && item.ownerEmployeeId">员工 {{ item.ownerEmployeeId }} · </span>
                 {{ acquireLabels[item.acquireType] ?? item.acquireType }}
                 <p>
                   {{
                     item.endedAt
-                      ? `结束于 ${dateTime(item.endedAt)} · ${endReasonLabels[item.endReason ?? ''] ?? item.endReason}`
+                      ? `结束于 ${dateTime(item.endedAt)}${!limited && item.endReason ? ' · ' + (endReasonLabels[item.endReason] ?? item.endReason) : ''}`
                       : '当前归属'
                   }}
                 </p></el-timeline-item
               ></el-timeline
             ><el-empty v-if="!ownerships.length" description="暂无归属历史"
-          /></el-tab-pane>
-          <el-tab-pane v-if="can('crm:store:history-read')" label="资料变更" name="audit"
-            ><p class="muted">最近100条变更；记录实际操作账号与修改前后内容。</p>
+          /></section>
+          <section v-if="activeHistory === 'audit'"><p class="muted">最近 100 条变更，仅显示有权查看的字段。</p>
             <el-timeline
               ><el-timeline-item
-                v-for="item in events"
-                :key="item.id"
-                :timestamp="dateTime(item.occurredAt)"
+                v-for="(item,index) in events"
+                :key="item.id ?? index"
+                :timestamp="limited ? date(item.occurredAt) : dateTime(item.occurredAt)"
                 ><strong>{{ eventLabels[item.type] ?? item.type }}</strong>
-                <p>{{ actor(item.actorUserId) }} · {{ item.reason || '—' }}</p>
-                <pre v-if="item.beforeData">修改前：{{ pretty(item.beforeData) }}</pre>
-                <pre v-if="item.afterData">修改后：{{ pretty(item.afterData) }}</pre>
+                <p v-if="!limited && item.actorUserId">{{ actor(item.actorUserId) }}</p>
+                <pre v-if="!limited && item.beforeData">修改前：{{ pretty(item.beforeData) }}</pre>
+                <pre v-if="!limited && item.afterData">修改后：{{ pretty(item.afterData) }}</pre>
               </el-timeline-item></el-timeline
             ><el-empty v-if="!events.length" description="暂无变更记录"
-          /></el-tab-pane>
-        </el-tabs>
+          /></section>
+          </template>
+        </template>
       </div>
       <template #footer
         ><div v-if="selected" class="drawer-actions">
@@ -1130,6 +1161,9 @@ import { useAuthStore } from '@/stores/auth'
 import { useNavigationStore } from '@/stores/navigation'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
 import { wecomCustomers } from '@/api/core/wecom-customers'
+import type { StoreProfile } from '@/api/core/crm-store'
+import { compatible, sameSnapshot, stageIdentity, discardIdentity } from './store-detail'
+import { setContactJump, takeContactJump } from './contact-jump'
 import { overviewMode, visiblePage, wecomPath } from './store-navigation'
 import { computed, nextTick, onDeactivated, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1325,9 +1359,9 @@ const effectiveView = computed<StoreView>(() =>
 )
 const contactView = computed<ContactView | null>(() => {
   if (!selected.value || selected.value.recordStatus === 'DELETED' || effectiveView.value === 'PUBLIC') return null
-  if (can('crm:store:manage')) return 'ALL'
-  if (isOwnStore(selected.value) && can('crm:pool:private-read')) return 'MINE'
-  if (effectiveView.value === 'TEAM' && can('crm:pool:team-read')) return 'TEAM'
+  if (effectiveView.value === 'ALL' && can('crm:store:manage')) return 'ALL'
+  if (effectiveView.value === 'MINE' && isOwnStore(selected.value) && can('crm:pool:private-read')) return 'MINE'
+  if (effectiveView.value === 'TEAM' && can('crm:pool:private-read') && can('crm:pool:team-read')) return 'TEAM'
   return null
 })
 const activityLabels: Record<string, string> = {
@@ -1648,9 +1682,11 @@ function tierDescription(row: StoreRow) {
 }
 function pretty(value: string) {
   try {
-    return JSON.stringify(JSON.parse(value), null, 2)
+    const labels: Record<string,string> = { businessStatus:'经营状态', poolType:'客户池', coordinateSystem:'坐标系', recordStatus:'档案状态' }
+    return Object.entries(JSON.parse(value)).filter(([key]) => Object.hasOwn(labels,key))
+      .map(([key,v]) => labels[key] + ' ' + String(v)).join('，') || '无可展示差异'
   } catch {
-    return value
+    return '无可展示差异'
   }
 }
 function query(): StoreQuery {
@@ -1739,6 +1775,13 @@ async function loadRows() {
   }
 }
 function clearStoreDetail() {
+  clearTimeout(detailTimer)
+  detailRequest?.abort()
+  historyRequest?.abort()
+  profile.value = undefined
+  sourcesReady.value = false
+  historyError.value = ''
+  until = 0
   detailGeneration++
   selected.value = null
   detailOpen.value = detailLoading.value = false
@@ -1851,57 +1894,160 @@ const selected = ref<StoreRow | null>(null),
   ownerships = ref<StoreOwnership[]>([]),
   events = ref<StoreEvent[]>([]),
   storeVisits = ref<StoreVisit[]>([])
+const integrated = import.meta.env.VITE_CRM_STORE_DETAIL_ENABLED === 'true'
+const sourcesEnabled = import.meta.env.VITE_CRM_STORE_SOURCES_ENABLED === 'true'
+const profile = ref<StoreProfile>()
+const sourcesReady = ref(false)
+const historyTab = ref('visits')
+const historyError = ref('')
+const limited = computed(() => ['PUBLIC','COOPERATED'].includes(effectiveView.value))
+const directoryPath = '/supply-chain/crm/people/directory'
+const personLink = computed(() => !!profile.value && !!auth.user && !!contactView.value &&
+  access.context?.mode === 'ACTIVE' && access.can(contactView.value === 'ALL' ? 'crm:store:manage' : 'crm:pool:private-read') &&
+  (contactView.value !== 'TEAM' || access.can('crm:pool:team-read')) &&
+  access.can('crm:person:read') && !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.crm.people.directory', directoryPath))
+const identityLink = computed(() => profile.value?.wecomJump === true &&
+  contactView.value === effectiveView.value && !!auth.user && access.context?.mode === 'ACTIVE' &&
+  overviewMode(effectiveView.value, context.value, true,
+    !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.crm.people.wecom', wecomPath), access.can) === 'directory')
+let detailRequest: AbortController | undefined
+let historyRequest: AbortController | undefined
+let detailTimer: ReturnType<typeof setTimeout> | undefined
+let until = 0
+function expired() {
+  if (integrated && detailOpen.value) {
+    clearStoreDetail()
+    toast.warning('门店详情已清空，请重新打开')
+  }
+}
+function hidden() { if (document.hidden) expired() }
+watch(detailOpen, open => { if (!open) clearStoreDetail() }, { flush:'sync' })
+watch(effectiveView, () => clearStoreDetail(), { flush: 'sync' })
+onMounted(() => {
+  window.addEventListener('blur', expired)
+  window.addEventListener('pagehide', expired)
+  document.addEventListener('visibilitychange', hidden)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('blur', expired)
+  window.removeEventListener('pagehide', expired)
+  document.removeEventListener('visibilitychange', hidden)
+  clearStoreDetail()
+})
+async function jump(id: string, lease?: number) {
+  const actor = auth.user, version = access.context?.version, view = contactView.value, store = selected.value?.id
+  if (!actor || version == null || !view || !store || !profile.value || document.hidden ||
+      !/^[1-9]\d{0,18}$/.test(id) || Date.now() >= until || version !== profile.value.policyVersion) return
+  const target = lease === undefined ? directoryPath : wecomPath
+  if (lease === undefined) {
+    if (!personLink.value) return
+    setContactJump(actor, id, view, version, until)
+  } else {
+    if (!identityLink.value || view === 'TEAM' || !actor.tenantId ||
+        !stageIdentity(actor, { tenant: actor.tenantId, version, view, store, identityId: id, until: Math.min(until, lease) })) return
+  }
+  const state = { path: route.path, version, top: scrollTop, filters: { ...filters }, until }
+  storeReturns.set(actor, state)
+  setTimeout(() => { if (storeReturns.get(actor) === state) storeReturns.delete(actor) }, until-Date.now())
+  try {
+    const failure = await router.push({ path: target })
+    if (!failure && router.currentRoute.value.path === target) return
+  } catch { /* failed navigation must not leave a pending jump */ }
+  discardIdentity(actor)
+  takeContactJump(actor)
+  storeReturns.delete(actor)
+  toast.warning('目标页面暂不可用')
+}
 async function openDetail(row: StoreRow | string) {
-  const generation = ++detailGeneration
-  selected.value = typeof row === 'string' ? null : row
+  clearStoreDetail()
+  const generation = ++detailGeneration, view = effectiveView.value
   const id = typeof row === 'string' ? row : row.id
+  const request = detailRequest = new AbortController()
+  const alive = () => generation === detailGeneration && !request.signal.aborted &&
+    (!integrated || (!document.hidden && Date.now() < until))
+  until = Date.now()+30000
+  if (integrated) detailTimer = setTimeout(expired, 30000)
   detailOpen.value = true
   detailLoading.value = true
   detailTab.value = 'profile'
-  ownerships.value = []
-  events.value = []
-  storeVisits.value = []
+  historyTab.value = 'visits'
   try {
-    const result = await crmStoreApi.detail(id, effectiveView.value)
-    if (generation === detailGeneration) selected.value = result
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = integrated ? await crmStoreApi.detail(id, view, request.signal) : await crmStoreApi.detail(id, view)
+      if (!alive()) return
+      if (result.id !== id) throw new Error('门店已变化')
+      if (!integrated || result.masterRevision === undefined || result.summaryRevision === undefined ||
+          result.currentOwnershipId === undefined || result.ownershipRevision === undefined) {
+        selected.value = result
+        return
+      }
+      if (!compatible(result, access.context?.version) || !auth.user || access.context?.mode !== 'ACTIVE') continue
+      const extra = await crmStoreApi.profile(id, view, request.signal)
+      if (!alive()) return
+      if (!sameSnapshot(result, extra, view, access.context?.version)) continue
+      profile.value = extra
+      selected.value = result
+      if (sourcesEnabled && view === 'ALL' && ['crm:store:library-read','crm:store:manage','crm:store:source-read']
+          .every(action => can(action) && access.can(action))) {
+        try {
+          const data = await crmStoreApi.sources(id, request.signal)
+          if (alive()) sourcesReady.value = data.storeId === id && data.status === 'NOT_CONNECTED'
+        } catch (e) {
+          if (alive() && (e as { response?: {status: number} }).response?.status !== 403) toast.warning('来源信息读取失败')
+        }
+      }
+      return
+    }
+    throw new Error('门店资料已变化，请重新打开')
   } catch (e) {
-    if (generation === detailGeneration) {
-      selected.value = null
-      detailOpen.value = false
-      toast.error(e, '请求失败，请稍后重试')
+    if (alive()) {
+      clearStoreDetail()
+      toast.error(e, '门店详情不可用，请刷新后重试')
     }
   } finally {
     if (generation === detailGeneration) detailLoading.value = false
   }
 }
+const activeHistory = computed(() => detailTab.value === 'history' ? historyTab.value : detailTab.value)
 async function loadHistory() {
-  const row = selected.value,
-    tab = detailTab.value,
-    generation = detailGeneration
-  if (!row || tab === 'profile' || tab === 'contacts') return
+  historyRequest?.abort()
+  const row = selected.value, tab = activeHistory.value, generation = detailGeneration
+  historyError.value = ''
+  storeVisits.value = []
+  ownerships.value = []
+  events.value = []
+  detailLoading.value = false
+  if (!row || !can('crm:store:history-read') || !['visits','ownership','audit'].includes(tab)) return
+  const request = historyRequest = new AbortController()
+  const live = () => generation === detailGeneration && !request.signal.aborted &&
+    (!integrated || (!document.hidden && Date.now() < until))
+  const args: [string, StoreView, AbortSignal?] = [row.id, effectiveView.value]
+  if (integrated) args.push(request.signal)
   detailLoading.value = true
   try {
     if (tab === 'visits') {
-      const result = await crmStoreApi.visits(row.id, effectiveView.value)
-      if (generation === detailGeneration) storeVisits.value = result
+      const result = await crmStoreApi.visits(...args)
+      if (live()) storeVisits.value = result
     } else if (tab === 'ownership') {
-      const result = await crmStoreApi.ownerships(row.id, effectiveView.value)
-      if (generation === detailGeneration) ownerships.value = result
+      const result = await crmStoreApi.ownerships(...args)
+      if (live()) ownerships.value = result
     } else {
-      const result = await crmStoreApi.events(row.id, effectiveView.value)
-      if (generation === detailGeneration) events.value = result
+      const result = await crmStoreApi.events(...args)
+      if (live()) events.value = result
     }
   } catch (e) {
-    toast.error(e, '请求失败，请稍后重试')
+    if (!live()) return
+    if ([401,403,409].includes((e as {response?: {status: number}}).response?.status ?? 0)) clearStoreDetail()
+    else historyError.value = '经营记录读取失败，请重试'
+    toast.error(e, '记录暂不可用')
   } finally {
-    if (generation === detailGeneration) detailLoading.value = false
+    if (live()) detailLoading.value = false
   }
 }
-
 const invalidatingVisit = ref('')
 async function invalidateVisit(visit: StoreVisit) {
   const row = selected.value
-  if (!row || invalidatingVisit.value || !can('crm:store:visit-review')) return
+  if (!row || limited.value || !visit.id || visit.revision == null || invalidatingVisit.value || !can('crm:store:visit-review')) return
   invalidatingVisit.value = visit.id
   try {
     await feedbackDialog.prompt('该拜访将不再计入有效次数，销售可对此申诉。', '标记拜访无效', {
@@ -1920,6 +2066,11 @@ async function invalidateVisit(visit: StoreVisit) {
       },
     })
     toast.success('已标记为无效')
+    if (integrated) {
+      await loadRows()
+      if (selected.value === row) await openDetail(row)
+      return
+    }
     await Promise.all([loadHistory(), loadRows()])
     const detail = await crmStoreApi.detail(row.id, effectiveView.value)
     if (selected.value?.id === row.id) selected.value = detail
@@ -2212,6 +2363,10 @@ function clearScope() {
 onDeactivated(clearScope)
 watch(() => [auth.user, auth.user?.tenantId, auth.user?.id, access.context?.version, access.context?.mode,
   access.context?.permissions.join('|')], () => {
+  if (auth.user) {
+    discardIdentity(auth.user)
+    takeContactJump(auth.user)
+  }
   clearScope()
   for (const key of Object.keys(filters)) filters[key as keyof typeof filters] = ''
   if (auth.user) storeReturns.delete(auth.user)

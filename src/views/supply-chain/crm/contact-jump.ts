@@ -1,4 +1,4 @@
-type Target = { id: string; view: 'MINE' | 'ALL'; version: number; until: number }
+type Target = { id: string; view: 'MINE' | 'TEAM' | 'ALL'; version: number; until: number }
 const targets = new WeakMap<object, Target>()
 export function setContactJump(
   actor: object,

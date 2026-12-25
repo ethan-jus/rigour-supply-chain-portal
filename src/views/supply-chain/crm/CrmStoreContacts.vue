@@ -21,7 +21,11 @@ import { getEffectiveBizDict } from '@/api/core/business-settings'
 
 import WecomIdentity from './WecomIdentity.vue'
 import { stateLabel, useWecomStatus } from './wecom-status'
-const props = defineProps<{ storeId: string; view: ContactView; editable: boolean }>()
+const props = defineProps<{ storeId: string; view: ContactView; editable: boolean; jumpPerson?: boolean; jumpIdentity?: boolean }>()
+const emit = defineEmits<{
+  person: [id: string]
+  identity: [id: string, until: number]
+}>()
 const contacts = ref<StoreContact[]>([]),
   loading = ref(false),
   busy = ref(false),
@@ -49,7 +53,7 @@ const requests = new Map<string, string>()
 const wecomCount = ref<number | null>(null)
 const filter = ref('all')
 const activeContacts = computed(() => contacts.value.filter(p => p.status === 'ACTIVE'))
-const { states, failed } = useWecomStatus(() => ({
+const { states, failed, lease } = useWecomStatus(() => ({
   storeId: props.storeId, view: props.view, keys: activeContacts.value.map(p => p.id),
 }))
 const wecomContacts = computed(() => activeContacts.value.filter(p =>
@@ -60,6 +64,7 @@ const visibleCount = computed(() => states.value.size ?
 const phoneContacts = computed(() => activeContacts.value.filter(p => p.methods.some(m => m.type === 'PHONE' && m.status !== 'INVALID')))
 const visibleContacts = computed(() => filter.value === 'wecom' ? wecomContacts.value : filter.value === 'phone' ? phoneContacts.value : contacts.value)
 let generation = 0
+let request: AbortController | undefined
 
 function command(body: object) {
   const key = JSON.stringify([props.storeId, mode.value, current.value?.id, method.value?.id, body])
@@ -67,13 +72,15 @@ function command(body: object) {
   return { ...body, requestId: requests.get(key)! }
 }
 async function load() {
+  request?.abort()
+  request = new AbortController()
   const version = ++generation
   loading.value = true
   error.value = ''
   contacts.value = []
   wecomCount.value = null
   try {
-    const [result, summary] = await Promise.all([api.list(props.storeId, props.view), crmWecomApi.storeSummary(props.storeId, props.view)])
+    const [result, summary] = await Promise.all([api.list(props.storeId, props.view, request.signal), crmWecomApi.storeSummary(props.storeId, props.view, request.signal)])
     if (version === generation) { contacts.value = result; wecomCount.value = summary.wecomContacts }
   } catch (e) {
     if (version === generation) error.value = errorMessage(e, '操作失败，请重试')
@@ -288,7 +295,7 @@ async function selectSource(id: string) {
   sourceContactId.value = ''
   sourceContacts.value = []
   try {
-    const result = await api.list(id, props.view)
+    const result = await api.list(id, props.view, request?.signal)
     if (sourceId.value === id) sourceContacts.value = result.filter((c) => c.status === 'ACTIVE')
   } catch (e) {
     toast.error(e, '操作失败，请重试')
@@ -298,7 +305,7 @@ async function showHistory(person: StoreContact) {
   open('history', person)
   const version = generation
   try {
-    const result = await api.changes(props.storeId, props.view, person.id)
+    const result = await api.changes(props.storeId, props.view, person.id, request?.signal)
     if (version === generation && current.value?.id === person.id) history.value = result
   } catch (e) {
     toast.error(e, '操作失败，请重试')
@@ -314,6 +321,7 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => {
+  request?.abort()
   generation++
 })
 </script>
@@ -344,7 +352,8 @@ onBeforeUnmount(() => {
     <el-empty v-else-if="!loading && !contacts.length" description="尚未登记联系人" />
     <article v-for="person in visibleContacts" :key="person.id" class="contact">
       <div class="contact-toolbar">
-        <strong>{{ person.name }}
+        <strong><el-button v-if="jumpPerson && person.status === 'ACTIVE'" link type="primary" @click="emit('person', person.id)">{{ person.name }}</el-button>
+          <template v-else>{{ person.name }}</template>
           <el-tag v-for="item in contactRoles(person)" :key="item.name" effect="plain">{{ item.name }}</el-tag>
         </strong
         ><span
@@ -355,6 +364,12 @@ onBeforeUnmount(() => {
       <div v-if="person.status === 'ACTIVE'" class="wecom-relations">
         <img :src="wecomLogo" alt="企微" class="wecom-logo" />{{ stateLabel(states.get(person.id)?.status) }}
         <small v-if="states.get(person.id)?.syncedAt"> · 完整同步 {{ new Date(states.get(person.id)!.syncedAt!).toLocaleString('zh-CN') }}</small>
+        <template v-if="jumpIdentity && lease && states.get(person.id)?.freshness !== 'STALE'">
+          <template v-for="item in states.get(person.id)?.identities" :key="item.id">
+            <el-button v-if="/^[1-9]\d{0,18}$/.test(item.id) && item.status !== 'STALE'" link type="primary"
+              @click="emit('identity', item.id, lease)">查看企微客户{{ item.profile?.nickname ? ' · ' + item.profile.nickname : '' }}</el-button>
+          </template>
+        </template>
         <WecomIdentity :row="states.get(person.id)" :store-id="storeId" :view="view" />
       </div>
       <div v-for="channel in person.methods" :key="channel.id" class="contact-channel">

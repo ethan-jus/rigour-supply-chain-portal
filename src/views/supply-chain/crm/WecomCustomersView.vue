@@ -16,6 +16,8 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { takeIdentity } from './store-detail'
+import { profile as checkStoreIdentity } from './wecom-status'
 import { setContactJump } from './contact-jump'
 import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
 import { Search } from '@element-plus/icons-vue'
@@ -197,7 +199,7 @@ function closeDetail() {
   drawer.value = false
   detail.value = more.value = undefined
 }
-async function load(number = 1, person?: Customer, append = false, restoreTop = 0) {
+async function load(number = 1, person?: Customer, append = false, restoreTop = 0, sourceStore?: string) {
   if (!allowed.value || document.hidden) {
     clear()
     return
@@ -216,6 +218,14 @@ async function load(number = 1, person?: Customer, append = false, restoreTop = 
   busy.value = true
   error.value = ''
   try {
+    if (sourceStore && person) {
+      const proof = await checkStoreIdentity(person.identityId, applied.view, sourceStore, controller.signal)
+      if (epoch !== current) return
+      deadline = Math.min(deadline, proof.until)
+      if (!(deadline > Date.now())) return expire()
+      clearTimeout(timer)
+      timer = setTimeout(expire, deadline - Date.now())
+    }
     const result = person
       ? await wecomCustomers.detail(person.identityId, applied.view, cursor, controller.signal)
       : await wecomCustomers.search(applied, size.value, cursor, controller.signal)
@@ -230,7 +240,8 @@ async function load(number = 1, person?: Customer, append = false, restoreTop = 
     timer = setTimeout(expire, deadline - Date.now())
     if (person) {
       const row = result.items[0]
-      if (!row || row.identityId !== person.identityId) throw new Error()
+      if (!row || row.identityId !== person.identityId ||
+          (sourceStore && result.capabilities.links && !row.storeRefs.some(store => store.id === sourceStore))) throw new Error()
       detail.value = append
         ? { ...row, followRows: [...person.followRows, ...row.followRows] }
         : row
@@ -347,6 +358,24 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibility)
   const saved = auth.user && returns.get(auth.user)
   if (auth.user) returns.delete(auth.user)
+  const target = auth.user ? takeIdentity(auth.user, auth.user.tenantId ?? undefined, access.context?.version) : undefined
+  if (target !== undefined) {
+    clear()
+    if (!target || !navigation.hasPath('SUPPLY_CHAIN', '/supply-chain/crm/people/wecom')) {
+      clear('门店授权已失效，请从门店重新打开')
+      return
+    }
+    filter.value = { view: target.view }
+    applied = { ...filter.value }
+    if (!allowed.value) {
+      clear('当前范围不可用')
+      return
+    }
+    deadline = target.until
+    timer = setTimeout(expire, deadline - Date.now())
+    void load(1, { identityId: target.identityId } as Customer, false, 0, target.store)
+    return
+  }
   if (openRequestedView()) return
   if (saved && saved.until > Date.now() && access.context?.version === saved.version) {
     filter.value = { ...saved.filter }

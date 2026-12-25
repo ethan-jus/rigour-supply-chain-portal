@@ -61,7 +61,7 @@
       <h4>提报处理记录</h4>
       <p v-if="timelineError" role="alert">{{ timelineError }}</p>
       <el-timeline v-else>
-        <el-timeline-item v-for="item in events" :key="item.id" :timestamp="time(item.occurredAt)">
+        <el-timeline-item v-for="(item,index) in events" :key="item.id ?? index" :timestamp="time(item.occurredAt)">
           <strong>{{ eventNames[item.type] ?? item.type }}</strong> · {{ auditActorLabel(item.actorUserId) }}
           <div v-if="item.reason">{{ item.reason }}</div>
         </el-timeline-item>

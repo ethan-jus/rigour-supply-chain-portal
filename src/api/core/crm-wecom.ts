@@ -18,7 +18,7 @@ export interface WecomPerson {
   relations: StoreContact['wecomRelations']
 }
 export const crmWecomApi = {
-  storeSummary: (store: string, view: string) => apiClient.get<{ contacts: number; phoneContacts: number; wecomContacts: number | null; dataStatus: string }>(`/crm/wecom/stores/${encodeURIComponent(store)}/summary`, { params: { view }, stayOnUnauthorized: true }),
+  storeSummary: (store: string, view: string, signal?: AbortSignal) => apiClient.get<{ contacts: number; phoneContacts: number; wecomContacts: number | null; dataStatus: string }>(`/crm/wecom/stores/${encodeURIComponent(store)}/summary`, { signal, cacheBypass: true, params: { view }, stayOnUnauthorized: true }),
   summary: (view: 'MINE' | 'ALL') => apiClient.get<WecomSummary>('/crm/wecom/summary', { params: { view }, stayOnUnauthorized: true }),
   list: (view: 'MINE' | 'ALL', pending: boolean, cursor?: string) => apiClient.get<{ total: number; items: WecomPerson[]; nextCursor: string | null }>('/crm/wecom/contacts', { params: { view, pending, cursor, size: 20 }, stayOnUnauthorized: true }),
 }
