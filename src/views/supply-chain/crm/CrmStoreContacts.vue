@@ -4,6 +4,7 @@ import ReviewCards from './ReviewCards.vue'
 import PersonLink from './PersonLink.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { errorMessage } from '@/api/core/error'
+import { randomId } from '@/utils/random-id'
 import { toast } from '@/utils/feedback'
 import {
   crmStoreContactsApi as api,
@@ -68,7 +69,7 @@ let request: AbortController | undefined
 
 function command(body: object) {
   const key = JSON.stringify([props.storeId, mode.value, current.value?.id, method.value?.id, body])
-  if (!requests.has(key)) requests.set(key, crypto.randomUUID())
+  if (!requests.has(key)) requests.set(key, randomId())
   return { ...body, requestId: requests.get(key)! }
 }
 async function load() {

@@ -54,6 +54,7 @@ beforeEach(() => {
   vi.mocked(api.list).mockResolvedValue([person])
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   page?.unmount()
   document.body.innerHTML = ''
 })
@@ -183,7 +184,8 @@ it('新建校验单地址并支持只留邮箱', async () => {
   expect(vi.mocked(api.create).mock.calls[0][2]).toMatchObject({ phone: null, email: 'Li+1@sub.example.com', role: '老板', roles: [{ code: 'D_OWNER', name: '老板' }] })
 })
 
-it('默认单选替换旧角色，同时保留字典编码和首项', async () => {
+it('局域网 HTTP 下默认单选替换旧角色，同时保留字典编码和首项', async () => {
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
   await setup()
   await button('编辑关系').trigger('click')
   await flushPromises()
@@ -193,6 +195,7 @@ it('默认单选替换旧角色，同时保留字典编码和首项', async () =
   await button('保存').trigger('click')
   await flushPromises()
   expect(api.update).toHaveBeenCalledWith('100', 'ALL', '10', expect.objectContaining({
+    requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     role: '老板', roles: [{ code: 'D_OWNER', name: '老板' }],
   }))
 })
