@@ -133,6 +133,7 @@
             />
           </div>
           <div v-if="lineIndex === 0" class="query-actions">
+            <SupplyPageHelp><LegacyCustomerHelp resource="CRM_CUSTOMERS_PROFILES" /></SupplyPageHelp>
             <div class="query-main-actions">
               <el-button type="primary" :loading="loading" @click="submitSearch">查询</el-button>
               <el-button @click="resetFilters">重置</el-button>
@@ -639,6 +640,8 @@
 </template>
 
 <script setup lang="ts">
+import LegacyCustomerHelp from './LegacyCustomerHelp.vue'
+import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { errorMessage } from '@/api/core/error'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import { buildAreaTree } from '@/utils/crm-area-tree'

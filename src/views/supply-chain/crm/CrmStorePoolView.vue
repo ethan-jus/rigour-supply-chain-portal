@@ -9,27 +9,28 @@
             包含公海、私海和停业门店，合作历史独立保留。停业档案仍参与查重，历史客户档案暂不迁移。
           </template>
           <template v-else-if="view === 'PUBLIC'">
-            可认领的公司门店；暂时停业、已停业及归档门店不进入作业公海。
+            可认领与暂时受限的门店分列原因。暂时停业、已停业及归档门店不进入作业公海。
           </template>
           <template v-else-if="view === 'COOPERATED'">
-            按成交历史展示合作门店，经营状态和当前负责人独立记录；停业不删除合作历史。
+            包含曾经合作的门店，与私海门店可重叠。以已确认的合作记录为准，历史资料尚待核对。
           </template>
           <template v-else-if="view === 'MINE'">
             {{
               team
-                ? '查看授权团队的客户跟进与保护期限；拜访仍由当前负责人发起。'
+                ? '查看授权团队的门店跟进与保护期限。拜访仍由当前负责人发起。'
                 : '认领后 24 小时内首访，随后 7 天内跟进；本轮成交后按 60 天维护。'
             }}
           </template>
         </SupplyPageHelp>
+        <span v-if="view === 'COOPERATED'" class="muted">合作记录截止时间待核对</span>
         <span class="scope-label"
-          ><el-icon><Location /></el-icon>当前范围：{{ context?.scopeLabel ?? '加载中' }}</span
+          ><el-icon><Location /></el-icon>当前范围：{{ context?.scopeLabel ?? (error ? '不可用' : '加载中') }}</span
         >
       </div>
       <div class="heading-actions">
         <el-button v-if="canReview" @click="reviewOpen = true">例外核实</el-button>
         <el-button v-if="canPreview" @click="previewOpen = true">门店匹配预览</el-button>
-        <el-button v-if="view === 'MINE' || (view === 'ALL' && can('crm:store:manage'))" @click="wecomOpen = true">企微私域</el-button>
+        <el-button v-if="overview" :loading="checking" @click="openWecom">{{ overview === 'directory' ? '企微客户' : '企微私域' }}</el-button>
         <el-radio-group
           v-if="view === 'MINE' && can('crm:pool:team-read')"
           v-model="team"
@@ -200,7 +201,7 @@
           aria-label="合作历史"
           placeholder="全部合作历史"
           clearable
-          ><el-option label="未合作" value="NEVER" /><el-option label="历史合作" value="COOPERATED"
+          ><el-option label="暂无合作记录" value="NEVER" /><el-option label="历史合作" value="COOPERATED"
         /></el-select>
         <el-select
           v-model="filters.region"
@@ -273,6 +274,8 @@
         <el-table
           v-loading="loading"
           :data="rows"
+          ref="storeTable"
+          @scroll="rememberScroll"
           @selection-change="setHandoverRows"
           row-key="id"
           class="store-table"
@@ -293,7 +296,7 @@
                 <el-tag
                   size="small"
                   :type="row.cooperationStatus === 'COOPERATED' ? 'success' : 'info'"
-                  >{{ row.cooperationStatus === 'COOPERATED' ? '历史合作' : '未合作' }}</el-tag
+                  >{{ row.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对' }}</el-tag
                 >
                 <el-tag
                   size="small"
@@ -406,7 +409,7 @@
                   size="small"
                   :type="row.cooperationStatus === 'COOPERATED' ? 'success' : 'info'"
                   effect="light"
-                  >{{ row.cooperationStatus === 'COOPERATED' ? '历史合作' : '未合作' }}</el-tag
+                  >{{ row.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对' }}</el-tag
                 >
                 <el-tooltip :content="tierDescription(row as StoreRow)">
                   <el-tag
@@ -840,7 +843,7 @@
         <div class="detail-tags">
           <el-tag>{{ poolLabel(selected) }}</el-tag
           ><el-tag type="success">{{
-            selected.cooperationStatus === 'COOPERATED' ? '历史合作' : '未合作'
+            selected.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对'
           }}</el-tag
           ><el-tag type="info">{{
             selected.customerTier === 'UNRATED' ? '未评级' : `价值 ${selected.customerTier}`
@@ -1046,7 +1049,7 @@
             :disabled="!!selected.claimBlockedReason"
             :loading="pendingId === selected.id"
             @click="claim(selected)"
-            >认领到我的客户</el-button
+            >认领到私海门店</el-button
           >
         </div></template
       >
@@ -1103,16 +1106,32 @@
   <el-dialog v-if="canPreview && context" v-model="previewOpen" title="订货宝 · 门店匹配预览" width="min(1120px, 96vw)" destroy-on-close>
     <StoreMatchPreview v-if="previewOpen" :areas="context.areas" />
   </el-dialog>
-  <el-dialog v-model="wecomOpen" :title="view === 'MINE' ? '我的企微客户' : '企微私域概览'" width="1000px" destroy-on-close><CrmWecomOverview :view="view === 'MINE' ? 'MINE' : 'ALL'" /></el-dialog>
+  <el-dialog v-if="overview === 'legacy'" v-model="wecomOpen" :title="view === 'MINE' ? '我的企微客户' : '企微私域概览'" width="1000px" destroy-on-close><CrmWecomOverview v-if="wecomOpen" :view="view === 'MINE' ? 'MINE' : 'ALL'" /></el-dialog>
   <el-dialog v-model="poolPolicyOpen" title="客户保护规则" width="900px" destroy-on-close :close-on-click-modal="false"><CrmPoolPolicyEditor /></el-dialog>
 </template>
+
+<script lang="ts">
+// One return to the original store list, never rows or customer identifiers.
+const storeReturns = new WeakMap<object, {
+  path: string
+  version: number
+  filters: Record<string, string>
+  top: number
+  until: number
+}>()
+</script>
 
 <script setup lang="ts">
 import { verificationReason } from '@/api/core/visit-verification'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import CrmPoolPolicyEditor from './CrmPoolPolicyEditor.vue'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
-import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { useNavigationStore } from '@/stores/navigation'
+import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
+import { wecomCustomers } from '@/api/core/wecom-customers'
+import { overviewMode, visiblePage, wecomPath } from './store-navigation'
+import { computed, nextTick, onDeactivated, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast, feedbackDialog } from '@/utils/feedback'
 import {
@@ -1180,18 +1199,17 @@ const view = computed<StoreView>(
       analysis: 'COVERAGE',
     })[String(route.path.split('/').at(-1))] as StoreView) ?? 'PUBLIC',
 )
-const title = computed(
-  () =>
-    ({
-      PUBLIC: '公海',
-      MINE: '我的客户',
-      TEAM: '团队客户',
-      COOPERATED: '合作客户',
-      ALL: '商家库管理',
-      LEADS: '门店提报',
-      COVERAGE: '客户经营分析',
-    })[view.value === 'MINE' && team.value ? 'TEAM' : view.value],
-)
+const auth = useAuthStore()
+const menu = useNavigationStore()
+const access = useSupplyAuthorizationStore()
+const title = computed(() => {
+  const key = 'supply.crm.stores.' + route.path.split('/').at(-1)
+  const name = visiblePage(menu.getNavigation('SUPPLY_CHAIN'), key, route.path)?.displayName
+  return name?.trim() || {
+    PUBLIC: '公海门店', MINE: '私海门店', TEAM: '私海门店', COOPERATED: '合作门店',
+    ALL: '门店管理', LEADS: '门店提报', COVERAGE: '客户经营分析',
+  }[view.value]
+})
 const isList = computed(() => !['LEADS', 'COVERAGE'].includes(view.value))
 const displayMode = ref<'list' | 'map'>('list')
 const compactMedia = window.matchMedia?.('(max-width: 600px)')
@@ -1428,7 +1446,73 @@ const canReview = computed(() => (view.value === 'MINE' || view.value === 'ALL')
 const previewOpen = ref(false)
 const canPreview = computed(() => view.value === 'ALL' && can('crm:match:read') && can('crm:store:library-read'))
 watch([context, effectiveView], () => { previewOpen.value = false; reviewOpen.value = false })
+const storeTable = ref<{ setScrollTop: (n: number) => void }>()
+let scrollTop = 0
+function rememberScroll(position: { scrollTop: number }) {
+  scrollTop = position.scrollTop
+}
+function takeStoreReturn() {
+  const actor = auth.user
+  if (!actor) return
+  const state = storeReturns.get(actor)
+  storeReturns.delete(actor)
+  if (state && state.until > Date.now() && state.path === route.path &&
+      !route.query.storeId && !team.value && state.version === access.context?.version) {
+    Object.assign(filters, state.filters)
+    return state.top
+  }
+}
 const wecomOpen = ref(false)
+const checking = ref(false)
+const overview = computed(() => overviewMode(
+  effectiveView.value, context.value, import.meta.env.VITE_CRM_WECOM_CUSTOMER_JUMP === 'true',
+  !!auth.user && access.context?.mode === 'ACTIVE' &&
+    !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.crm.people.wecom', wecomPath),
+  access.can,
+))
+let probe: AbortController | undefined
+let lease: ReturnType<typeof setTimeout> | undefined
+function closeWecom() {
+  clearTimeout(lease)
+  probe?.abort()
+  checking.value = wecomOpen.value = false
+}
+watch([overview, effectiveView, context], closeWecom, { flush: 'sync' })
+async function openWecom() {
+  const view = effectiveView.value
+  if (!overview.value || checking.value || (view !== 'MINE' && view !== 'ALL')) return
+  if (overview.value === 'legacy') {
+    wecomOpen.value = true
+    lease = setTimeout(closeWecom, 30000)
+    return
+  }
+  // Reuse the guarded query for server-side scope and switch checks. Never reuse its rows.
+  const request = probe = new AbortController()
+  checking.value = true
+  const start = Date.now()
+  try {
+    const page = await wecomCustomers.search({ view }, 1, undefined, request.signal)
+    if (request.signal.aborted || overview.value !== 'directory') return
+    const until = start + Math.min(30000, page.expiresAt - page.asOf)
+    const actor = auth.user
+    if (!(until > Date.now()) || !actor || !access.context) throw new Error()
+    const state = { path: route.path, version: access.context.version, top: scrollTop, filters: { ...filters }, until }
+    storeReturns.set(actor, state)
+    setTimeout(() => {
+      if (storeReturns.get(actor) === state) storeReturns.delete(actor)
+    }, until - Date.now())
+    await router.push({ path: wecomPath, query: { view } })
+  } catch {
+    if (!request.signal.aborted) toast.warning('企微客户暂不可用，请核对授权范围及同步状态')
+  } finally {
+    if (probe === request) checking.value = false
+  }
+}
+onMounted(() => window.addEventListener('blur', closeWecom))
+onBeforeUnmount(() => {
+  closeWecom()
+  window.removeEventListener('blur', closeWecom)
+})
 const endReasonLabels: Record<string, string> = {
   VOLUNTARY_RETURN: '主动释放',
   TRANSFER: '同事已接收',
@@ -1608,6 +1692,14 @@ function search() {
   return loadRows()
 }
 async function changeTeam() {
+  if (route.query.team || route.query.storeId) {
+    const query = { ...route.query }
+    delete query.storeId
+    delete query.team
+    if (team.value) query.team = '1'
+    await router.replace({ path: route.path, query })
+    return
+  }
   await reload()
 }
 async function loadRows() {
@@ -1646,7 +1738,17 @@ async function loadRows() {
     if (generation === loadGeneration) loading.value = false
   }
 }
+function clearStoreDetail() {
+  detailGeneration++
+  selected.value = null
+  detailOpen.value = detailLoading.value = false
+  ownerships.value = []
+  events.value = []
+  storeVisits.value = []
+  closeWecom()
+}
 async function reload() {
+  clearStoreDetail()
   const generation = ++loadGeneration
   loading.value = true
   error.value = ''
@@ -1659,20 +1761,33 @@ async function reload() {
   try {
     const result = await crmStoreApi.context(effectiveView.value)
     if (generation !== loadGeneration) return
+    if (effectiveView.value === 'TEAM' && (!result.permissions.includes('crm:pool:private-read') ||
+        !result.permissions.includes('crm:pool:team-read') || result.emptyScopeReason)) {
+      error.value = '无权查看团队门店'
+      return
+    }
+    const top = takeStoreReturn()
     context.value = result
+    const activeScope = context.value
     if (view.value === 'LEADS') {
       if (initializeLeadTab || !can('crm:lead:review')) reviewMode.value = can('crm:lead:review')
       initializeLeadTab = false
       await loadLeads()
     }
     else await search()
-    if (typeof route.query.storeId === 'string' && isList.value) {
+    if (top && activeScope === context.value) {
+      await nextTick()
+      if (activeScope === context.value) storeTable.value?.setScrollTop(top)
+    }
+    if (activeScope !== context.value) return
+    if (!error.value && typeof route.query.storeId === 'string' && isList.value) {
       try {
         await openDetail(route.query.storeId)
       } catch (e) {
         toast.warning(message(e))
       }
     }
+    if (activeScope !== context.value) return
     const dictionaryGeneration = loadGeneration
     void resolveBizDict('CRM_STORE_TYPE')
       .then((result) => {
@@ -1719,7 +1834,7 @@ async function claim(row: StoreRow) {
   try {
     await crmStoreApi.claim(row.id, row.revision, request)
     claimRequests.delete(row.id)
-    toast.success('已认领，可在我的客户中查看')
+    toast.success('已认领，可在私海门店中查看')
     detailOpen.value = false
     await search()
   } catch (e) {
@@ -1824,12 +1939,15 @@ async function copy(value: string) {
 const offersOpen = ref(false)
 const offers = ref<TransferOffer[]>([])
 async function showOffers() {
-  offers.value = await crmStoreApi.offers()
+  const active = context.value
+  const result = await crmStoreApi.offers()
+  if (!active || active !== context.value) return
+  offers.value = result
   offersOpen.value = true
 }
 async function acceptTransfer(item: TransferOffer) {
   await crmStoreApi.accept(item)
-  toast.success('已接收，可在我的客户中查看')
+  toast.success('已接收，可在私海门店中查看')
   await showOffers()
   await search()
 }
@@ -2075,6 +2193,30 @@ let activatedOnce = false
 watch(displayMode, (mode) => {
   if (mode === 'list' && context.value && isList.value) void loadRows()
 })
+function clearScope() {
+  loadGeneration++
+  clearStoreDetail()
+  context.value = null
+  mapQuery.value = mapFocusRow.value = null
+  loading.value = false
+  rows.value = []
+  leads.value = []
+  coverage.value = null
+  total.value = 0
+  offersOpen.value = false
+  offers.value = []
+  editing.value = statusEditing.value = reviewing.value = null
+  poolPolicyOpen.value = createOpen.value = false
+  handoverRows.value = []
+}
+onDeactivated(clearScope)
+watch(() => [auth.user, auth.user?.tenantId, auth.user?.id, access.context?.version, access.context?.mode,
+  access.context?.permissions.join('|')], () => {
+  clearScope()
+  for (const key of Object.keys(filters)) filters[key as keyof typeof filters] = ''
+  if (auth.user) storeReturns.delete(auth.user)
+  error.value = '授权已变化，请刷新后重新查看'
+}, { flush: 'sync' })
 onActivated(() => {
   // 认领、释放及权限维护可能发生在其他页签，重新打开时刷新并保留当前筛选。
   if (activatedOnce) void reload()
@@ -2083,6 +2225,10 @@ onActivated(() => {
 watch(
   () => [route.path,route.query.team,route.query.storeId],
   () => {
+    if (!route.path.startsWith('/supply-chain/crm/stores/')) {
+      clearScope()
+      return
+    }
     createOpen.value = false
     resubmitLead.value = null
     statusEditing.value = null

@@ -1,3 +1,8 @@
+import { createPinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
+import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
+import { useNavigationStore } from '@/stores/navigation'
+import { wecomCustomers } from '@/api/core/wecom-customers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
@@ -153,7 +158,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   vi.useRealTimers()
 })
-async function mountPage(path = 'public') {
+async function mountPage(path = 'public', pinia = createPinia()) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: CrmStorePoolView }],
@@ -162,7 +167,7 @@ async function mountPage(path = 'public') {
   await router.isReady()
   wrapper = mount(CrmStorePoolView, {
     attachTo: document.body,
-    global: { plugins: [router, ElementPlus] },
+    global: { plugins: [pinia, router, ElementPlus] },
   })
   await flushPromises()
   return wrapper
@@ -286,7 +291,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       .trigger('click')
     await flushPromises()
     expect(document.body.textContent).not.toContain('维护资料')
-    expect(document.body.textContent).not.toContain('认领到我的客户')
+    expect(document.body.textContent).not.toContain('认领到私海门店')
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('基本资料')
   })
   it('我的客户只保留跟进和释放，释放要求原因并提示原归属规则冷却', async () => {
@@ -347,7 +352,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(wrapper!.findComponent(CrmStoreEditor).exists()).toBe(true)
     expect(wrapper!.findComponent({ name: 'ElDrawer' }).props('modelValue')).toBe(false)
     expect(document.querySelector('.store-editor-dialog')?.textContent).toContain('维护门店资料')
-    expect(document.body.textContent).not.toContain('认领到我的客户')
+    expect(document.body.textContent).not.toContain('认领到私海门店')
     expect(crmStoreApi.detail).not.toHaveBeenCalled()
     wrapper!.findComponent(CrmStoreEditor).vm.$emit('saved', sampleStore.id)
     await flushPromises()
@@ -375,7 +380,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       .find((b) => b.text() === sampleStore.name)!
       .trigger('click')
     await flushPromises()
-    expect(document.body.textContent!.includes('认领到我的客户')).toBe(path === 'public')
+    expect(document.body.textContent!.includes('认领到私海门店')).toBe(path === 'public')
     expect(document.body.textContent).not.toContain('维护资料')
   })
   it('商家库展示管理范围、档案状态和维护入口，不复制公海认领列表', async () => {
@@ -513,7 +518,8 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(crmStoreApi.list).toHaveBeenLastCalledWith(
       expect.objectContaining({ view: 'TEAM', phase: 'FOLLOW_UP' }),
     )
-    expect(wrapper!.text()).toContain('团队客户')
+    expect(wrapper!.get('h1').text()).toBe('私海门店')
+    expect(wrapper!.text()).not.toContain('企微私域')
   })
   it('合作客户展示合作事实、价值和活跃度，按归属提供跳转，不直接新增认领或维护', async () => {
     vi.mocked(crmStoreApi.context).mockResolvedValue({
@@ -869,7 +875,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
         setup: () => ({ active }),
         template: '<KeepAlive><CrmStorePoolView v-if="active" /></KeepAlive>',
       }),
-      { attachTo: document.body, global: { plugins: [router, ElementPlus] } },
+      { attachTo: document.body, global: { plugins: [createPinia(), router, ElementPlus] } },
     )
     await flushPromises()
     expect(crmStoreApi.context).toHaveBeenCalledTimes(1)
@@ -1393,4 +1399,53 @@ describe('地图坐标系', () => {
     expect(result.positions.size).toBe(0)
     expect(result.conversionFailed).toBe(true)
   })
+})
+
+it('仅团队没有私海入口时拒绝直达，不回落本人', async () => {
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:pool:team-read'] })
+  await mountPage('mine?team=1&storeId=42')
+  expect(crmStoreApi.context).toHaveBeenCalledWith('TEAM')
+  expect(crmStoreApi.list).not.toHaveBeenCalled()
+  expect(crmStoreApi.detail).not.toHaveBeenCalled()
+})
+
+it('双权直达按团队重读门店，不能打开本人企微池', async () => {
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:pool:team-read', 'crm:pool:private-read'] })
+  vi.mocked(crmStoreApi.detail).mockResolvedValue(sampleStore)
+  const page = await mountPage('mine?team=1&storeId=42')
+  expect(crmStoreApi.detail).toHaveBeenCalledWith('42', 'TEAM')
+  expect(page.text()).not.toContain('企微私域')
+})
+
+it('新页预检失败不回落或并列展示旧私域弹窗', async () => {
+  vi.stubEnv('VITE_CRM_WECOM_CUSTOMER_JUMP', 'true')
+  const pinia = createPinia()
+  const permissions = ['crm:pool:private-read', 'crm:wecom-customer:read', 'crm:store:wecom-status', 'crm:store:wecom-identity']
+  const access = useSupplyAuthorizationStore(pinia)
+  const auth = useAuthStore(pinia)
+  const menu = useNavigationStore(pinia)
+  access.$patch({ context: { mode: 'ACTIVE', version: 1, permissions } })
+  auth.user = { id: 'operator', tenantId: 'sample', permissions } as NonNullable<typeof auth.user>
+  menu.navigationByApplication.SUPPLY_CHAIN = [{
+    id: 'sample', parentId: null, code: 'SUPPLY_CHAIN.PAGE.CRM_WECOM_CUSTOMERS', type: 'PAGE', visible: true,
+    displayName: '企微客户', permissionCode: 'crm:wecom-customer:read', routeKey: 'supply.crm.people.wecom',
+    routePath: '/supply-chain/crm/people/wecom', children: [], keepAlive: false, sortOrder: 0, iconKey: null,
+  }]
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions })
+  const probe = vi.spyOn(wecomCustomers, 'search').mockRejectedValue(new Error('disabled'))
+  try {
+    const page = await mountPage('mine', pinia)
+    await page.findAll('button').find(b => b.text() === '企微客户')!.trigger('click')
+    await flushPromises()
+    expect(probe).toHaveBeenCalledWith({ view: 'MINE' }, 1, undefined, expect.any(AbortSignal))
+    expect(page.text()).not.toContain('企微私域')
+    expect(document.querySelector('.wecom-overview')).toBeNull()
+    access.$patch({ context: { version: 2, permissions: [] } })
+    await flushPromises()
+    expect(page.text()).toContain('授权已变化')
+    expect(page.text()).not.toContain(sampleStore.name)
+  } finally {
+    probe.mockRestore()
+    vi.unstubAllEnvs()
+  }
 })

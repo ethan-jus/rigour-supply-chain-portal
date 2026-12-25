@@ -8,6 +8,7 @@ import { wecomCustomers } from '@/api/core/wecom-customers'
 import { constantRoutes } from '@/router/routes'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
+const currentRoute = reactive({ value: { path: '/supply-chain/crm/people/wecom', query: {} as { view?: string } } })
 const account = reactive({ user: { id: '100', tenantId: 'tenant' } })
 const context = reactive({
   mode: 'ACTIVE',
@@ -32,7 +33,7 @@ vi.mock('@/stores/supply-authorization', () => ({
 vi.mock('@/stores/navigation', () => ({ useNavigationStore: () => ({ hasPath: () => true }) }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
-  useRouter: () => ({ push: api.push }),
+  useRouter: () => ({ push: api.push, currentRoute }),
 }))
 
 const active = { mine: true, employeeName: '销售甲', addedAt: 1000, state: 'ACTIVE' }
@@ -67,6 +68,7 @@ const show = () => mount(Directory, { global: { plugins: [createPinia(), Element
 let wrapper: ReturnType<typeof show>
 beforeEach(() => {
   vi.resetAllMocks()
+  currentRoute.value.query = {}
   api.post.mockResolvedValue(page)
   api.get.mockResolvedValue(page)
   context.permissions = [
@@ -207,5 +209,24 @@ it('clears expired results and does not treat expiry as an empty city', async ()
   wrapper = show()
   await flushPromises()
   expect(wrapper.text()).toContain('重新查询')
+  expect(wrapper.text()).not.toContain(person.profile.nickname)
+})
+
+it.each(['TEAM', 'ALL', 'invalid'])('来源视图 %s 不可用时禁止默认查询本人', async view => {
+  currentRoute.value.query.view = view
+  wrapper = show()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  expect(wrapper.text()).not.toContain(person.profile.nickname)
+})
+it('双权从全国进入，按 ALL 查询，页面切换到无权视图立即清空', async () => {
+  context.permissions.push('crm:store:manage')
+  currentRoute.value.query.view = 'ALL'
+  wrapper = show()
+  await flushPromises()
+  expect(api.post.mock.calls[0]?.[1].view).toBe('ALL')
+  currentRoute.value.query.view = 'TEAM'
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledTimes(1)
   expect(wrapper.text()).not.toContain(person.profile.nickname)
 })

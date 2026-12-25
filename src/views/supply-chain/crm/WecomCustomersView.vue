@@ -324,12 +324,30 @@ function jump(storeId: string, contact = false) {
     query: { storeId },
   })
 }
+function openRequestedView() {
+  const requested = router.currentRoute?.value.query.view
+  if (requested === undefined) return false
+  if ((requested !== 'MINE' && requested !== 'ALL') ||
+      !allowedViews.value.some(item => item.value === requested) ||
+      !navigation.hasPath('SUPPLY_CHAIN', '/supply-chain/crm/people/wecom')) {
+    clear('当前范围不可用')
+    return true
+  }
+  reset(requested)
+  return true
+}
+watch(() => router.currentRoute?.value.query.view, () => {
+  if (router.currentRoute.value.path !== '/supply-chain/crm/people/wecom') return
+  clear()
+  if (!openRequestedView()) reset()
+})
 onMounted(() => {
   window.addEventListener('blur', expire)
   window.addEventListener('pagehide', expire)
   document.addEventListener('visibilitychange', onVisibility)
   const saved = auth.user && returns.get(auth.user)
   if (auth.user) returns.delete(auth.user)
+  if (openRequestedView()) return
   if (saved && saved.until > Date.now() && access.context?.version === saved.version) {
     filter.value = { ...saved.filter }
     if (saved.filter.addedFrom && saved.filter.addedTo)

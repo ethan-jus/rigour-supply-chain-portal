@@ -478,10 +478,10 @@ describe('数据库导航注册表', () => {
       ),
     ).toEqual(['采购订单'])
     expect(
-      SUPPLY_DOMAIN_PAGES.filter((item) => item.groupTitle === '客户管理').map(
+      SUPPLY_DOMAIN_PAGES.filter((item) => ['门店经营', '订货资料'].includes(item.groupTitle ?? '')).map(
         (item) => item.title,
       ),
-    ).toEqual(['我的客户', '公海', '合作客户', '门店提报', '商家库管理', '客户经营分析', '客户档案', '客户地址', '客户类型', '归属地区'])
+    ).toEqual(['私海门店', '公海门店', '合作门店', '门店提报', '门店管理', '客户经营分析', '客户档案', '收货地址', '客户类型', '归属地区'])
     expect(SUPPLY_DOMAIN_PAGES.map((item) => item.routeKey)).not.toContain(
       'supply.crm.customers.customer-360',
     )

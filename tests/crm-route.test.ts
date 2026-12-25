@@ -24,13 +24,13 @@ describe('CRM 前端路由', () => {
     expect(crmPages.every((route) => typeof route?.component === 'function')).toBe(true)
   })
 
-  it('客户地址入口加载地址簿业务页，不落到通用占位页', async () => {
+  it('收货地址入口加载地址簿业务页，不落到通用占位页', async () => {
     const supplyRoute = constantRoutes.find((route) => route.path === '/supply-chain')
     const shippingAddressRoute = supplyRoute?.children?.find((route) =>
       route.meta?.routeKey === 'supply.crm.customers.shipping-addresses')
 
     expect(shippingAddressRoute?.path).toBe('crm/customers/shipping-addresses')
-    expect(shippingAddressRoute?.meta?.title).toBe('客户地址')
+    expect(shippingAddressRoute?.meta?.title).toBe('收货地址')
 
     const componentModule = await (shippingAddressRoute?.component as () => Promise<{ default: unknown }>)()
     expect(componentModule.default).toBe(CrmShippingAddressView)

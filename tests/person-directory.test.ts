@@ -148,3 +148,23 @@ it('distinguishes normal empty results from rejected access', async () => {
   await flushPromises()
   expect(wrapper.text()).toContain('核对授权')
 })
+
+it.each([false, true])('团队门店跳转同时需要私海页权 %s', async privateRead => {
+  context.permissions = ['crm:person:read', 'crm:pool:team-read']
+  if (privateRead) context.permissions.push('crm:pool:private-read')
+  wrapper = show()
+  await flushPromises()
+  if (privateRead) {
+    const select = wrapper.findComponent({name: 'ElSelect'})
+    select.vm.$emit('change', 'TEAM')
+    await flushPromises()
+  }
+  await wrapper.findAll('button').find(b => b.text() === '详情')!.trigger('click')
+  await flushPromises()
+  const jump = wrapper.findAll('button').find(b => b.text() === shop.storeName)
+  expect(!!jump).toBe(privateRead)
+  if (jump) {
+    await jump.trigger('click')
+    expect(api.push).toHaveBeenCalledWith({path:'/supply-chain/crm/stores/mine',query:{storeId:shop.storeId,team:'1'}})
+  }
+})

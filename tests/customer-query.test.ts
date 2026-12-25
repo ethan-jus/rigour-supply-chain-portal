@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import ElementPlus from 'element-plus'
@@ -61,7 +62,7 @@ function mountView() {
   return mount(View, {
     attachTo: document.body,
     global: {
-      plugins: [ElementPlus],
+      plugins: [createPinia(), ElementPlus],
       stubs: {
         DhbPageSyncButton: { template: '<button>同步客户</button>' },
         CustomerResponsibilityDrawer: true,

@@ -125,7 +125,7 @@
           <el-tag
             size="small"
             :type="focused.cooperationStatus === 'COOPERATED' ? 'success' : 'info'"
-            >{{ focused.cooperationStatus === 'COOPERATED' ? '历史合作' : '未合作' }}</el-tag
+            >{{ focused.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对' }}</el-tag
           >
           <el-tag
             size="small"
@@ -487,7 +487,7 @@ async function renderPoints() {
       button.title = `${point.name} · ${privatePool ? '私海' : '公海'}${point.cooperatedCount ? ' · 已合作' : ''}`
       button.setAttribute(
         'aria-label',
-        `查看门店${point.name}，${privatePool ? '私海' : '公海'} · ${point.cooperatedCount ? '已合作' : '未合作'}`,
+        `查看门店${point.name}，${privatePool ? '私海' : '公海'} · ${point.cooperatedCount ? '已合作' : '合作待核对'}`,
       )
       button.onclick = () => void selectStore(point.storeId!)
     }
