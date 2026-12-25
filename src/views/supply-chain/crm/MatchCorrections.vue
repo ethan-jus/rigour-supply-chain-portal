@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 import { corrections, type Kind, type Change, type Subject, type Preview } from '@/api/core/match-corrections'
 import type { StoreContact } from '@/api/core/crm-store-contacts'
 import { crmStoreApi } from '@/api/core/crm-store'
 
-const props = defineProps<{ storeId: string; contacts: StoreContact[] }>()
+const props = defineProps<{ employeeBound?: boolean; storeId: string; contacts: StoreContact[] }>()
 const emit = defineEmits<{ saved: [] }>()
 const auth = getActivePinia() ? useAuthStore() : null
-const allowed = computed(() => ['crm:match:correct-preview','crm:match:person-confirm','crm:store:manage',
-  'crm:store:library-read','crm:store:wecom-identity','crm:store:wecom-status'].every(p => auth?.hasPermission(p)))
-const write = computed(() => !!auth?.hasPermission('crm:match:correct'))
+const allowed = computed(() => auth?.hasPermission('crm:match:correct-preview') && auth.hasPermission('crm:store:library-read'))
+const previewAllowed = computed(() => props.employeeBound && ['crm:match:person-confirm','crm:store:manage',
+  'crm:store:wecom-identity','crm:store:wecom-status'].every(p => auth?.hasPermission(p)))
+const write = computed(() => previewAllowed.value && !!auth?.hasPermission('crm:match:correct'))
 const retry = computed(() => write.value && !!auth?.hasPermission('crm:match:correct-replay'))
 const kinds: Record<Kind,string> = { STORE:'错店', BRANCH:'错分店', PERSON:'错人', TIME:'任职时间有误' }
 const states: Record<Subject['state'],string> = { CONFIRMED:'已确认', PENDING:'等待刷新', DISPATCHING:'刷新中',
@@ -41,7 +43,7 @@ function close() {
   items.value = []; opened.value = busy.value = false; message.value = error.value = ''
 }
 function visibility() { if (!online()) close() }
-watch([allowed, write, retry, () => auth?.user, () => props.storeId, () => props.contacts], close, { flush: 'sync' })
+watch([allowed, previewAllowed, write, retry, () => authorizationKey(auth?.user), () => props.storeId, () => props.contacts], close, { flush: 'sync' })
 watch([reason, target, start, end], invalidate, { flush: 'sync' })
 watch(kind, () => { invalidate(); target.value = keyword.value = ''; shops.value = [] }, { flush: 'sync' })
 watch(keyword, () => { if (kind.value !== 'PERSON') { target.value = ''; shops.value = [] } }, { flush: 'sync' })
@@ -147,7 +149,7 @@ async function submit() {
         <p v-if="row.kind && row.fromMs">{{ kinds[row.kind] }} · {{ display(row.fromMs) }} 至 {{ row.untilMs ? display(row.untilMs) : '今' }}</p>
         <button v-if="row.state === 'DEAD' && retry" type="button" @click="choose(row,'retry')">重试未完成项</button>
         <p v-else-if="row.successor">已有后续变更，请交授权运营复核</p>
-        <div v-else-if="['CONFIRMED','CLOSED'].includes(row.state)" class="line">
+        <div v-else-if="previewAllowed && ['CONFIRMED','CLOSED'].includes(row.state)" class="line">
           <button class="adjust" type="button" @click="choose(row,'change')">纠错预演</button>
           <button v-if="row.reversible" type="button" @click="choose(row,'undo')">撤销上次纠错</button>
         </div>

@@ -2,10 +2,11 @@ import { apiClient } from './client'
 export type Action = 'CONFIRM' | 'NOT_PERSON' | 'DEFER' | 'SPLIT' | 'CHANGE_STORE' | 'CLAIM' | 'ESCALATE'
 export interface Card {
   id: string; storeId: string; city: string; name: string; address: string; contact: string; reason: string;
-  state: string; version: string; route: string; fromMs: number; untilMs: number | null; orders: number;
+  state: string; version: string | null; route: string; fromMs: number; untilMs: number | null; orders: number;
   linked: boolean; role: string; parent: string | null
 }
 export interface ReviewPage {
+  status?: 'READY' | 'DISABLED' | 'NO_BATCH' | 'NO_EMPLOYEE'
   items: Card[]; total: number; serverTime: number; until: number;
   metrics: { groups: number; delivered: number; completed: number; medianMs: number | null; p90Ms: number | null }
 }

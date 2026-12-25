@@ -6,7 +6,7 @@ import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import ReviewCards from './ReviewCards.vue'
 import WecomIdentity from './WecomIdentity.vue'
 import { stateLabel, useWecomStatus } from './wecom-status'
-const props = defineProps<{ view: 'MINE' | 'ALL' }>()
+const props = defineProps<{ employeeBound?: boolean; view: 'MINE' | 'ALL' }>()
 const summary = ref<WecomSummary | null>(null), rows = ref<WecomPerson[]>([])
 const loading = ref(false), error = ref(''), pending = ref(false), total = ref(0), cursor = ref<string | null>(null)
 const { states, failed } = useWecomStatus(() => ({ view: props.view, keys: rows.value.map(row => row.id) }))
@@ -28,7 +28,7 @@ onBeforeUnmount(() => generation++)
 </script>
 <template>
   <section v-loading="loading" class="wecom-overview">
-    <ReviewCards :view="view" />
+    <ReviewCards :employee-bound="employeeBound" :view="view" />
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <el-alert v-else-if="summary?.dataStatus === 'NOT_CONNECTED'" title="尚未接入企微官方同步，统计暂不可用" type="info" :closable="false" />
     <el-alert v-else-if="summary?.dataStatus === 'PARTIAL' || summary?.dataStatus === 'STALE'" :title="summary.dataStatus === 'STALE' ? '数据超过 24 小时未更新，以下为最近同步结果' : '以下为已同步员工范围，尚未确认覆盖全公司'" type="warning" :closable="false" />

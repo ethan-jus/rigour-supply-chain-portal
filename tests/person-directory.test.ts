@@ -8,7 +8,7 @@ import { directoryApi } from '@/api/core/person-directory'
 import { constantRoutes } from '@/router/routes'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
-const account = reactive({ user: { id: '100', tenantId: 'tenant' } })
+const account = reactive({ user: { id: '100', tenantId: 'tenant', roles: [] as string[] } })
 const context = reactive({
   mode: 'ACTIVE',
   version: 1,
@@ -166,5 +166,22 @@ it.each([false, true])('团队门店跳转同时需要私海页权 %s', async pr
   if (jump) {
     await jump.trigger('click')
     expect(api.push).toHaveBeenCalledWith({path:'/supply-chain/crm/stores/mine',query:{storeId:shop.storeId,team:'1'}})
+  }
+})
+
+it('初始化管理员双读权默认进入 ALL，同权限重排不清空', async () => {
+  account.user = { id: 'admin', tenantId: 'tenant', roles: ['SUPPLY_BOOTSTRAP_ADMIN'] }
+  context.permissions.push('crm:store:library-read')
+  try {
+    wrapper = show()
+    await flushPromises()
+    expect(api.post.mock.calls[0]?.[1].view).toBe('ALL')
+    context.permissions = [...context.permissions].reverse()
+    account.user = { ...account.user }
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('登录身份或权限已变化')
+    expect(api.post).toHaveBeenCalledTimes(1)
+  } finally {
+    account.user.roles = []
   }
 })

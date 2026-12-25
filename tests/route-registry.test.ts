@@ -481,7 +481,7 @@ describe('数据库导航注册表', () => {
       SUPPLY_DOMAIN_PAGES.filter((item) => ['门店经营', '订货资料'].includes(item.groupTitle ?? '')).map(
         (item) => item.title,
       ),
-    ).toEqual(['私海门店', '公海门店', '合作门店', '门店提报', '门店管理', '客户经营分析', '客户档案', '收货地址', '客户类型', '归属地区'])
+    ).toEqual(['私海门店', '公海门店', '合作门店', '门店提报', '全部门店', '门店覆盖', '订货客户档案（旧）', '收货地址', '客户类型', '订货客户归属地区（旧）'])
     expect(SUPPLY_DOMAIN_PAGES.map((item) => item.routeKey)).not.toContain(
       'supply.crm.customers.customer-360',
     )

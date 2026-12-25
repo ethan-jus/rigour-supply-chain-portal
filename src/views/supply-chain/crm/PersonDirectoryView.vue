@@ -18,6 +18,7 @@ import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTi
 import { useRouter } from 'vue-router'
 import { takeContactJump } from './contact-jump'
 import { Search } from '@element-plus/icons-vue'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
 import { useNavigationStore } from '@/stores/navigation'
@@ -38,10 +39,13 @@ const router = useRouter()
 const views = [
   { value: 'MINE', label: '我负责的门店', action: 'crm:pool:private-read' },
   { value: 'TEAM', label: '团队门店', action: 'crm:pool:team-read' },
-  { value: 'ALL', label: '全部授权门店', action: 'crm:store:manage' },
+  { value: 'ALL', label: '全部授权门店', action: 'crm:store:library-read' },
 ] as const
 const allowedViews = computed(() => views.filter((item) => access.can(item.action)))
-const filter = ref<DirectoryFilter>({ view: allowedViews.value[0]?.value ?? 'MINE' })
+// Pick a landing view only. Role names never grant page or data access.
+const defaultView = () => auth.user?.roles?.includes('SUPPLY_BOOTSTRAP_ADMIN') &&
+  allowedViews.value.some(item => item.value === 'ALL') ? 'ALL' : allowedViews.value[0]?.value ?? 'MINE'
+const filter = ref<DirectoryFilter>({ view: defaultView() })
 let applied: DirectoryFilter = { ...filter.value }
 const allowed = computed(
   () =>
@@ -119,20 +123,12 @@ function expire() {
   clear('为保护客户资料，当前结果已清空。请重新查询。')
 }
 function identityChanged() {
-  filter.value = { view: allowedViews.value[0]?.value ?? 'MINE' }
+  filter.value = { view: defaultView() }
   applied = { ...filter.value }
   clear('登录身份或权限已变化，请重新查询')
 }
 watch(
-  () =>
-    [
-      auth.user,
-      auth.user?.tenantId,
-      auth.user?.id,
-      access.context?.version,
-      access.context?.mode,
-      access.context?.permissions.join('|'),
-    ] as const,
+  () => authorizationKey(auth.user, access.context),
   identityChanged,
   { flush: 'sync' },
 )

@@ -13,7 +13,7 @@ const page = { serverTime: 100, until: 20000, items: [{ identity: '8', selection
   visit: '123', version: 'abc', added: 1000, linked: false, currentContact: null }] }
 const contact = { id:'22', name:'王店长', status:'ACTIVE' as const, role:'经理', primary:false, revision:5,
   personRevision:7, methods:[], wecomRelations:[] }
-const show = () => mount(PersonLink, { props: { storeId:'1', view:'MINE', contacts:[contact] }, global:{plugins:[createPinia()]} })
+const show = () => mount(PersonLink, { props: { employeeBound: true,  storeId:'1', view:'MINE', contacts:[contact] }, global:{plugins:[createPinia()]} })
 beforeEach(() => { api.get.mockReset(); api.post.mockReset(); api.allowed = true })
 it('缺少权限不显示入口', () => {
   api.allowed = false
@@ -61,5 +61,17 @@ it('换店与断网清除迟到响应', async () => {
   window.dispatchEvent(new Event('offline'))
   await flushPromises()
   expect(view.text()).not.toContain('杭州候选')
+  view.unmount()
+})
+
+it('无员工管理员可看候选，选本人好友显示绑定提示', async () => {
+  api.get.mockResolvedValueOnce(page).mockResolvedValueOnce({ ...page, items: [], message: '未绑定业务员工，无法查看本人好友' })
+  const view = mount(PersonLink, { props: { storeId:'1', view:'ALL', contacts:[] }, global:{plugins:[createPinia()]} })
+  await view.get('button').trigger('click')
+  await flushPromises()
+  expect(view.get('.choice').attributes('disabled')).toBeDefined()
+  await view.findAll('button').find(b => b.text() === '我的企微好友')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('未绑定业务员工，无法查看本人好友')
   view.unmount()
 })

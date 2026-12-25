@@ -1,24 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 import { reviewApi, type Action, type Card, type Decision, type Preview, type ReviewPage } from '@/api/core/review-cases'
 import { crmStoreContactsApi, type ContactView, type StoreContact } from '@/api/core/crm-store-contacts'
 import { crmStoreApi } from '@/api/core/crm-store'
-const props = defineProps<{ view: ContactView | 'SOURCE'; storeId?: string; contacts?: StoreContact[]; city?: string; autoOpen?: boolean }>()
+const props = defineProps<{ employeeBound?: boolean; view: ContactView | 'SOURCE'; storeId?: string; contacts?: StoreContact[]; city?: string; autoOpen?: boolean }>()
 const emit = defineEmits<{ saved: [] }>()
 const auth = getActivePinia() ? useAuthStore() : null
-const actor = computed(() => auth?.user)
+const actor = computed(() => authorizationKey(auth?.user))
 const has = (code: string) => !!auth?.hasPermission(code)
 const source = computed(() => props.view === 'SOURCE')
 const allowed = computed(() => has('crm:match:case-read') && (source.value
   ? has('crm:match:read') && has('crm:store:library-read') && !!props.city
-  : ['crm:match:person-confirm','crm:store:wecom-identity','crm:store:wecom-status',
-    props.view === 'MINE' ? 'crm:store:visit-write' : 'crm:store:manage',
-    props.view === 'MINE' ? 'crm:pool:private-read' : props.view === 'TEAM' ? 'crm:pool:team-read' : 'crm:store:library-read'].every(has)))
-const writable = computed(() => !source.value && has('crm:match:case-decide'))
+  : has(props.view === 'MINE' ? 'crm:pool:private-read' : props.view === 'TEAM' ? 'crm:pool:team-read' : 'crm:store:library-read')))
+const operator = computed(() => props.employeeBound && ['crm:match:person-confirm','crm:store:wecom-identity',
+  'crm:store:wecom-status', props.view === 'MINE' ? 'crm:store:visit-write' : 'crm:store:manage'].every(has))
+const writable = computed(() => !source.value && operator.value && has('crm:match:case-decide'))
 const batch = computed(() => writable.value && has('crm:match:batch-preview') && has('crm:match:batch-decide'))
-const canExport = computed(() => has('crm:match:case-export'))
+const canExport = computed(() => props.employeeBound && (source.value || operator.value) && has('crm:match:case-export'))
 const open = ref(false), busy = ref(false), error = ref(''), message = ref('')
 const data = ref<ReviewPage>(), page = ref(1), state = ref('ACTIVE')
 const group = ref<Card[]>([]), selected = ref<string[]>([]), preview = ref<Preview>()
@@ -121,7 +122,7 @@ function payload(): Decision {
   if (!reason.value.trim() || (act === 'CHANGE_STORE' && (shops.length !== 1 || shops.includes(r.storeId))) ||
     (act === 'SPLIT' && (shops.length < 2 || shops.length > 10)) ||
     (act === 'CONFIRM' && (!text || (!r.linked && !found && !name.value.trim())))) throw new Error('missing')
-  const items = group.value.map(c=>({ id:c.id,version:c.version,action:act,targets:shops,
+  const items = group.value.map(c=>({ id:c.id,version:c.version!,action:act,targets:shops,
     ...(act === 'CONFIRM' ? {role:text,name:found || c.linked ? '' : name.value.trim(),contactId:found?.id,
       personRevision:found?.personRevision,relationRevision:found?.revision}:{} ) }))
   const body = { view:props.view,reason:reason.value.trim(),items }
@@ -181,7 +182,7 @@ async function download() {
       <select v-if="open && !source" v-model="state" aria-label="核实进度" :disabled="busy" @change="load()">
         <option v-for="k in ['ACTIVE','ALL','PENDING','CONFIRMED','EXCLUDED','OPERATIONS']" :key="k" :value="k">{{ labels[k] }}</option>
       </select>
-      <button v-if="open && canExport && data && !row" type="button" :disabled="busy" @click="download">导出当前筛选</button>
+      <button v-if="open && canExport && data?.total && !row" type="button" :disabled="busy" @click="download">导出当前筛选</button>
     </div>
     <template v-if="open">
       <p v-if="error" class="rc-error" role="alert">{{ error }}</p>
@@ -190,13 +191,16 @@ async function download() {
       <template v-if="data && !row">
         <p v-if="source">仅供运营补证，来源与交易不变。</p>
         <p v-else>{{ data.total }} 组 · 已派 {{ data.metrics.delivered }} · 已处理 {{ data.metrics.completed }}<span v-if="data.metrics.medianMs != null"> · 耗时中位数 {{ Math.round(data.metrics.medianMs/1000) }} 秒</span></p>
-        <p v-if="!data.total">当前范围暂无核实卡</p>
+        <p v-if="data.status === 'DISABLED'">该城市尚未启用来源试算</p>
+        <p v-else-if="data.status === 'NO_BATCH'">该城市暂无试算批次</p>
+        <p v-else-if="data.status === 'NO_EMPLOYEE'">未绑定业务员工，暂无本人核实卡</p>
+        <p v-else-if="!data.total">当前范围暂无核实卡</p>
         <button v-if="batch && selected.length" type="button" class="rc-batch" :disabled="busy" @click="batchEdit">批量核实 {{ selected.length }} 组</button>
         <article v-for="c in data.items" :key="c.id">
           <div class="rc-actions">
-            <input v-if="batch && ['OPEN','HELD'].includes(c.state)" v-model="selected" type="checkbox" :value="c.id" :aria-label="'选择'+c.name"/>
+            <input v-if="batch && c.version && ['OPEN','HELD'].includes(c.state)" v-model="selected" type="checkbox" :value="c.id" :aria-label="'选择'+c.name"/>
             <strong>{{ c.name }}</strong><span>{{ labels[c.state] }}</span>
-            <button v-if="writable && ['OPEN','HELD','OPERATIONS'].includes(c.state)" type="button" class="rc-edit" :disabled="busy" @click="edit([c])">{{ c.state === 'OPERATIONS' ? '认领' : '核实' }}</button>
+            <button v-if="writable && c.version && ['OPEN','HELD','OPERATIONS'].includes(c.state)" type="button" class="rc-edit" :disabled="busy" @click="edit([c])">{{ c.state === 'OPERATIONS' ? '认领' : '核实' }}</button>
           </div>
           <p>{{ c.address || '暂无候选地址' }} · {{ c.contact }}</p>
           <p>{{ labels[c.reason] || '匹配证据不足，需运营补证' }} · {{ c.orders }} 单 · {{ period(c.fromMs) }} 至 {{ c.untilMs ? period(c.untilMs) : '今' }}</p>

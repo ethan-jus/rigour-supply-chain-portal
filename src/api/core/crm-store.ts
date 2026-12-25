@@ -265,7 +265,18 @@ export interface StoreVisit {
   ownershipVisitNo: number | null
   visitType: string | null
 }
+export interface CoverageSource {
+  status: 'NOT_CONNECTED' | 'PARTIAL' | 'COMPLETE'
+  knownPositive: number
+  knownTotal: number
+  unknownCount: number
+  asOf: string | null
+}
 export interface StoreCoverage {
+  visit?: CoverageSource
+  wecom?: CoverageSource
+  cooperation?: CoverageSource
+  unknownCooperationCount?: number
   total: number
   publicCount: number
   privateCount: number

@@ -31,7 +31,7 @@ describe('CRM 旧书签和租户菜单', () => {
   })
 })
 
-const context = { ...storeContext, permissions: ['crm:store:manage', 'crm:pool:private-read'] }
+const context = { ...storeContext, permissions: ['crm:store:library-read', 'crm:pool:private-read'] }
 describe('企微入口', () => {
   it.each(['TEAM', 'PUBLIC', 'COOPERATED'] as const)('%s 没有未关联池', view => {
     expect(overviewMode(view, context, true, true, () => true)).toBeUndefined()
@@ -47,4 +47,10 @@ describe('企微入口', () => {
     expect(overviewMode('ALL', { ...context, national: false }, true, true, () => true)).toBeUndefined()
     expect(overviewMode('MINE', { ...context, employeeId: null }, true, true, () => true)).toBeUndefined()
   })
+})
+
+it('过渡分组中的档案和收货地址使用各自的页签名称', () => {
+  const pages = [leaf('profiles','订货客户档案（旧）'), leaf('addresses','收货地址')]
+  const nodes = [{ ...tabs, routeKey: 'supply.tabs.crm.customers', children: pages }]
+  for (const item of pages) expect(supplyPageName(nodes,item.routePath!)).toBe(item.displayName)
 })

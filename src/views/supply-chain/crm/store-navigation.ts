@@ -22,9 +22,11 @@ export function overviewMode(
   if (!context || context.emptyScopeReason) return
   if (view === 'MINE') {
     if (!context.employeeId || !context.permissions.includes('crm:pool:private-read')) return
-  } else if (view !== 'ALL' || !context.national || !context.permissions.includes('crm:store:manage')) return
-  if (!enabled || !page || !can('crm:wecom-customer:read')) return 'legacy'
-  if (!can(view === 'ALL' ? 'crm:store:manage' : 'crm:pool:private-read') ||
+  } else if (view !== 'ALL' || !context.national || !context.permissions.includes('crm:store:library-read')) return
+  if (!enabled || !page || !can('crm:wecom-customer:read')) {
+    return view === 'MINE' || can('crm:store:manage') ? 'legacy' : undefined
+  }
+  if (!can(view === 'ALL' ? 'crm:store:library-read' : 'crm:pool:private-read') ||
       !can('crm:store:wecom-status') || !can('crm:store:wecom-identity')) return
   return 'directory'
 }

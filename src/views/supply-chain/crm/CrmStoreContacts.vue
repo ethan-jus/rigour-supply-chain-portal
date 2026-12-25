@@ -21,7 +21,7 @@ import { getEffectiveBizDict } from '@/api/core/business-settings'
 
 import WecomIdentity from './WecomIdentity.vue'
 import { stateLabel, useWecomStatus } from './wecom-status'
-const props = defineProps<{ storeId: string; view: ContactView; editable: boolean; jumpPerson?: boolean; jumpIdentity?: boolean }>()
+const props = defineProps<{ storeId: string; view: ContactView; editable: boolean; employeeBound?: boolean; jumpPerson?: boolean; jumpIdentity?: boolean }>()
 const emit = defineEmits<{
   person: [id: string]
   identity: [id: string, until: number]
@@ -332,9 +332,9 @@ onBeforeUnmount(() => {
       <span>门店联系人</span
       ><el-button v-if="editable" type="primary" @click="open('create')">新增联系人</el-button>
     </div>
-    <MatchCorrections v-if="editable && view === 'ALL'" :store-id="storeId" :contacts="contacts" @saved="load" />
-    <ReviewCards v-if="editable" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
-    <PersonLink v-if="editable" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
+    <MatchCorrections v-if="view === 'ALL'" :employee-bound="employeeBound" :store-id="storeId" :contacts="contacts" @saved="load" />
+    <ReviewCards :employee-bound="employeeBound" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
+    <PersonLink :employee-bound="employeeBound" :store-id="storeId" :view="view" :contacts="contacts" @saved="load" />
     <el-radio-group v-model="filter" class="contact-filters" aria-label="联系人渠道">
       <el-radio-button value="all">全部 {{ loading || error ? '—' : contacts.length }}</el-radio-button>
       <el-radio-button value="wecom"><img :src="wecomLogo" alt="企微" class="wecom-logo" />企微 {{ loading || error ? '—' : visibleCount ?? '—' }}</el-radio-button>

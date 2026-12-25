@@ -8,7 +8,7 @@ vi.mock('@/api/core/client', () => ({apiClient:api}))
 vi.mock('@/stores/auth', () => ({useAuthStore: () => ({ user:{id:'one'},hasPermission:(s:string) => api.denied !== s })}))
 const row={store:'1',person:'9',decision:'decision-00000001',label:'王***',started:1700000000123,
   state:'CONFIRMED',version:'a'.repeat(64),successor:false}
-const show=()=>mount(MatchCorrections,{props:{storeId:'1',contacts:[]},global:{plugins:[createPinia()]}})
+const show=()=>mount(MatchCorrections,{props: { employeeBound: true, storeId:'1',contacts:[]},global:{plugins:[createPinia()]}})
 beforeEach(()=>{
   api.denied=''
   api.get.mockReset().mockResolvedValue([row])
@@ -89,4 +89,14 @@ it('跨城或受限转运营，隐藏目标且不给提交入口',async()=>{
   expect(v.text()).not.toContain('受限目标')
   expect(v.find('.submit').exists()).toBe(false)
   v.unmount()
+})
+
+it('仅有列表读权时可查当前记录，隐藏预演和撤销',async()=>{
+  api.denied='crm:store:manage'
+  const view=show()
+  await view.get('button').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('王***')
+  expect(view.find('.adjust').exists()).toBe(false)
+  view.unmount()
 })

@@ -17,7 +17,7 @@
     <el-alert v-if="failed" title="读取失败，请检查当前权限后重试" type="error" :closable="false" />
     <el-empty v-else-if="!city" description="当前范围暂无可选城市" />
     <div v-else v-loading="loading" class="results">
-      <ReviewCards v-if="auth.hasPermission('crm:match:case-read')" view="SOURCE" :city="city" />
+      <ReviewCards v-if="auth.hasPermission('crm:match:case-read')" :employee-bound="employeeBound" view="SOURCE" :city="city" />
       <p class="hint">仅供核对，不会建店或更改交易归属。期间按北京时间显示，含开始时刻，不含结束时刻。</p>
       <template v-if="report?.watermark">
         <p class="batch">批次水位 {{ report.watermark }} · 规则 {{ report.rule }} · 当前筛选 {{ report.total }} 条</p>
@@ -67,7 +67,7 @@
             :page-sizes="[20, 50, 100]" @current-change="load" @size-change="search" />
         </ListTableFooter>
       </template>
-      <el-empty v-else-if="!loading" description="该城市暂无可查看的完整试算" />
+      <el-empty v-else-if="!loading" :description="report?.status === 'DISABLED' ? '该城市尚未启用试算' : '该城市暂无可查看的完整试算批次'" />
     </div>
   </section>
 </template>
@@ -80,9 +80,10 @@ import ListTableFooter from '@/components/supply/ListTableFooter.vue'
 import CompactPagination from '@/components/supply/CompactPagination.vue'
 import { matchPreview, type MatchPage, type MatchRow } from '@/api/core/crm-store-match'
 import type { AdminArea } from '@/api/core/crm-store'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 
-const props = defineProps<{ areas: AdminArea[] }>()
+const props = defineProps<{ areas: AdminArea[]; employeeBound?: boolean }>()
 const auth = useAuthStore()
 const allowed = computed(() => !!auth.user && auth.hasPermission('crm:match:read') && auth.hasPermission('crm:store:library-read'))
 const cities = computed(() => {
@@ -135,7 +136,7 @@ function reset() {
   search()
 }
 function visibility() { if (document.hidden) clear(); else void load() }
-watch([cities, allowed, () => auth.user], reset, { flush: 'sync' })
+watch([cities, allowed, () => authorizationKey(auth.user)], reset, { flush: 'sync' })
 onMounted(() => { document.addEventListener('visibilitychange', visibility); reset() })
 onBeforeUnmount(() => { document.removeEventListener('visibilitychange', visibility); clear() })
 </script>

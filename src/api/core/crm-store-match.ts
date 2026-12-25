@@ -18,6 +18,7 @@ export interface MatchRow {
   candidates: MatchCandidate[]
 }
 export interface MatchPage {
+  status?: 'READY' | 'DISABLED' | 'NO_BATCH'
   rule: string
   watermark: string | null
   total: number

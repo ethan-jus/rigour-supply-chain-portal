@@ -10,7 +10,7 @@ import { constantRoutes } from '@/router/routes'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
 const currentRoute = reactive({ value: { path: '/supply-chain/crm/people/wecom', query: {} as { view?: string } } })
-const account = reactive({ user: { id: '100', tenantId: 'tenant' } })
+const account = reactive({ user: { id: '100', tenantId: 'tenant', roles: [] as string[] } })
 const context = reactive({
   mode: 'ACTIVE',
   version: 1,
@@ -221,7 +221,7 @@ it.each(['TEAM', 'ALL', 'invalid'])('来源视图 %s 不可用时禁止默认查
   expect(wrapper.text()).not.toContain(person.profile.nickname)
 })
 it('双权从全国进入，按 ALL 查询，页面切换到无权视图立即清空', async () => {
-  context.permissions.push('crm:store:manage')
+  context.permissions.push('crm:store:library-read')
   currentRoute.value.query.view = 'ALL'
   wrapper = show()
   await flushPromises()
@@ -244,4 +244,21 @@ it.each(['success','wrong-store','denied','expired'])('门店一次性跳转 %s�
   expect(api.post).not.toHaveBeenCalled()
   expect(api.get).toHaveBeenCalledTimes(mode==='expired'?0:2)
   expect(wrapper.text().includes('合成企微客户')).toBe(mode==='success')
+})
+
+it('初始化管理员双读权默认进入 ALL，同权限重排不清空', async () => {
+  account.user = { id: 'admin', tenantId: 'tenant', roles: ['SUPPLY_BOOTSTRAP_ADMIN'] }
+  context.permissions.push('crm:store:library-read')
+  try {
+    wrapper = show()
+    await flushPromises()
+    expect(api.post.mock.calls[0]?.[1].view).toBe('ALL')
+    context.permissions = [...context.permissions].reverse()
+    account.user = { ...account.user }
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('登录身份或权限已变化')
+    expect(api.post).toHaveBeenCalledTimes(1)
+  } finally {
+    account.user.roles = []
+  }
 })

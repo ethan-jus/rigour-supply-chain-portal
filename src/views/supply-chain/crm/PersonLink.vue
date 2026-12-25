@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onBeforeUnmount, onDeactivated } from 'vue'
 import { getActivePinia } from 'pinia'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 import { candidates, confirmPerson, type Candidate } from '@/api/core/person-link'
 import type { StoreContact } from '@/api/core/crm-store-contacts'
 
-const props = defineProps<{ storeId: string; view: string; contacts: StoreContact[] }>()
+const props = defineProps<{ employeeBound?: boolean; storeId: string; view: string; contacts: StoreContact[] }>()
 const emit = defineEmits<{ saved: [] }>()
 const auth = getActivePinia() ? useAuthStore() : null
-const actor = computed(() => auth?.user)
-const allowed = computed(() => ['crm:match:person-confirm', 'crm:store:wecom-identity', 'crm:store:wecom-status',
-  props.view === 'MINE' ? 'crm:store:visit-write' : 'crm:store:manage',
+const actor = computed(() => authorizationKey(auth?.user))
+const writable = computed(() => props.employeeBound && auth?.hasPermission('crm:match:person-confirm') &&
+  auth.hasPermission(props.view === 'MINE' ? 'crm:store:visit-write' : 'crm:store:manage'))
+const allowed = computed(() => ['crm:store:wecom-identity', 'crm:store:wecom-status',
   props.view === 'MINE' ? 'crm:pool:private-read' : props.view === 'TEAM' ? 'crm:pool:team-read' : 'crm:store:library-read',
 ].every(code => auth?.hasPermission(code)))
 const open = ref(false), busy = ref(false), error = ref(''), source = ref('VISITS'), next = ref('')
+const hint = ref('')
 const options = ref<Candidate[]>([]), chosen = ref<Candidate>()
 const active = computed(() => props.contacts.filter(c => c.status === 'ACTIVE'))
 const person = ref(''), name = ref(''), role = ref(''), reason = ref(''), checked = ref(false)
@@ -24,6 +27,7 @@ let fingerprint = '', requestId = ''
 function reset() {
   ++epoch
   clearTimeout(timer)
+  hint.value = ''
   options.value = []
   chosen.value = undefined
   until = 0
@@ -33,7 +37,7 @@ function reset() {
 function close() { reset(); open.value = false }
 function online() { return allowed.value && !document.hidden && navigator.onLine }
 function visibility() { if (!online()) close() }
-watch([actor, allowed, () => props.storeId, () => props.view, () => props.contacts], close, { flush: 'sync' })
+watch([actor, allowed, writable, () => props.storeId, () => props.view, () => props.contacts], close, { flush: 'sync' })
 watch([person, role, reason, name], () => { checked.value = false })
 onMounted(() => {
   window.addEventListener('offline', close)
@@ -57,6 +61,7 @@ async function load(tab: string, cursor = '') {
     if (request !== epoch || !online()) return
     until = sent + Math.min(25000, data.until - data.serverTime)
     if (!Number.isFinite(until) || until <= Date.now()) throw new Error()
+    hint.value = data.message || ''
     options.value = data.items
     next.value = data.next || ''
     timer = setTimeout(() => {
@@ -71,7 +76,7 @@ async function load(tab: string, cursor = '') {
   }
 }
 function choose(row: Candidate) {
-  if (!online() || Date.now() >= until) return
+  if (!writable.value || !online() || Date.now() >= until) return
   chosen.value = row
   checked.value = false
   name.value = role.value = reason.value = person.value = error.value = ''
@@ -79,7 +84,7 @@ function choose(row: Candidate) {
 async function save() {
   const row = chosen.value
   const target = existing.value
-  if (busy.value || !row || !checked.value || !online() || Date.now() >= until) return
+  if (!writable.value || busy.value || !row || !checked.value || !online() || Date.now() >= until) return
   const text = current.value?.role || target?.role || role.value.trim()
   if (!text || !reason.value.trim() || (!row.linked && !target && !name.value.trim())) {
     error.value = '请补全姓名、角色和确认依据'
@@ -108,7 +113,7 @@ async function save() {
 
 <template>
   <section v-if="allowed" class="person-link">
-    <button v-if="!open" type="button" @click="load('VISITS')">确认企微联系人</button>
+    <button v-if="!open" type="button" @click="load('VISITS')">{{ writable ? '确认企微联系人' : '查看企微候选' }}</button>
     <template v-else>
       <div class="actions">
         <button type="button" :aria-pressed="source === 'VISITS'" :disabled="busy" @click="load('VISITS')">拜访选择</button>
@@ -119,8 +124,8 @@ async function save() {
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="busy">正在核验…</p>
       <template v-if="!chosen">
-        <p v-if="!error && !busy && !options.length">当前页没有可确认的客户</p>
-        <button v-for="o in options" :key="o.version" type="button" class="choice" @click="choose(o)">
+        <p v-if="!error && !busy && !options.length">{{ hint || '当前页没有候选客户' }}</p>
+        <button v-for="o in options" :key="o.version" type="button" class="choice" :disabled="!writable" @click="choose(o)">
           {{ o.nickname }} · {{ o.source === 'SCANS' ? '现场扫码' : '企微好友' }} · {{ new Date(o.added).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) }} 添加
           <span v-if="o.visit"> · 访次 {{ o.visit }}</span>
         </button>

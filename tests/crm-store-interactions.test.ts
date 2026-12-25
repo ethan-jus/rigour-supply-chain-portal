@@ -31,6 +31,7 @@ vi.mock('@/utils/audit-actor', () => ({
 vi.mock('@/api/core/crm-store', () => ({
   crmStoreApi: {
     context: vi.fn(),
+    coverage: vi.fn(),
     maintenanceContext: vi.fn(),
     intakeContext: vi.fn(),
     leads: vi.fn(),
@@ -1513,4 +1514,34 @@ it('公海兼容旧服务时也不显示销售身份、核验或附件', async (
   expect(document.querySelector('#tab-contacts')).toBeNull()
   expect(document.body.textContent).not.toContain('PRIVATE')
   expect(document.body.textContent).not.toContain('标记无效')
+})
+
+it('无员工管理员的覆盖页保留等效刷新结果，来源待核验不显示零比例，真实撤权立即撤下', async () => {
+  const pinia = createPinia()
+  const access = useSupplyAuthorizationStore(pinia)
+  const auth = useAuthStore(pinia)
+  const permissions = ['crm:coverage:read', 'crm:store:library-read']
+  access.$patch({ context: { mode: 'ACTIVE', version: 5, permissions } })
+  auth.user = { id: 'operator', tenantId: 'sample', permissions } as NonNullable<typeof auth.user>
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, employeeId: null, permissions })
+  const unknown = { status: 'NOT_CONNECTED' as const, knownTotal: 0, knownPositive: 0, unknownCount: 10, asOf: null }
+  vi.mocked(crmStoreApi.coverage).mockResolvedValue({
+    total: 10, publicCount: 4, privateCount: 6, visitedCount: 0, connectedCount: 0, cooperatedCount: 0,
+    tierA: 0, tierB: 0, tierC: 0, unratedCount: 10, unknownVisitCount: 10, unknownWecomCount: 10,
+    unknownCooperationCount: 8, visit: unknown, wecom: unknown,
+    cooperation: { ...unknown, status: 'PARTIAL', knownTotal: 2, unknownCount: 8 },
+  })
+  const page = await mountPage('analysis', pinia)
+  expect(page.text()).toContain('未接入')
+  expect(page.text()).toContain('待核验（已知 0 / 2）')
+  expect(page.text()).not.toContain('0.0%')
+  auth.user = { ...auth.user, permissions: [...permissions].reverse() }
+  access.$patch({ context: { permissions: [...permissions, ...permissions].reverse() } })
+  await flushPromises()
+  expect(page.text()).not.toContain('授权已变化')
+  expect(page.text()).toContain('待核验（已知 0 / 2）')
+  access.$patch({ context: { permissions: [] } })
+  await flushPromises()
+  expect(page.text()).toContain('授权已变化')
+  expect(page.text()).not.toContain('已知 0 / 2')
 })

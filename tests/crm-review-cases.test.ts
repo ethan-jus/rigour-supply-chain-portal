@@ -12,7 +12,7 @@ const result = (data: unknown) => data
 const card={id:'c1',storeId:'1',city:'330100',state:'OPEN',name:'杭州门店',contact:'李***',address:'湖滨路',role:'店长',
   linked:true,reason:'VISIT',version:'a'.repeat(64),fromMs:1000,orders:0}
 const page={items:[card],total:1,serverTime:1,until:24001,metrics:{groups:1,delivered:1,completed:0}}
-const show=()=>mount(ReviewCards,{props:{view:'MINE',storeId:'1',contacts:[]},global:{plugins:[createPinia()]}})
+const show=()=>mount(ReviewCards,{props: { employeeBound: true, view:'MINE',storeId:'1',contacts:[]},global:{plugins:[createPinia()]}})
 beforeEach(()=>{api.get.mockReset().mockResolvedValue(result(page));api.post.mockReset();api.allowed=true})
 it('缺少权限不展示核实卡',()=>{
   api.allowed=false
@@ -77,7 +77,7 @@ it('批量先预演，依据改变须重新预演',async()=>{
   view.unmount()
 })
 it('来源预演不开放单条或批量写入',async()=>{
-  const view=mount(ReviewCards,{props:{view:'SOURCE',city:'330100'},global:{plugins:[createPinia()]}})
+  const view=mount(ReviewCards,{props: { employeeBound: true, view:'SOURCE',city:'330100'},global:{plugins:[createPinia()]}})
   await view.get('button').trigger('click')
   await flushPromises()
   expect(view.text()).toContain('仅供运营')
@@ -93,5 +93,15 @@ it('错店结果不展示',async()=>{
   await flushPromises()
   expect(view.text()).not.toContain('李***')
   expect(view.find('.rc-edit').exists()).toBe(false)
+  view.unmount()
+})
+
+it('无员工管理员能看已分派的卡，不能办理或导出', async () => {
+  const view=mount(ReviewCards,{props:{view:'ALL',storeId:'1',employeeBound:false},global:{plugins:[createPinia()]}})
+  await view.get('button').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('杭州门店')
+  expect(view.find('.rc-edit').exists()).toBe(false)
+  expect(view.text()).not.toContain('导出')
   view.unmount()
 })

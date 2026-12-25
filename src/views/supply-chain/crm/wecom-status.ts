@@ -1,5 +1,6 @@
 import { getActivePinia } from 'pinia'
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 import { apiClient } from '@/api/core/client'
 import type { ContactView } from '@/api/core/crm-store-contacts'
@@ -105,7 +106,7 @@ export function useWecomStatus(context: () => { view: ContactView; storeId?: str
     } catch { if (seq === generation) { clear(); failed.value = true } }
   }
   watch(() => JSON.stringify(context()), load, { immediate: true, flush: 'sync' })
-  watch(() => [auth?.user?.tenantId, auth?.user?.id, auth?.user?.permissions?.join(',')], clear, { flush: 'sync' })
+  watch(() => authorizationKey(auth?.user), clear, { flush: 'sync' })
   onMounted(() => {
     document.addEventListener('visibilitychange', load)
     window.addEventListener('offline', clear)

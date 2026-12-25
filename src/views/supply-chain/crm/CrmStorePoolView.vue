@@ -803,20 +803,20 @@
           >{{ coverage.publicCount }} / {{ coverage.privateCount }}</el-descriptions-item
         ><el-descriptions-item label="历史合作">{{ coverage.cooperatedCount }}</el-descriptions-item
         ><el-descriptions-item label="拜访覆盖率">{{
-          rate(coverage.visitedCount, coverage.total)
+          rate(coverage.visit, coverage.total)
         }}</el-descriptions-item
         ><el-descriptions-item label="建联覆盖率">{{
-          rate(coverage.connectedCount, coverage.total)
+          rate(coverage.wecom, coverage.total)
         }}</el-descriptions-item
         ><el-descriptions-item label="合作覆盖率">{{
-          rate(coverage.cooperatedCount, coverage.total)
+          rate(coverage.cooperation, coverage.total)
         }}</el-descriptions-item
         ><el-descriptions-item label="价值 A / B / C"
           >{{ coverage.tierA }} / {{ coverage.tierB }} / {{ coverage.tierC }}</el-descriptions-item
         ><el-descriptions-item label="未评级">{{ coverage.unratedCount }}</el-descriptions-item
         ><el-descriptions-item label="来源待核验"
           >拜访 {{ coverage.unknownVisitCount }} 家；企微
-          {{ coverage.unknownWecomCount }} 家</el-descriptions-item
+          {{ coverage.unknownWecomCount }} 家，合作 {{ coverage.unknownCooperationCount ?? '—' }} 家</el-descriptions-item
         ></el-descriptions
       >
       <p class="muted">
@@ -973,7 +973,7 @@
           </el-tab-pane>
           <el-tab-pane v-if="contactView" label="联系人" name="contacts">
             <CrmStoreContacts v-if="detailTab === 'contacts'" :key="selected.id" :store-id="selected.id" :view="contactView" :jump-person="personLink"
-              :jump-identity="identityLink" @person="jump" @identity="jump" :editable="can('crm:store:manage') || (isOwnStore(selected) && can('crm:store:visit-write'))" />
+              :employee-bound="!!context?.employeeId" :jump-identity="identityLink" @person="jump" @identity="jump" :editable="contactView === 'MINE' ? isOwnStore(selected) && can('crm:store:visit-write') : can('crm:store:manage')" />
           </el-tab-pane>
           <template v-if="can('crm:store:history-read')">
             <el-tab-pane v-if="profile" label="经营记录" name="history" />
@@ -1132,12 +1132,12 @@
     />
   </section>
   <el-dialog v-if="canReview" v-model="reviewOpen" title="本次待核实的门店与联系人" width="min(740px, 96vw)" destroy-on-close>
-    <ReviewCards v-if="reviewOpen" auto-open :view="effectiveView === 'TEAM' ? 'TEAM' : effectiveView === 'MINE' ? 'MINE' : 'ALL'" />
+    <ReviewCards v-if="reviewOpen" :employee-bound="!!context?.employeeId" auto-open :view="effectiveView === 'TEAM' ? 'TEAM' : effectiveView === 'MINE' ? 'MINE' : 'ALL'" />
   </el-dialog>
   <el-dialog v-if="canPreview && context" v-model="previewOpen" title="订货宝 · 门店匹配预览" width="min(1120px, 96vw)" destroy-on-close>
-    <StoreMatchPreview v-if="previewOpen" :areas="context.areas" />
+    <StoreMatchPreview v-if="previewOpen" :employee-bound="!!context.employeeId" :areas="context.areas" />
   </el-dialog>
-  <el-dialog v-if="overview === 'legacy'" v-model="wecomOpen" :title="view === 'MINE' ? '我的企微客户' : '企微私域概览'" width="1000px" destroy-on-close><CrmWecomOverview v-if="wecomOpen" :view="view === 'MINE' ? 'MINE' : 'ALL'" /></el-dialog>
+  <el-dialog v-if="overview === 'legacy'" v-model="wecomOpen" :title="view === 'MINE' ? '我的企微客户' : '企微私域概览'" width="1000px" destroy-on-close><CrmWecomOverview v-if="wecomOpen" :employee-bound="!!context?.employeeId" :view="view === 'MINE' ? 'MINE' : 'ALL'" /></el-dialog>
   <el-dialog v-model="poolPolicyOpen" title="客户保护规则" width="900px" destroy-on-close :close-on-click-modal="false"><CrmPoolPolicyEditor /></el-dialog>
 </template>
 
@@ -1157,6 +1157,7 @@ import { verificationReason } from '@/api/core/visit-verification'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import CrmPoolPolicyEditor from './CrmPoolPolicyEditor.vue'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
+import { authorizationKey } from './crm-authorization'
 import { useAuthStore } from '@/stores/auth'
 import { useNavigationStore } from '@/stores/navigation'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
@@ -1197,6 +1198,7 @@ import {
   type TransferOffer,
   type StoreContext,
   type StoreCoverage,
+  type CoverageSource,
   type StoreEvent,
   type StoreLead,
   type StoreOwnership,
@@ -1241,7 +1243,7 @@ const title = computed(() => {
   const name = visiblePage(menu.getNavigation('SUPPLY_CHAIN'), key, route.path)?.displayName
   return name?.trim() || {
     PUBLIC: '公海门店', MINE: '私海门店', TEAM: '私海门店', COOPERATED: '合作门店',
-    ALL: '门店管理', LEADS: '门店提报', COVERAGE: '客户经营分析',
+    ALL: '全部门店', LEADS: '门店提报', COVERAGE: '门店覆盖',
   }[view.value]
 })
 const isList = computed(() => !['LEADS', 'COVERAGE'].includes(view.value))
@@ -1359,7 +1361,7 @@ const effectiveView = computed<StoreView>(() =>
 )
 const contactView = computed<ContactView | null>(() => {
   if (!selected.value || selected.value.recordStatus === 'DELETED' || effectiveView.value === 'PUBLIC') return null
-  if (effectiveView.value === 'ALL' && can('crm:store:manage')) return 'ALL'
+  if (effectiveView.value === 'ALL' && can('crm:store:library-read')) return 'ALL'
   if (effectiveView.value === 'MINE' && isOwnStore(selected.value) && can('crm:pool:private-read')) return 'MINE'
   if (effectiveView.value === 'TEAM' && can('crm:pool:private-read') && can('crm:pool:team-read')) return 'TEAM'
   return null
@@ -1474,9 +1476,9 @@ const acquireLabels: Record<string, string> = {
 }
 const poolPolicyOpen = ref(false)
 const reviewOpen = ref(false)
-const canReview = computed(() => (view.value === 'MINE' || view.value === 'ALL') && can('crm:match:case-read') && can('crm:match:person-confirm')
-  && can('crm:store:wecom-status') && can('crm:store:wecom-identity') && (effectiveView.value === 'MINE' ? can('crm:store:visit-write') && can('crm:pool:private-read')
-    : can('crm:store:manage') && can(effectiveView.value === 'TEAM' ? 'crm:pool:team-read' : 'crm:store:library-read')))
+const canReview = computed(() => ['MINE','ALL'].includes(view.value) && can('crm:match:case-read') &&
+  (view.value === 'ALL' ? can('crm:store:library-read')
+    : can('crm:pool:private-read') && (!team.value || can('crm:pool:team-read'))))
 const previewOpen = ref(false)
 const canPreview = computed(() => view.value === 'ALL' && can('crm:match:read') && can('crm:store:library-read'))
 watch([context, effectiveView], () => { previewOpen.value = false; reviewOpen.value = false })
@@ -1669,7 +1671,15 @@ function ownerLabel(row: StoreRow) {
 }
 const nearDeadline = (value: string | null) =>
   !!value && Date.parse(value) - now.value < 24 * 3600000
-const rate = (part: number, all: number) => (all ? `${((part / all) * 100).toFixed(1)}%` : '—')
+function rate(source: CoverageSource | undefined, total: number) {
+  if (!total) return '暂无门店'
+  if (!source) return '待核验'
+  const { status, knownPositive, knownTotal, unknownCount } = source
+  const counts = `已知 ${knownPositive} / ${knownTotal}`
+  if (status === 'NOT_CONNECTED') return `未接入（${counts}）`
+  if (status !== 'COMPLETE' || unknownCount || knownTotal !== total) return `待核验（${counts}）`
+  return `${((knownPositive / total) * 100).toFixed(1)}%（${counts}）`
+}
 const message = (e: unknown) => (e instanceof Error ? e.message : '请求失败，请稍后重试')
 function tierDescription(row: StoreRow) {
   return row.customerTier === 'UNRATED'
@@ -1903,7 +1913,7 @@ const historyError = ref('')
 const limited = computed(() => ['PUBLIC','COOPERATED'].includes(effectiveView.value))
 const directoryPath = '/supply-chain/crm/people/directory'
 const personLink = computed(() => !!profile.value && !!auth.user && !!contactView.value &&
-  access.context?.mode === 'ACTIVE' && access.can(contactView.value === 'ALL' ? 'crm:store:manage' : 'crm:pool:private-read') &&
+  access.context?.mode === 'ACTIVE' && access.can(contactView.value === 'ALL' ? 'crm:store:library-read' : 'crm:pool:private-read') &&
   (contactView.value !== 'TEAM' || access.can('crm:pool:team-read')) &&
   access.can('crm:person:read') && !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.crm.people.directory', directoryPath))
 const identityLink = computed(() => profile.value?.wecomJump === true &&
@@ -1987,7 +1997,7 @@ async function openDetail(row: StoreRow | string) {
       if (!sameSnapshot(result, extra, view, access.context?.version)) continue
       profile.value = extra
       selected.value = result
-      if (sourcesEnabled && view === 'ALL' && ['crm:store:library-read','crm:store:manage','crm:store:source-read']
+      if (sourcesEnabled && view === 'ALL' && ['crm:store:library-read','crm:store:source-read']
           .every(action => can(action) && access.can(action))) {
         try {
           const data = await crmStoreApi.sources(id, request.signal)
@@ -2361,8 +2371,7 @@ function clearScope() {
   handoverRows.value = []
 }
 onDeactivated(clearScope)
-watch(() => [auth.user, auth.user?.tenantId, auth.user?.id, access.context?.version, access.context?.mode,
-  access.context?.permissions.join('|')], () => {
+watch(() => authorizationKey(auth.user, access.context), () => {
   if (auth.user) {
     discardIdentity(auth.user)
     takeContactJump(auth.user)

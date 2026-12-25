@@ -9,7 +9,7 @@ const menu = useNavigationStore()
 const access = useSupplyAuthorizationStore()
 const destinations = computed(() => ([
   ['客户管理', 'people.directory', 'people/directory', 'crm:person:read'],
-  ['门店管理', 'stores.library', 'stores/library', 'crm:store:library-read'],
+  ['全部门店', 'stores.library', 'stores/library', 'crm:store:library-read'],
 ] as const).map(([label, key, suffix, action]) => {
   const path = '/supply-chain/crm/' + suffix
   const page = visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.crm.' + key, path)

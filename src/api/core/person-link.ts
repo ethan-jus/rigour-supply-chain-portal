@@ -11,7 +11,7 @@ export interface Candidate {
   currentContact: string | null
   visit: string | null
 }
-interface Options { items: Candidate[]; next: string | null; serverTime: number; until: number }
+interface Options { message?: string; items: Candidate[]; next: string | null; serverTime: number; until: number }
 interface Decision {
   requestId: string
   storeId: string
