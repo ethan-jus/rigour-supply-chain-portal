@@ -163,7 +163,7 @@ export const SUPPLY_DOMAIN_PAGES: SupplyDomainPage[] = [
     {
       key: 'people',
       title: '客户经营',
-      pages: [{ key: 'directory', title: '客户管理' }],
+      pages: [{ key: 'directory', title: '客户管理' }, { key: 'wecom', title: '企微客户' }],
     },
     {
       key: 'stores',

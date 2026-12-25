@@ -187,7 +187,7 @@ export function setupPermissionGuard(router: Router): void {
     const permitted = !permission || (usesSupplyPermission
       ? supplyAccess.can(permission) || (!supplyAccess.context?.initialized && supplyAccess.context?.canInitialize === true)
       : authStore.hasPermission(permission))
-    const directoryDenied = permission === 'crm:person:read' && (
+    const directoryDenied = (permission === 'crm:person:read' || permission === 'crm:wecom-customer:read') && (
       supplyAccess?.context?.mode !== 'ACTIVE' || !supplyAccess.can(permission)
       || !useNavigationStore().hasPath('SUPPLY_CHAIN', to.path)
     )

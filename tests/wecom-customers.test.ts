@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
+import ElementPlus from 'element-plus'
+import { createPinia } from 'pinia'
+import Directory from '@/views/supply-chain/crm/WecomCustomersView.vue'
+import { wecomCustomers } from '@/api/core/wecom-customers'
+import { constantRoutes } from '@/router/routes'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
+const account = reactive({ user: { id: '100', tenantId: 'tenant' } })
+const context = reactive({
+  mode: 'ACTIVE',
+  version: 1,
+  permissions: [
+    'crm:wecom-customer:read',
+    'crm:pool:private-read',
+    'crm:store:wecom-status',
+    'crm:store:wecom-identity',
+    'crm:person:read',
+    'crm:store:wecom-copy',
+  ],
+})
+vi.mock('@/api/core/client', () => ({ apiClient: api }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => account }))
+vi.mock('@/stores/supply-authorization', () => ({
+  useSupplyAuthorizationStore: () => ({
+    context,
+    can: (s: string) => context.permissions.includes(s),
+  }),
+}))
+vi.mock('@/stores/navigation', () => ({ useNavigationStore: () => ({ hasPath: () => true }) }))
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
+  useRouter: () => ({ push: api.push }),
+}))
+
+const active = { mine: true, employeeName: '销售甲', addedAt: 1000, state: 'ACTIVE' }
+const person = {
+  identityId: '9180234456789012346',
+  profile: {
+    nickname: '合成企微客户',
+    displayId: 'wo••••123',
+    avatarUrl: 'https://wx.qlogo.cn/test',
+    canCopy: false,
+  },
+  visibleFollowSummary: [active],
+  followRows: [],
+  relationState: 'ACTIVE',
+  linkState: 'LINKED',
+  contactRef: { id: '3', name: '合成联系人' },
+  storeRefs: [{ id: '5', name: '长安店' }],
+}
+const page = {
+  items: [person],
+  total: 1,
+  persons: 1,
+  stores: 1,
+  activeFollows: 1,
+  asOf: 1000,
+  expiresAt: 31000,
+  capabilities: { links: true, employees: false },
+  employees: [],
+  dataStatus: 'READY',
+}
+const show = () => mount(Directory, { global: { plugins: [createPinia(), ElementPlus] } })
+let wrapper: ReturnType<typeof show>
+beforeEach(() => {
+  vi.resetAllMocks()
+  api.post.mockResolvedValue(page)
+  api.get.mockResolvedValue(page)
+  context.permissions = [
+    'crm:wecom-customer:read',
+    'crm:pool:private-read',
+    'crm:store:wecom-status',
+    'crm:store:wecom-identity',
+    'crm:person:read',
+    'crm:store:wecom-copy',
+  ]
+})
+afterEach(() => {
+  wrapper?.unmount()
+  vi.useRealTimers()
+})
+it('registers an independent guarded route', () => {
+  const route = constantRoutes
+    .find((r) => r.path === '/supply-chain')
+    ?.children?.find((r) => r.path === 'crm/people/wecom')
+  expect(route?.meta).toMatchObject({
+    permission: 'crm:wecom-customer:read',
+    routeKey: 'supply.crm.people.wecom',
+  })
+})
+it('keeps the keyword out of URLs and uses exact decimal keys', async () => {
+  const signal = new AbortController().signal
+  await wecomCustomers.search({ view: 'MINE', keyword: '合成姓名不记录' }, 20, undefined, signal)
+  expect(api.post).toHaveBeenCalledWith(
+    '/crm/wecom/customers/query',
+    expect.objectContaining({ keyword: '合成姓名不记录' }),
+    expect.objectContaining({ cacheBypass: true, signal }),
+  )
+  await wecomCustomers.detail(person.identityId, 'MINE', undefined, signal)
+  expect(api.get.mock.calls[0][0]).toBe('/crm/wecom/customers/9180234456789012346')
+  expect(() => wecomCustomers.detail('1/2', 'MINE', undefined, signal)).toThrow()
+})
+const openDetail = async () => {
+  await wrapper.find('button.identity').trigger('click')
+  await flushPromises()
+}
+it('keeps customer identity and employee account separate and clears on blur', async () => {
+  api.get.mockResolvedValue({
+    ...page,
+    items: [
+      {
+        ...person,
+        profile: { ...person.profile, canCopy: true, externalUserId: 'woOriginal123' },
+        followRows: [{ ...active, fields: { userid: 'employeeA', remark: '脱敏备注' } }],
+      },
+    ],
+  })
+  context.permissions.push('crm:store:wecom-account', 'crm:store:wecom-notes')
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('合成联系人')
+  expect(wrapper.find('img').attributes('referrerpolicy')).toBe('no-referrer')
+  await openDetail()
+  expect(wrapper.text()).toContain('employeeA')
+  expect(wrapper.text()).not.toContain('woOriginal123')
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === '展开' && b.element.closest('.el-drawer'))!
+    .trigger('click')
+  expect(wrapper.text()).toContain('woOriginal123')
+  window.dispatchEvent(new Event('blur'))
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('woOriginal123')
+  expect(wrapper.find('img').exists()).toBe(false)
+})
+it('does not load unapproved avatars or activate links after revocation', async () => {
+  api.post.mockResolvedValue({
+    ...page,
+    items: [
+      { ...person, profile: { ...person.profile, avatarUrl: 'https://wx.qlogo.cn.invalid/x' } },
+    ],
+  })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.find('img').exists()).toBe(false)
+  context.permissions.splice(context.permissions.indexOf('crm:store:wecom-identity'), 1)
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('合成企微客户')
+})
+it.each([
+  'crm:wecom-customer:read',
+  'crm:store:wecom-status',
+  'crm:store:wecom-identity',
+  'crm:pool:private-read',
+])('requires %s independently', async (action) => {
+  context.permissions = context.permissions.filter((x) => x !== action)
+  wrapper = show()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+})
+it.each([
+  ['NOT_CONFIGURED', '尚未接入'],
+  ['SYNCING', '正在同步'],
+  ['STALE', '已过期'],
+  ['PARTIAL', '合计暂不可用'],
+  ['READY', '暂无符合条件'],
+])('reports %s', async (status, msg) => {
+  api.post.mockResolvedValue({
+    ...page,
+    items: [],
+    total: status === 'READY' ? 0 : null,
+    dataStatus: status,
+  })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain(msg)
+  if (status !== 'READY') expect(wrapper.text()).not.toContain('共 0 条')
+})
+it('keeps local jump one-shot and bound to the login version', async () => {
+  const { setContactJump, takeContactJump } = await import('@/views/supply-chain/crm/contact-jump')
+  setContactJump(account, '5', 'MINE', 2, Date.now() + 1000)
+  expect(takeContactJump({}, 2)).toBeUndefined()
+  expect(takeContactJump(account, 2)?.id).toBe('5')
+  expect(takeContactJump(account, 2)).toBeUndefined()
+  setContactJump(account, '5', 'MINE', 2, Date.now() + 1000)
+  expect(takeContactJump(account, 3)).toBeUndefined()
+})
+it('discards a late reply on account change', async () => {
+  let resolve!: (p: typeof page) => void
+  api.post.mockReturnValueOnce(
+    new Promise((r) => {
+      resolve = r
+    }),
+  )
+  wrapper = show()
+  account.user.id = 'other'
+  resolve(page)
+  await flushPromises()
+  expect(wrapper.text()).not.toContain(person.profile.nickname)
+  expect(api.post.mock.calls[0][2].signal.aborted).toBe(true)
+})
+it('clears expired results and does not treat expiry as an empty city', async () => {
+  api.post.mockResolvedValue({ ...page, expiresAt: page.asOf })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('重新查询')
+  expect(wrapper.text()).not.toContain(person.profile.nickname)
+})

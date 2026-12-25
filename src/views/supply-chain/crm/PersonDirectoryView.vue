@@ -16,6 +16,7 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { takeContactJump } from './contact-jump'
 import { Search } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
@@ -262,6 +263,16 @@ function jump(storeId: string) {
 }
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibility)
+  const target = auth.user && takeContactJump(auth.user,access.context?.version)
+  if (target && allowedViews.value.some(v => v.value === target.view)) {
+    returns.delete(auth.user!)
+    filter.value={view:target.view}
+    applied={...filter.value}
+    void load().then(()=>{
+      if (data.value && allowed.value && target.until>Date.now()) void load(1,{ contactId:target.id } as Person)
+    })
+    return
+  }
   const saved = auth.user && returns.get(auth.user)
   if (auth.user) returns.delete(auth.user)
   if (saved && saved.until > Date.now() && access.context?.version === saved.version) {
