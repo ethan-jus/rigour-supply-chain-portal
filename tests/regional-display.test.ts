@@ -217,7 +217,7 @@ describe('区域公共大屏', () => {
     }
   })
 
-  it('uses server leaders even when rounded columns tie and never ranks lifetime totals', async () => {
+  it('本月和累计均按服务端未取整的排名标注 TOP 1', async () => {
     const screen = render(async () => ({
       ...ready,
       heights: [[88, 88, 0, 0, 0], ...ready.heights.slice(1)],
@@ -228,8 +228,8 @@ describe('区域公共大屏', () => {
     expect(screen.get('footer').text()).toBe('数据更新于 12-22 10:15')
     await screen.findAll('nav button')[3].trigger('click')
     await vi.advanceTimersByTimeAsync(0)
-    expect(screen.find('.chart').attributes('data-leaders')).toBe('')
-    expect(screen.text()).not.toContain('TOP 1')
+    expect(screen.find('.chart').attributes('data-leaders')).toBe('1')
+    expect(screen.get('footer').text()).not.toContain('TOP 1')
     screen.unmount()
   })
 

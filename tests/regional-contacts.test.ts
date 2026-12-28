@@ -173,6 +173,8 @@ it('管理端保留待核销售及订单、回款提示，零客户的销售仍�
   expect(summary).not.toContain('销售小林')
   expect(summary).toContain('部分订货编码或区域待核对')
   expect(summary).toContain('部分回款区域待核对')
+  expect(summary).toContain('TOP 1 只比较已归属五区的数据')
+  expect(summary).not.toContain('暂不排名')
   expect(summary).toContain('10:15:00')
   expect(summary).toContain('09:00:00')
   page.unmount()

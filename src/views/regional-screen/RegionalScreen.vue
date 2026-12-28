@@ -285,9 +285,7 @@ const pending = ref('正在连接')
 const busy = ref(false)
 const calendar = ref(false)
 
-const leaders = computed(() =>
-  current.value.period === 'all' ? [] : (display.value?.leaders ?? []),
-)
+const leaders = computed(() => display.value?.leaders ?? [])
 
 let controller: AbortController | undefined
 let timer: number | undefined

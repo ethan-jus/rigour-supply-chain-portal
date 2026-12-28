@@ -128,19 +128,21 @@
               "
               role="status"
             >
-              企微客户暂不排名。待核销售未计入，涉及{{ missingSales.join('、') }}。
+              以下销售待核，未计入统计和排名。{{ missingSales.join('、') }}。
             </p>
             <p v-if="data.counts.stores?.unlinkedCustomers" role="status">
               {{ data.counts.stores.unlinkedCustomers }} 位客户尚未关联有效门店，未计入建联门店。
             </p>
             <p v-if="data.quality?.ordersIncomplete" role="status">
-              部分订货编码或区域待核对，合作门店仅计已归属的订货编码，暂不排名。
+              部分订货编码或区域待核对，合作门店仅计已归属的订货编码。
             </p>
             <p v-if="data.quality?.paymentsIncomplete" role="status">
-              部分回款区域待核对，回款额暂不排名。
+              部分回款区域待核对，未归属回款不参与五区对比。
             </p>
+            <p>大屏 TOP 1 只比较已归属五区的数据，累计也参与排名。并列第一同时标注。</p>
             <small v-if="data.quality?.syncedAt">
-              经营数据更新于 {{ time(data.quality.syncedAt) }} ·
+              经营数据更新于 {{ time(data.quality.syncedAt)
+              }}{{ data.counts.observedAt ? ' · ' : '' }}
             </small>
             <small v-if="data.counts.observedAt"
               >企微核对 {{ time(data.counts.observedAt) }}（北京时间）</small

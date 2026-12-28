@@ -77,7 +77,7 @@ export const exampleDisplay: Reader = async (s) => {
     observedAt: new Date().toISOString(),
     leaders: rawRows.map((row) => {
       const max = Math.max(...row)
-      return s.period === 'all' || max <= 0 ? [] : row.flatMap((v, i) => (v === max ? [i] : []))
+      return max <= 0 ? [] : row.flatMap((v, i) => (v === max ? [i] : []))
     }),
     heights: scaled.map((item) => item.heights),
     axisMax: scaled.map((item) => item.max),
