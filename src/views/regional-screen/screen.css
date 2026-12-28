@@ -584,7 +584,7 @@ p {
   top: 54%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 34em;
+  width: 36em;
   max-width: 84%;
   padding: 2.4em 2.6em;
   border-radius: 1.1em;
@@ -607,13 +607,19 @@ p {
 }
 
 .connection strong {
+  -webkit-user-select: all;
+  user-select: all;
+  -webkit-touch-callout: default;
+  cursor: text;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
   display: block;
   margin: 0.85em auto 0.75em;
   padding: 0.5em 0.9em;
   border-radius: 0.45em;
   background: rgba(3, 10, 8, 0.65);
   border: 1px solid rgba(246, 206, 128, 0.34);
-  font-size: 1.85em;
+  font-size: 1.54em;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #ffe29e;

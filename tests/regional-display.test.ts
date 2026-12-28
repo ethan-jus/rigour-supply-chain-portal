@@ -273,4 +273,45 @@ describe('区域公共大屏', () => {
     expect(read.mock.calls[1][1].aborted).toBe(true)
     screen.unmount()
   })
+
+  it('按钮和手动复制均只取当前无空格配对码，换码后清除旧提示', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const read = vi
+      .fn<Reader>()
+      .mockResolvedValueOnce({ state: 'PAIRING', code: 'ABCDEF1234567890ABCD' })
+      .mockResolvedValue({ state: 'PAIRING', code: '11223344556677889900' })
+    const page = render(read)
+    await vi.advanceTimersByTimeAsync(0)
+    await page.get('.connection button').trigger('click')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writeText).toHaveBeenCalledWith('ABCDEF1234567890ABCD')
+    expect(page.text()).toContain('已复制配对码')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(page.text()).not.toContain('已复制')
+    const setData = vi.fn()
+    await page.get('strong').trigger('copy', { clipboardData: { setData } })
+    expect(setData).toHaveBeenCalledWith('text/plain', '11223344556677889900')
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    expect(page.get('strong').element.dispatchEvent(menu)).toBe(true)
+    page.unmount()
+  })
+
+  it('HTTP 页面无剪贴板时可以手动复制，撤销后不保留配对码', async () => {
+    vi.stubGlobal('navigator', {})
+    const page = render(
+      vi
+        .fn<Reader>()
+        .mockResolvedValueOnce({ state: 'PAIRING', code: 'ABCDEF1234567890ABCD' })
+        .mockResolvedValue({ state: 'REVOKED' }),
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    await page.get('.connection button').trigger('click')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(page.text()).toContain('长按或选中')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(page.find('.connection strong').exists()).toBe(false)
+    expect(page.text()).not.toContain('复制')
+    page.unmount()
+  })
 })

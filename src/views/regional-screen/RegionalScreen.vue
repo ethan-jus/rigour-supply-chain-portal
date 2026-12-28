@@ -81,8 +81,13 @@
     <div v-else class="connection">
       <template v-if="pairCode">
         <h2>绑定展示设备</h2>
-        <strong>{{ pairCode.match(/.{1,4}/g)?.join(' ') }}</strong>
+        <strong ref="codeText" @contextmenu.stop @copy="copySelection">{{
+          pairCode.match(/.{1,4}/g)?.join(' ')
+        }}</strong>
         <p>请在经营总览的「大屏设备」中输入配对码</p>
+        <button type="button" aria-live="polite" @click="copyPairCode">
+          {{ copyHint || '复制配对码' }}
+        </button>
       </template>
       <template v-else>
         <h2>{{ pending }}</h2>
@@ -120,7 +125,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, shallowRef, nextTick } from 'vue'
+import { computed, watch, onMounted, onBeforeUnmount, ref, shallowRef, nextTick } from 'vue'
 import { Calendar } from '@element-plus/icons-vue'
 import ColumnChart, { type ChartPalette } from './ColumnChart.vue'
 import DateRange from './DateRange.vue'
@@ -263,6 +268,41 @@ const labels = computed(() => {
 })
 const current = ref<Selection>({ period: 'month' })
 const pairCode = ref('')
+const codeText = ref<HTMLElement>()
+const copyHint = ref('')
+watch(pairCode, () => {
+  copyHint.value = ''
+})
+
+function copySelection(event: ClipboardEvent) {
+  if (!event.clipboardData || !pairCode.value) return
+  event.clipboardData.setData('text/plain', pairCode.value)
+  event.preventDefault()
+}
+
+async function copyPairCode() {
+  const value = pairCode.value
+  if (!value) return
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(value)
+    copied = true
+  } catch {
+    if (value !== pairCode.value || !codeText.value) return
+    // HTTP 或网页剪贴板不可用时，保留选区供手动复制。
+    const selection = window.getSelection()
+    if (selection) {
+      selection.selectAllChildren(codeText.value)
+      try {
+        copied = document.execCommand('copy')
+      } catch {
+        copied = false
+      }
+      if (copied) selection.removeAllRanges()
+    }
+  }
+  if (value === pairCode.value) copyHint.value = copied ? '已复制配对码' : '请长按或选中配对码复制'
+}
 const notice = ref('')
 const pending = ref('正在连接')
 const busy = ref(false)
