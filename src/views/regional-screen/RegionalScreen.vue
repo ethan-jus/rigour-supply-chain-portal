@@ -37,15 +37,15 @@
     </header>
 
     <section class="hero-crown">
-      <h1>五大战区经营对比</h1>
+      <h1>五大区域经营对比</h1>
       <div v-if="display" class="region-owners" role="list" aria-label="战区负责人">
         <span
-          v-for="c in display.captions"
+          v-for="(c, i) in display.captions"
           :key="c.name"
           role="listitem"
           :title="c.name + ' · ' + c.leader + ' · ' + c.cities.join('、')"
         >
-          <b>{{ c.name }}</b> {{ c.leader }}
+          <b>{{ labels[i]?.name }}</b> {{ c.leader }}
         </span>
       </div>
     </section>
@@ -55,14 +55,9 @@
         v-for="(metric, i) in metrics"
         :key="metric.title"
         :title="metric.title"
-        :captions="display.captions"
-        :subtitle="
-          i === 0 && display.observedAt
-            ? display.storeCoverage === 'PARTIAL'
-              ? '仅统计已关联门店'
-              : '企微添加 · 核对 ' + syncTime(display.observedAt)
-            : metric.subtitle
-        "
+        :captions="labels"
+        :subtitle="metric.subtitle"
+        :store-coverage="i === 0 ? display.storeCoverage : undefined"
         :unreported="
           i !== 0
             ? ''
@@ -149,7 +144,7 @@ const metrics: {
 }[] = [
   {
     title: '建联门店',
-    subtitle: '按企微添加时间去重',
+    subtitle: 'CONNECTED STORES',
     unit: '家',
     swatch: '#82e8c4',
     palette: {
@@ -258,6 +253,12 @@ const metrics: {
 ]
 
 const display = shallowRef<DisplayData>()
+// 简称仅用于大屏，保留配置名称及悬浮提示，重名时回退到全称。
+const labels = computed(() => {
+  const captions = display.value?.captions ?? []
+  const shortened = captions.map((c) => ({ ...c, name: c.name.replace(/(.+)战区$/, '$1') }))
+  return new Set(shortened.map((c) => c.name)).size === captions.length ? shortened : captions
+})
 const current = ref<Selection>({ period: 'month' })
 const pairCode = ref('')
 const notice = ref('')
@@ -273,7 +274,10 @@ const status = computed(() => {
   if (!display.value) return ''
   if (notice.value) return notice.value
   if (props.example) return '示例数据'
-  return (display.value.partial ? '部分数据 · ' : '数据截至 ') + syncTime(display.value.syncedAt)
+  const { partial, syncedAt, storeCoverage, observedAt } = display.value
+  const updated = (partial ? '部分数据 · ' : '数据截至 ') + syncTime(syncedAt)
+  if (storeCoverage === 'PARTIAL') return '仅统计已关联门店 · ' + updated
+  return observedAt ? '企微核对 ' + syncTime(observedAt) + ' · ' + updated : updated
 })
 
 let controller: AbortController | undefined

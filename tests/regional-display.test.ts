@@ -13,9 +13,19 @@ import {
 
 vi.mock('@/views/regional-screen/ColumnChart.vue', () => ({
   default: {
-    props: ['leaders', 'values', 'title', 'unit', 'axisMax', 'axisStep'],
+    props: [
+      'subtitle',
+      'captions',
+      'storeCoverage',
+      'leaders',
+      'values',
+      'title',
+      'unit',
+      'axisMax',
+      'axisStep',
+    ],
     template:
-      '<div class="chart" :data-unit="unit" :data-leaders="leaders.join()" :data-max="axisMax" :data-step="axisStep">{{title}}</div>',
+      '<div class="chart" :data-subtitle="subtitle" :data-region="captions[0].name" :data-coverage="storeCoverage" :data-unit="unit" :data-leaders="leaders.join()" :data-max="axisMax" :data-step="axisStep">{{title}}</div>',
   },
 }))
 
@@ -158,6 +168,34 @@ describe('区域公共大屏', () => {
     expect(screen.text()).toContain('设备已停用')
     screen.unmount()
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('恢复建联英文和单位，简称仅用于大屏，保留原名与部分关联提示', async () => {
+    const captions = ['西北战区', '北方战区', '中部战区', '江浙战区', '粤沪战区'].map(
+      (name, i) => ({ ...ready.captions[i], name }),
+    )
+    const screen = render(async () => ({
+      ...ready,
+      captions,
+      storeCoverage: 'PARTIAL',
+      partial: true,
+    }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(screen.get('h1').text()).toBe('五大区域经营对比')
+    expect(screen.findAll('.region-owners b').map((b) => b.text())).toEqual([
+      '西北',
+      '北方',
+      '中部',
+      '江浙',
+      '粤沪',
+    ])
+    expect(screen.get('.region-owners span').attributes('title')).toContain('西北战区')
+    expect(screen.findAll('.chart').every((c) => c.attributes('data-region') === '西北')).toBe(true)
+    expect(screen.get('.chart').attributes('data-subtitle')).toBe('CONNECTED STORES')
+    expect(screen.get('.chart').attributes('data-coverage')).toBe('PARTIAL')
+    expect(screen.get('.bottom-status').text()).toContain('仅统计已关联门店')
+    expect(captions[0].name).toBe('西北战区')
+    screen.unmount()
   })
 
   it('uses server leaders even when rounded columns tie and never ranks lifetime totals', async () => {

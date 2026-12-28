@@ -16,7 +16,8 @@
       </div>
       <div class="exhibit-right">
         <span class="exhibit-en" aria-hidden="true">{{ subtitle }}</span>
-        <span v-if="hasScale" class="exhibit-unit">单位：{{ unit }}</span>
+        <span v-if="relativeStores" class="exhibit-unit">最高区 100%</span>
+        <span v-else-if="hasScale || storeCoverage" class="exhibit-unit">单位：{{ unit }}</span>
       </div>
     </div>
     <div class="chart-body">
@@ -48,7 +49,7 @@ import { init, use, graphic, type ComposeOption, type ECharts } from 'echarts/co
 import { CustomChart, type CustomSeriesOption } from 'echarts/charts'
 import { GridComponent, type GridComponentOption } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { type Caption, formatAxisValue } from './screen'
+import { type Caption, type DisplayData, formatAxisValue } from './screen'
 
 const areas = computed(() => props.captions.map((c) => c.name))
 
@@ -76,6 +77,7 @@ const props = defineProps<{
   title: string
   subtitle: string
   unit: string
+  storeCoverage?: DisplayData['storeCoverage']
   values: (number | null)[]
   unreported: string
   leaders: number[]
@@ -100,7 +102,18 @@ const hasScale = computed(
     props.axisStep > 0,
 )
 
+// 小样本的接口只给出相对于最高区的柱高，不能将其标为家数。
+const relativeStores = computed(
+  () =>
+    !hasScale.value &&
+    (props.storeCoverage === 'READY' || props.storeCoverage === 'PARTIAL') &&
+    props.values.includes(100),
+)
+
 const scaleBounds = computed(() => {
+  if (relativeStores.value) {
+    return { plotValues: props.values, min: 0, max: 100, step: 25, showLabels: true }
+  }
   if (hasScale.value) {
     const max = props.axisMax!
     const step = props.axisStep!
@@ -201,7 +214,8 @@ function draw() {
           Math.abs(Number(val) - yMax) < 1e-6
             ? 'rgba(255, 232, 176, 0.94)'
             : 'rgba(246, 242, 232, 0.68)',
-        formatter: (val: number) => formatAxisValue(Number(val)),
+        formatter: (val: number) =>
+          formatAxisValue(Number(val)) + (relativeStores.value ? '%' : ''),
       },
       splitLine: {
         show: true,
@@ -423,7 +437,17 @@ onMounted(() => {
   draw()
 })
 
-watch(() => [props.values, props.axisMax, props.axisStep, props.leaders, props.captions], draw)
+watch(
+  () => [
+    props.values,
+    props.axisMax,
+    props.axisStep,
+    props.leaders,
+    props.captions,
+    props.storeCoverage,
+  ],
+  draw,
+)
 
 onBeforeUnmount(() => {
   if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame)
