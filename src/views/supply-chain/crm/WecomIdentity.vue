@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import type { ContactView } from '@/api/core/crm-store-contacts'
-import { profile, safeAvatar, stateLabel, type Identity, type Status } from './wecom-status'
+import { channelLabel, profile, safeAvatar, stateLabel, type Identity, type Status } from './wecom-status'
 
 const props = defineProps<{ row?: Status; view: ContactView; storeId?: string }>()
 const broken = ref(new Set<string>())
@@ -69,6 +69,7 @@ async function copyId() {
         <section v-for="(follow, index) in detail.followRows" :key="index">
           <strong>{{ follow.mine ? '我' : follow.employeeName }}</strong> · {{ new Date(follow.addedAt).toLocaleDateString('zh-CN') }} 添加
           <p v-if="follow.userid">员工企微账号 · {{ follow.userid }}</p>
+          <p v-if="follow.addWay != null">添加渠道 · {{ channelLabel(follow.addWay) }}</p>
           <p v-if="follow.remark">备注 · {{ follow.remark }}</p>
           <p v-if="follow.description">说明 · {{ follow.description }}</p>
           <p v-if="follow.mobiles?.length">备注手机 · {{ follow.mobiles.join('、') }}</p>

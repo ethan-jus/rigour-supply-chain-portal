@@ -17,7 +17,7 @@ const returns = new WeakMap<object, ReturnState>()
 import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ownershipLabel, takeIdentity } from './store-detail'
-import { profile as checkStoreIdentity } from './wecom-status'
+import { channelLabel, profile as checkStoreIdentity } from './wecom-status'
 import { setContactJump } from './contact-jump'
 import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
 import { Search } from '@element-plus/icons-vue'
@@ -671,6 +671,7 @@ onBeforeUnmount(() => {
               {{ r.endedAt ? formatTime(r.endedAt) : '现在' }}</small
             >
             <p v-if="r.fields?.userid">员工企微账号　{{ r.fields.userid }}</p>
+            <p v-if="r.fields?.addWay != null">添加渠道　{{ channelLabel(r.fields.addWay) }}</p>
             <p v-if="r.fields?.remark">备注　{{ r.fields.remark }}</p>
             <p v-if="r.fields?.description">说明　{{ r.fields.description }}</p>
             <el-tag v-for="(tag, i) in r.fields?.tags" :key="i" class="tag">{{ tag }}</el-tag>

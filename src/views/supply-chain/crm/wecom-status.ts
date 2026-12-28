@@ -13,6 +13,7 @@ export interface Follow {
   description?: string
   mobiles?: string[]
   tags?: string[]
+  addWay?: number | null
   addedAt: number
 }
 export interface Identity {
@@ -31,6 +32,13 @@ export interface Status {
   identities: Identity[]
 }
 interface Result { items: Status[]; expiresAt: number; serverTime: number }
+const channels = new Map<number, string>([
+  [1, '扫描二维码'], [2, '搜索手机号'], [3, '分享名片'], [4, '群聊'], [5, '手机通讯录'],
+  [6, '微信联系人'], [8, '第三方应用客服'], [9, '搜索邮箱'], [10, '视频号'],
+  [11, '日程参与人'], [12, '会议参与人'], [13, '微信好友的企业微信'],
+  [14, '智慧硬件专属客服'], [15, '上门服务客服'], [201, '内部成员共享'], [202, '管理员或负责人分配'],
+])
+export const channelLabel = (way: number) => channels.get(way) ?? '其他渠道'
 const labels = new Map([
   ['SELF', '我已添加'], ['COLLEAGUE', '同事已添加'], ['UNLINKED', '待关联'],
   ['ENDED', '已失效'], ['NONE', '未添加'],

@@ -71,9 +71,27 @@ it('renders masked lists with fallback and never copies a view-only identity', a
   await flushPromises()
   expect(page.get('code').text()).toBe(profile.displayId)
   expect(page.text()).not.toContain('复制 ID')
+  expect(page.text()).not.toContain('添加渠道')
   window.dispatchEvent(new Event('offline'))
   await flushPromises()
   expect(page.text()).toBe('')
+})
+it('shows scoped channel and tags without rendering unknown raw channel codes', async () => {
+  post.mockResolvedValue(result)
+  get.mockResolvedValue({ ...result, items: [{ ...row, identities: [{ ...person, followRows: [
+    { mine: true, addedAt: 1, addWay: 201, tags: ['客户类型 · 门店', '标签 ••••abcd'] },
+    { mine: true, addedAt: 2, addWay: 987654 },
+    { mine: true, addedAt: 3, addWay: null },
+  ] }] }] })
+  show()
+  await flushPromises()
+  await page.get('button').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('内部成员共享')
+  expect(page.text()).toContain('客户类型 · 门店、标签 ••••abcd')
+  expect(page.text()).toContain('其他渠道')
+  expect(page.text()).not.toContain('987654')
+  expect(page.text().match(/添加渠道/g)).toHaveLength(2)
 })
 it('copies only on click and purges the drawer and image on expiry', async () => {
   vi.useFakeTimers()

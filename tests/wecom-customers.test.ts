@@ -117,7 +117,10 @@ it('keeps customer identity and employee account separate and clears on blur', a
       {
         ...person,
         profile: { ...person.profile, canCopy: true, externalUserId: 'woOriginal123' },
-        followRows: [{ ...active, fields: { userid: 'employeeA', remark: '脱敏备注' } }],
+        followRows: [{
+          ...active,
+          fields: { userid: 'employeeA', remark: '脱敏备注', addWay: 1, tags: ['类型 · 门店'] },
+        }],
       },
     ],
   })
@@ -128,6 +131,8 @@ it('keeps customer identity and employee account separate and clears on blur', a
   expect(wrapper.find('img').attributes('referrerpolicy')).toBe('no-referrer')
   await openDetail()
   expect(wrapper.text()).toContain('employeeA')
+  expect(wrapper.text()).toContain('扫描二维码')
+  expect(wrapper.text()).toContain('类型 · 门店')
   expect(wrapper.text()).not.toContain('woOriginal123')
   await wrapper
     .findAll('button')

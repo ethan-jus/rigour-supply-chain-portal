@@ -20,7 +20,7 @@ interface Interval {
   addedAt: number
   endedAt?: number
   state: string
-  fields?: { userid?: string; remark?: string; description?: string; tags?: string[] }
+  fields?: { userid?: string; remark?: string; description?: string; tags?: string[]; addWay?: number | null }
 }
 export interface Customer {
   identityId: string
