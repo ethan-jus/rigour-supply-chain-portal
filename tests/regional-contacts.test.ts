@@ -157,3 +157,23 @@ it('同战区合并部门可不选单城，门店和人数分别显示', async (
   expect(page.get('button[type=submit]').attributes('disabled')).toBeUndefined()
   page.unmount()
 })
+
+it('管理端保留待核销售及订单、回款提示，零客户的销售仍算已同步', async () => {
+  const seller = report.directory.members[0]!
+  api.get.mockResolvedValue({
+    ...report,
+    directory: { ...report.directory, members: [seller, { ...seller, id: '8', name: '待核员工' }] },
+    counts: { ...report.counts, sales: { 7: 0 }, observedAt: Date.parse('2026-12-22T01:00:00Z') },
+    quality: { syncedAt: '2026-12-22T02:15:00Z', ordersIncomplete: true, paymentsIncomplete: true },
+  })
+  const page = render()
+  await flushPromises()
+  const summary = page.get('.summary').text()
+  expect(summary).toContain('待核员工（西安）')
+  expect(summary).not.toContain('销售小林')
+  expect(summary).toContain('部分订货编码或区域待核对')
+  expect(summary).toContain('部分回款区域待核对')
+  expect(summary).toContain('10:15:00')
+  expect(summary).toContain('09:00:00')
+  page.unmount()
+})

@@ -102,7 +102,7 @@
       <template v-else-if="data.configured">
         <section class="summary">
           <div>
-            <h2>全国企微客户</h2>
+            <h2>全国销售企微客户</h2>
             <strong>{{ format(data.counts.national) }}</strong>
           </div>
           <div v-if="data.counts.stores">
@@ -118,8 +118,8 @@
               人数按期内添加去重。建联门店按当前有效关联取历史首次企微添加时间，同店多人只算一家，再次添加不计新增。
             </p>
             <p v-else>
-              按当前可见的企微关系和在岗销售所属 HR
-              部门统计。所选期间内添加的客户在每个范围内各算一次，跨区合计可能大于全国。
+              仅统计已匹配在岗销售当前可见的客户，按 HR 部门归属。同一客户在每个范围内只算一次。
+              企微后台的企业全部客户数还包括重复跟进、其他账号和离职待继承的客户关系。
             </p>
             <p
               v-if="
@@ -128,19 +128,22 @@
               "
               role="status"
             >
-              仅含已匹配销售，待核销售未计入。五区暂不排名。
+              企微客户暂不排名。待核销售未计入，涉及{{ missingSales.join('、') }}。
             </p>
             <p v-if="data.counts.stores?.unlinkedCustomers" role="status">
               {{ data.counts.stores.unlinkedCustomers }} 位客户尚未关联有效门店，未计入建联门店。
             </p>
+            <p v-if="data.quality?.ordersIncomplete" role="status">
+              部分订货编码或区域待核对，合作门店仅计已归属的订货编码，暂不排名。
+            </p>
+            <p v-if="data.quality?.paymentsIncomplete" role="status">
+              部分回款区域待核对，回款额暂不排名。
+            </p>
+            <small v-if="data.quality?.syncedAt">
+              经营数据更新于 {{ time(data.quality.syncedAt) }} ·
+            </small>
             <small v-if="data.counts.observedAt"
-              >企微核对
-              {{
-                new Date(data.counts.observedAt).toLocaleString('zh-CN', {
-                  timeZone: 'Asia/Shanghai',
-                  hour12: false,
-                })
-              }}（北京时间）</small
+              >企微核对 {{ time(data.counts.observedAt) }}（北京时间）</small
             >
           </div>
         </section>
@@ -216,6 +219,11 @@ interface Member {
   options: string[]
 }
 interface Report {
+  quality?: {
+    syncedAt: string | null
+    ordersIncomplete: boolean
+    paymentsIncomplete: boolean
+  } | null
   configured: boolean
   plan: { revision: number; groups: Group[]; assignments: Record<string, string> }
   directory: {
@@ -339,6 +347,16 @@ const endpoint = '/analytics/supply/dashboard/regional-reach'
 const auth = useAuthStore()
 const writable = computed(() => auth.hasPermission('analytics:refresh:write'))
 const data = ref<Report>()
+function time(value: number | string) {
+  return new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+}
+const missingSales = computed(() => {
+  const report = data.value
+  if (!report) return []
+  return report.directory.members
+    .filter((member) => !Object.hasOwn(report.counts.sales, member.id))
+    .map((member) => member.name + '（' + member.department + '）')
+})
 const busy = ref(false),
   editing = ref(false),
   error = ref('')

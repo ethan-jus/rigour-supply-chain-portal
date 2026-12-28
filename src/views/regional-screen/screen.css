@@ -495,56 +495,10 @@ p {
   height: 2.6%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   padding: 0 1em;
   z-index: 5;
   pointer-events: none;
-}
-
-.bottom-legend {
-  display: flex;
-  align-items: center;
-  gap: 1.5em;
-}
-
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45em;
-  font-size: 0.8em;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  color: rgba(248, 242, 230, 0.86);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
-}
-
-.legend-swatch {
-  width: 0.72em;
-  height: 0.24em;
-  border-radius: 99px;
-  background: var(--sw);
-  box-shadow: 0 0 0.55em var(--sw);
-}
-
-.bottom-center {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5em;
-  font-size: 0.78em;
-  letter-spacing: 0.14em;
-  color: rgba(244, 224, 184, 0.82);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
-}
-
-.top1-chip {
-  display: inline-block;
-  padding: 0.06em 0.46em;
-  border-radius: 999px;
-  font-size: 0.84em;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: #161108;
-  background: linear-gradient(180deg, #ffecb8 0%, #dfb056 100%);
 }
 
 .bottom-status {
@@ -559,23 +513,12 @@ p {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }
 
-.bottom-status .dot {
-  width: 0.42em;
-  height: 0.42em;
-  border-radius: 50%;
-  background: #7ae2be;
-  box-shadow: 0 0 0.6em rgba(122, 226, 190, 0.95);
-  animation: status-pulse 6s ease-in-out infinite;
-}
-
-.bottom-status.warning {
+.action-notice {
+  position: absolute;
+  top: 100%;
+  right: 0;
   color: #ffd394;
-  letter-spacing: 0.06em;
-}
-
-.bottom-status.warning .dot {
-  background: #ffba66;
-  box-shadow: 0 0 0.7em rgba(255, 186, 102, 0.95);
+  font-size: 0.82em;
 }
 
 /* ================= 5. 设备配对 / 连接状态展台 ================= */
@@ -875,21 +818,8 @@ dialog.date-dialog::backdrop {
   }
 }
 
-@keyframes status-pulse {
-  0%,
-  100% {
-    opacity: 0.78;
-    transform: scale(0.95);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .exhibit::before,
-  .bottom-status .dot {
+  .exhibit::before {
     animation: none;
   }
   *,

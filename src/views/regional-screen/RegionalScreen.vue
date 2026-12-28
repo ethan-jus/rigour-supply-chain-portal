@@ -34,6 +34,7 @@
           <Calendar /><span>{{ formatRange(display) }}</span>
         </button>
       </nav>
+      <span v-if="display && notice" class="action-notice" role="status">{{ notice }}</span>
     </header>
 
     <section class="hero-crown">
@@ -62,11 +63,11 @@
         "
         :unreported="
           i === 1 && display.orderCoverage === 'UNLINKED'
-            ? '订货编码或区域待核对'
+            ? '暂无数据'
             : i !== 0
               ? ''
               : !display.observedAt
-                ? '等待企微完整同步'
+                ? '暂无数据'
                 : ''
         "
         :unit="metric.unit"
@@ -96,28 +97,9 @@
     </div>
 
     <footer v-if="display" class="bottom-strip">
-      <div class="bottom-legend" aria-hidden="true">
-        <span
-          v-for="metric in metrics"
-          :key="metric.title"
-          class="legend-item"
-          :style="{ '--sw': metric.swatch }"
-        >
-          <i class="legend-swatch"></i>{{ metric.title }}
-        </span>
-      </div>
-      <div v-if="leaders.some((row) => row.length)" class="bottom-center" aria-hidden="true">
-        <span class="top1-chip">TOP 1</span>
-        <span>各指标领先经营区</span>
-      </div>
-      <div
-        class="status bottom-status"
-        role="status"
-        :class="{ warning: notice || display.partial }"
-      >
-        <span class="dot" aria-hidden="true"></span>
-        <span>{{ status }}</span>
-      </div>
+      <span class="bottom-status">{{
+        example ? '示例数据' : '数据更新于 ' + syncTime(display.syncedAt)
+      }}</span>
     </footer>
 
     <DateRange v-if="calendar && display" :dates="display" @cancel="close" @apply="apply" />
@@ -146,14 +128,12 @@ const metrics: {
   title: string
   subtitle: string
   unit: string
-  swatch: string
   palette: ChartPalette
 }[] = [
   {
     title: '企微客户',
     subtitle: 'WECOM CUSTOMERS',
     unit: '人',
-    swatch: '#82e8c4',
     palette: {
       accentBright: '#9ef8d8',
       accentMid: 'rgba(82, 212, 168, 0.78)',
@@ -180,7 +160,6 @@ const metrics: {
     title: '合作门店',
     subtitle: 'ACTIVE STORES',
     unit: '家',
-    swatch: '#88d6fa',
     palette: {
       accentBright: '#a8e4ff',
       accentMid: 'rgba(88, 192, 242, 0.78)',
@@ -207,7 +186,6 @@ const metrics: {
     title: '销售额',
     subtitle: 'SALES REVENUE',
     unit: '万元',
-    swatch: '#f8d27c',
     palette: {
       accentBright: '#ffe8a8',
       accentMid: 'rgba(242, 194, 96, 0.82)',
@@ -234,7 +212,6 @@ const metrics: {
     title: '回款额',
     subtitle: 'CASH COLLECTION',
     unit: '万元',
-    swatch: '#f2a280',
     palette: {
       accentBright: '#ffc6a8',
       accentMid: 'rgba(236, 146, 106, 0.78)',
@@ -312,23 +289,6 @@ const leaders = computed(() =>
   current.value.period === 'all' ? [] : (display.value?.leaders ?? []),
 )
 
-const status = computed(() => {
-  if (!display.value) return ''
-  if (notice.value) return notice.value
-  if (props.example) return '示例数据'
-  const { partial, syncedAt, peopleCoverage, observedAt } = display.value
-  const updated = (partial ? '部分数据 · ' : '数据截至 ') + syncTime(syncedAt)
-  const warnings = []
-  if (observedAt) warnings.push('企微核对 ' + syncTime(observedAt))
-  if (peopleCoverage === 'PARTIAL')
-    warnings.push(
-      '仅含已匹配销售 ' + display.value.matchedSales + '/' + display.value.totalSales + ' 人',
-    )
-  if (display.value.orderCoverage === 'PARTIAL') warnings.push('部分订货编码或区域待核对')
-  if (warnings.length) return warnings.join(' · ') + ' · ' + updated
-  return updated
-})
-
 let controller: AbortController | undefined
 let timer: number | undefined
 let expires: number | undefined
@@ -398,7 +358,7 @@ async function load(selected: Selection) {
     }
   } catch {
     if (controller !== request) return
-    notice.value = '连接中断 · 正在重试'
+    notice.value = ''
     pending.value = '连接中断 · 正在重试'
     pairCode.value = ''
     delay = Math.min(30000, 3000 * 2 ** Math.min(retry++, 4))

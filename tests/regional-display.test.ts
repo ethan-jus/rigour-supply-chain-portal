@@ -160,7 +160,7 @@ describe('区域公共大屏', () => {
     expect(screen.text().match(/负责人一/g)).toHaveLength(1)
     expect(charts[1].attributes('data-unit')).toBe('家')
     expect(charts[1].attributes('data-subtitle')).toBe('ACTIVE STORES')
-    expect(screen.findAll('.legend-item')[1].text()).toBe('合作门店')
+    expect(screen.get('footer').text()).toBe('数据更新于 12-22 10:15')
     expect(charts[0].attributes('data-max')).toBe('2000')
     expect(charts[3].attributes('data-step')).toBe('60')
     // 顶部移除冗余「自定义」Tab：4 个预设按钮 + 1 个日期区间按钮
@@ -199,20 +199,20 @@ describe('区域公共大屏', () => {
     expect(screen.findAll('.chart').every((c) => c.attributes('data-region') === '西北')).toBe(true)
     expect(screen.get('.chart').attributes('data-subtitle')).toBe('WECOM CUSTOMERS')
     expect(screen.get('.chart').attributes('data-coverage')).toBe('PARTIAL')
-    expect(screen.get('.bottom-status').text()).toContain('仅含已匹配销售 70/80 人')
+    expect(screen.get('footer').text()).toBe('数据更新于 12-22 10:15')
     expect(captions[0].name).toBe('西北战区')
     screen.unmount()
   })
 
-  it('合作门店未归区或缺编码时提示待核对', async () => {
+  it('合作门店缺数据时不在大屏展示内部核对信息', async () => {
     for (const orderCoverage of ['PARTIAL', 'UNLINKED'] as const) {
       const screen = render(async () => ({ ...ready, orderCoverage, partial: true }))
       await vi.advanceTimersByTimeAsync(0)
       const second = screen.findAll('.chart')[1]
       expect(second.attributes('data-coverage')).toBe(orderCoverage)
-      if (orderCoverage === 'PARTIAL')
-        expect(screen.get('.bottom-status').text()).toContain('部分订货编码或区域待核对')
-      else expect(second.attributes('data-empty')).toBe('订货编码或区域待核对')
+      expect(screen.get('footer').text()).toBe('数据更新于 12-22 10:15')
+      expect(screen.text()).not.toContain('待核对')
+      if (orderCoverage === 'UNLINKED') expect(second.attributes('data-empty')).toBe('暂无数据')
       screen.unmount()
     }
   })
@@ -225,7 +225,7 @@ describe('区域公共大屏', () => {
     }))
     await vi.advanceTimersByTimeAsync(0)
     expect(screen.find('.chart').attributes('data-leaders')).toBe('1')
-    expect(screen.text()).toContain('TOP 1')
+    expect(screen.get('footer').text()).toBe('数据更新于 12-22 10:15')
     await screen.findAll('nav button')[3].trigger('click')
     await vi.advanceTimersByTimeAsync(0)
     expect(screen.find('.chart').attributes('data-leaders')).toBe('')
@@ -240,7 +240,7 @@ describe('区域公共大屏', () => {
       .mockRejectedValue(new Error('offline'))
     const screen = render(read)
     await vi.advanceTimersByTimeAsync(30000)
-    expect(screen.text()).toContain('正在重试')
+    expect(screen.get('footer').text()).toBe('数据更新于 12-22 10:15')
     expect(screen.findAll('.chart')).toHaveLength(4)
     await vi.advanceTimersByTimeAsync(90001)
     expect(screen.findAll('.chart')).toHaveLength(0)
