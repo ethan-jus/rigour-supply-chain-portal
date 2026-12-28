@@ -64,6 +64,7 @@ export const exampleDisplay: Reader = async (s) => {
   const scaled = rawRows.map((row, i) => scaleRow(row, i < 2))
   return {
     state: 'READY',
+    storeCoverage: 'READY',
     ...range,
     captions: ['一', '二', '三', '四', '五'].map((n, i) => ({
       name: '经营' + n + '区',

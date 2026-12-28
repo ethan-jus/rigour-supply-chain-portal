@@ -77,11 +77,13 @@
           </el-select>
         </div>
         <p>已归组 {{ used.size }} / {{ Object.keys(data.directory.cities).length }} 个城市</p>
+        <p v-if="pending.length">合并部门的城市在同一战区时，可留空按部门汇总，不拆分到单城。</p>
         <div class="group" v-for="m in pending" :key="m.id">
           <span>{{ m.name }} · {{ m.department }}</span>
           <el-select
             v-model="assignments[m.id]"
-            placeholder="确认归属城市"
+            :placeholder="sameGroup(m) ? '按合并部门汇总' : '确认归属城市'"
+            :clearable="sameGroup(m)"
             :aria-label="m.name + '的城市'"
           >
             <el-option
@@ -104,11 +106,18 @@
             <strong>{{ format(data.counts.national) }}</strong>
           </div>
           <div>
+            <h2>全国建联门店</h2>
+            <strong>{{ formatStores(data.counts.stores?.national) }}</strong>
+          </div>
+          <div>
             <p>
               按添加时间去重 · {{ from || '首次添加' }} 至 {{ to }} · 已同步
               {{ Object.keys(data.counts.sales).length }} / {{ data.directory.members.length }} 人
             </p>
-            <p>各层分别去重。同一客户由多人跟进，在共同范围内只计一次。</p>
+            <p>各层分别去重。建联门店按企微添加时间和当前有效关联统计，同店多人只算一家。</p>
+            <p v-if="data.counts.stores?.unlinkedCustomers" role="status">
+              {{ data.counts.stores.unlinkedCustomers }} 位客户尚未关联有效门店，未计入建联门店。
+            </p>
             <small v-if="data.counts.observedAt"
               >最早全量核对
               {{
@@ -127,24 +136,39 @@
           <section v-for="(g, i) in data.plan.groups" :key="g.name">
             <h3>{{ g.name }}</h3>
             <span>负责人 · {{ g.leader }}</span>
-            <strong>{{ format(data.counts.groups[i]) }}</strong>
+            <strong>{{ summary('groups', i) }}</strong>
             <div class="dept" v-for="dep in parents(g)" :key="dep">
               {{ data.directory.departments[dep] }}（含下级）
-              <b>{{ format(data.counts.departments[dep]) }}</b>
+              <b>{{ summary('departments', dep) }}</b>
             </div>
+            <details v-for="dep in combinedDepts(g)" :key="'dept:' + dep">
+              <summary>
+                {{ data.directory.departments[dep] }}（未拆分）
+                <b>{{ summary('cities', 'dept:' + dep) }}</b>
+              </summary>
+              <div
+                v-for="m in combined.filter((m) => m.departmentId === dep)"
+                :key="m.id"
+                class="seller"
+              >
+                <span>{{ m.name }}</span
+                ><span>{{ summary('sales', m.id) }}</span>
+              </div>
+            </details>
             <details v-for="code in g.cities" :key="code">
               <summary>
-                {{ data.directory.cities[code] }} <b>{{ format(data.counts.cities[code]) }}</b>
+                {{ data.directory.cities[code] }}
+                <b>{{ combinedCities.has(code) ? '合并统计' : summary('cities', code) }}</b>
               </summary>
               <div v-for="m in members(code)" :key="m.id" class="seller">
                 <span>{{ m.name }}</span
-                ><span>{{ format(data.counts.sales[m.id]) }}</span>
+                ><span>{{ summary('sales', m.id) }}</span>
               </div>
-              <small v-if="!members(code).length">暂无在岗销售</small>
+              <small v-if="!members(code).length && !combinedCities.has(code)">暂无在岗销售</small>
             </details>
           </section>
         </div>
-        <p>展开城市查看各销售的去重人数。大屏仅展示大区对比和负责人。</p>
+        <p>展开城市查看各销售的去重人数和门店数。大屏仅展示大区对比和负责人。</p>
       </template>
       <section v-else>
         <h2>等待确认经营大区</h2>
@@ -188,6 +212,14 @@ interface Report {
     unmatched: string[]
   }
   counts: {
+    stores?: {
+      national: number | null
+      unlinkedCustomers: number | null
+      sales: Record<string, number>
+      cities: Record<string, number>
+      departments: Record<string, number>
+      groups: Record<string, number>
+    } | null
     national: number | null
     observedAt: number | null
     sales: Record<string, number>
@@ -297,11 +329,37 @@ const busy = ref(false),
 const draft = ref<Group[]>([]),
   assignments = ref<Record<string, string>>({})
 const format = (n?: number | null) => (n == null ? '待同步' : n.toLocaleString('zh-CN') + ' 人')
+const formatStores = (n?: number | null) =>
+  n == null ? '待同步' : n.toLocaleString('zh-CN') + ' 家'
+function summary(level: 'cities' | 'groups' | 'departments' | 'sales', key: string | number) {
+  const counts = data.value!.counts
+  const people = counts[level][key]
+  const stores = counts.stores?.[level][key]
+  return people == null || stores == null
+    ? format(people)
+    : format(people) + ' · ' + formatStores(stores)
+}
 function members(code: string) {
   const report = data.value!
   return report.directory.members.filter((m) => (m.city ?? report.plan.assignments[m.id]) === code)
 }
 const pending = computed(() => data.value?.directory.members.filter((m) => !m.city) ?? [])
+const combined = computed(() => pending.value.filter((m) => !data.value!.plan.assignments[m.id]))
+const combinedCities = computed(() => new Set(combined.value.flatMap((m) => m.options)))
+function combinedDepts(g: Group) {
+  return [
+    ...new Set(
+      combined.value
+        .filter((m) => m.options.every((c) => g.cities.includes(c)))
+        .map((m) => m.departmentId),
+    ),
+  ]
+}
+function sameGroup(m: Member) {
+  return (
+    m.options.length > 1 && draft.value.some((g) => m.options.every((c) => g.cities.includes(c)))
+  )
+}
 const used = computed(() => new Set(draft.value.flatMap((g) => g.cities)))
 const valid = computed(
   () =>
@@ -313,7 +371,10 @@ const valid = computed(
     draft.value.every((g) => g.name.trim() && g.leader && g.cities.length) &&
     new Set(draft.value.map((g) => g.name.trim())).size === 5 &&
     used.value.size === Object.keys(data.value.directory.cities).length &&
-    pending.value.every((m) => m.options.includes(assignments.value[m.id])),
+    pending.value.every(
+      (m) =>
+        m.options.includes(assignments.value[m.id]) || (!assignments.value[m.id] && sameGroup(m)),
+    ),
 )
 function edit() {
   hint.value = ''
@@ -364,7 +425,9 @@ async function save() {
       {
         revision: data.value!.plan.revision,
         groups: draft.value.map((g) => ({ ...g, leader: g.leader.trim(), name: g.name.trim() })),
-        assignments: assignments.value,
+        assignments: Object.fromEntries(
+          Object.entries(assignments.value).filter(([, code]) => !!code),
+        ),
       },
       { errorFeedback: 'inline' },
     )

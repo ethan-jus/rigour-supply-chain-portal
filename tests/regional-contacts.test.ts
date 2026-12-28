@@ -117,3 +117,41 @@ it('加载分组自动加入父部门的子城市，并保留双负责人', asyn
   expect(page.get('form .el-button--primary').attributes('disabled')).toBeDefined()
   page.unmount()
 })
+
+it('同战区合并部门可不选单城，门店和人数分别显示', async () => {
+  api.hasPermission.mockReturnValue(true)
+  api.get.mockResolvedValue({
+    ...report,
+    plan: {
+      ...report.plan,
+      groups: groups.map((g, i) => (i === 4 ? { ...g, cities: [...g.cities, '610105'] } : g)),
+    },
+    directory: {
+      ...report.directory,
+      cities: { ...report.directory.cities, 610105: '中山' },
+      departments: { ...report.directory.departments, 11: '深圳/中山' },
+      members: [{ ...report.directory.members[0], city: null, options: ['610104', '610105'] }],
+    },
+    counts: {
+      ...report.counts,
+      cities: { 'dept:11': 2 },
+      stores: {
+        national: 1,
+        unlinkedCustomers: 1,
+        departments: {},
+        cities: { 'dept:11': 1 },
+        sales: { 7: 1 },
+        groups: { 4: 1 },
+      },
+    },
+  })
+  const page = render()
+  await flushPromises()
+  expect(page.text()).toContain('深圳/中山（未拆分）')
+  expect(page.text()).toContain('2 人 · 1 家')
+  expect(page.text()).toContain('1 位客户尚未关联')
+  expect(page.text()).toContain('合并统计')
+  await page.get('header .el-button--primary').trigger('click')
+  expect(page.get('button[type=submit]').attributes('disabled')).toBeUndefined()
+  page.unmount()
+})

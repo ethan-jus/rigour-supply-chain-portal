@@ -37,12 +37,17 @@
     </header>
 
     <section class="hero-crown">
-      <div class="hero-kicker" aria-hidden="true">
-        <i></i>
-        <span>RIGOUR SUPPLY CHAIN · REGIONAL BENCHMARK</span>
-        <i class="r"></i>
+      <h1>五大战区经营对比</h1>
+      <div v-if="display" class="region-owners" role="list" aria-label="战区负责人">
+        <span
+          v-for="c in display.captions"
+          :key="c.name"
+          role="listitem"
+          :title="c.name + ' · ' + c.leader + ' · ' + c.cities.join('、')"
+        >
+          <b>{{ c.name }}</b> {{ c.leader }}
+        </span>
       </div>
-      <h1>五大经营区对比</h1>
     </section>
 
     <section v-if="display" class="plots stages-grid">
@@ -53,10 +58,20 @@
         :captions="display.captions"
         :subtitle="
           i === 0 && display.observedAt
-            ? '按添加时间 · 核对 ' + syncTime(display.observedAt)
+            ? display.storeCoverage === 'PARTIAL'
+              ? '仅统计已关联门店'
+              : '企微添加 · 核对 ' + syncTime(display.observedAt)
             : metric.subtitle
         "
-        :unreported="i === 0 && !display.observedAt"
+        :unreported="
+          i !== 0
+            ? ''
+            : !display.observedAt
+              ? '等待企微完整同步'
+              : display.storeCoverage === 'UNLINKED'
+                ? '企微客户待关联门店'
+                : ''
+        "
         :unit="metric.unit"
         :palette="metric.palette"
         :values="display.heights[i]"
@@ -133,9 +148,9 @@ const metrics: {
   palette: ChartPalette
 }[] = [
   {
-    title: '新增企微客户',
-    subtitle: '按所选时段去重',
-    unit: '人',
+    title: '建联门店',
+    subtitle: '按企微添加时间去重',
+    unit: '家',
     swatch: '#82e8c4',
     palette: {
       accentBright: '#9ef8d8',

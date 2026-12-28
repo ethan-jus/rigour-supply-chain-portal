@@ -20,7 +20,7 @@
       </div>
     </div>
     <div class="chart-body">
-      <span v-if="unreported" class="no-report">等待企微完整同步</span>
+      <span v-if="unreported" class="no-report">{{ unreported }}</span>
       <div
         ref="plot"
         class="plot"
@@ -36,9 +36,6 @@
         :class="{ 'is-leader': leaders.includes(i) }"
       >
         <span :class="{ compact: area.length > 5 }">{{ area }}</span>
-        <small class="area-owner" :title="captions[i].cities.join('、')">{{
-          captions[i].leader
-        }}</small>
         <small v-if="values[i] === null" class="area-missing"> —</small>
       </span>
     </div>
@@ -80,7 +77,7 @@ const props = defineProps<{
   subtitle: string
   unit: string
   values: (number | null)[]
-  unreported: boolean
+  unreported: string
   leaders: number[]
   axisMax?: number
   axisStep?: number

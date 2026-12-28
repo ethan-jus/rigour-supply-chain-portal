@@ -21,6 +21,7 @@ vi.mock('@/views/regional-screen/ColumnChart.vue', () => ({
 
 const ready: DisplayData = {
   state: 'READY',
+  storeCoverage: 'READY',
   captions: ['一', '二', '三', '四', '五'].map((n) => ({
     name: n + '组',
     leader: '负责人' + n,
@@ -77,7 +78,7 @@ describe('区域公共大屏', () => {
     vi.stubGlobal('fetch', mock)
     await expect(readDisplay({ period: 'month' }, new AbortController().signal)).rejects.toThrow()
     expect(mock).toHaveBeenCalledWith(
-      '/api/v1/analytics/regional-display?period=month',
+      '/api/v1/analytics/regional-display?period=month&metric=stores',
       expect.objectContaining({ credentials: 'same-origin', cache: 'no-store', redirect: 'error' }),
     )
   })
@@ -139,8 +140,10 @@ describe('区域公共大屏', () => {
     const charts = screen.findAll('.chart')
     expect(charts).toHaveLength(4)
     expect(charts[1].text()).toBe('合作客户')
-    expect(charts[0].attributes('data-unit')).toBe('人')
-    expect(charts[0].text()).toContain('企微客户')
+    expect(charts[0].attributes('data-unit')).toBe('家')
+    expect(charts[0].text()).toBe('建联门店')
+    expect(screen.findAll('.region-owners span')).toHaveLength(5)
+    expect(screen.text().match(/负责人一/g)).toHaveLength(1)
     expect(charts[1].attributes('data-unit')).toBe('户')
     expect(screen.findAll('.legend-item')[1].text()).toBe('合作客户')
     expect(charts[0].attributes('data-max')).toBe('2000')

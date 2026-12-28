@@ -258,34 +258,39 @@ p {
   z-index: 4;
 }
 
-.hero-kicker {
-  display: inline-flex;
+.region-owners {
+  display: flex;
   align-items: center;
-  gap: 0.9em;
-  margin-bottom: 0.34em;
+  justify-content: center;
+  margin-top: 0.65em;
+  font-size: 1em;
+  line-height: 1.3;
+  color: #fcf5e0;
+  text-shadow: 0 1px 5px #03140e;
+  pointer-events: auto;
+  max-width: 100%;
 }
 
-.hero-kicker i {
-  width: 3.8em;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(248, 216, 152, 0.82));
+.region-owners span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 1.2em;
 }
 
-.hero-kicker i.r {
-  background: linear-gradient(90deg, rgba(248, 216, 152, 0.82), transparent);
+.region-owners span + span {
+  border-left: 1px solid #ecdaac66;
 }
 
-.hero-kicker span {
-  font-size: 0.74em;
-  font-weight: 600;
-  letter-spacing: 0.34em;
-  padding-left: 0.34em;
-  color: rgba(250, 228, 176, 0.92);
-  text-shadow: 0 0.08em 0.32em rgba(0, 0, 0, 0.88);
+.region-owners b {
+  font-weight: 500;
+  color: #bcd7c8;
+  margin-right: 0.35em;
 }
 
 .hero-crown h1 {
-  font-size: 3.48em;
+  font-size: 2.96em;
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: 0.24em;
@@ -461,15 +466,6 @@ p {
 
 .area-label .compact {
   font-size: 0.72em;
-}
-.area-owner {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  font-size: 0.76em;
-  color: #bfcec9;
-  font-weight: 450;
 }
 .area-label {
   min-width: 0;
@@ -948,6 +944,13 @@ dialog.date-dialog::backdrop {
     gap: 0.35em;
     border-radius: 1.2em;
     padding: 0.5em;
+  }
+  .region-owners {
+    flex-wrap: wrap;
+    gap: 0.65em 0;
+  }
+  .region-owners span + span {
+    border: none;
   }
   .hero-crown {
     position: relative;
