@@ -1,0 +1,109 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { expect, it, vi } from 'vitest'
+import RegionalContacts from '@/views/supply-chain/bi/components/RegionalContacts.vue'
+import ElementPlus from 'element-plus'
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), hasPermission: vi.fn() }))
+vi.mock('@/api/core/client', () => ({ apiClient: api }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => api }))
+const groups = ['甲', '乙', '丙', '丁', '戊'].map((name, i) => ({
+  name: name + '组',
+  leader: '示例' + name,
+  cities: [String(610100 + i)],
+}))
+const report = {
+  configured: true,
+  plan: { revision: 1, groups, assignments: {} },
+  directory: {
+    cities: { 610100: '西安', 610101: '南京', 610102: '杭州', 610103: '武汉', 610104: '深圳' },
+    parents: {},
+    departments: { 2: '西安战区' },
+    unmatched: [],
+    members: [
+      {
+        id: '7',
+        path: ['1', '2'],
+        name: '销售小林',
+        department: '西安',
+        city: '610100',
+        options: ['610100'],
+      },
+    ],
+  },
+  counts: {
+    national: 3,
+    departments: { 2: 3 },
+    sales: { 7: 2 },
+    cities: { 610100: 2 },
+    groups: { 0: 2, 1: 2, 2: 0, 3: 0, 4: 0 },
+  },
+}
+function render() {
+  return mount(RegionalContacts, { global: { plugins: [ElementPlus] } })
+}
+it('全国取独立去重结果，展开城市展示销售，读权限不允许改组', async () => {
+  api.get.mockResolvedValue(report)
+  api.hasPermission.mockReturnValue(false)
+  const page = render()
+  await flushPromises()
+  expect(page.get('.summary strong').text()).toBe('3 人')
+  expect(page.findAll('.cards section')).toHaveLength(5)
+  expect(page.get('.cards section').text()).toContain('示例甲')
+  expect(page.get('.seller').text()).toContain('销售小林2 人')
+  expect(page.text()).toContain('0 人')
+  expect(page.text()).not.toContain('设置经营大区')
+  expect(page.findAll('input[type=number]')).toHaveLength(0)
+  page.unmount()
+})
+it('空覆盖不作零，配置只提交分组和版本，不提交人数', async () => {
+  api.hasPermission.mockReturnValue(true)
+  api.get.mockResolvedValue({
+    ...report,
+    counts: { departments: {}, sales: {}, cities: {}, groups: {}, national: null },
+  })
+  api.post.mockResolvedValue(false)
+  const page = render()
+  await flushPromises()
+  expect(page.get('.summary strong').text()).toBe('待同步')
+  await page.get('header .el-button--primary').trigger('click')
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledWith(
+    '/analytics/supply/dashboard/regional-reach',
+    report.plan,
+    expect.anything(),
+  )
+  expect(page.text()).toContain('分组或组织已变化')
+  page.unmount()
+})
+it('加载分组自动加入父部门的子城市，并保留双负责人', async () => {
+  api.get.mockResolvedValue({
+    ...report,
+    directory: {
+      ...report.directory,
+      cities: { ...report.directory.cities, 620100: '兰州' },
+      parents: { 620100: '610100' },
+    },
+  })
+  api.hasPermission.mockReturnValue(true)
+  const page = render()
+  await flushPromises()
+  await page.get('header .el-button--primary').trigger('click')
+  const input = page.get('input[type=file]')
+  const rows = groups.map((g, i) => ({
+    ...g,
+    leader: i === 2 ? '甲、乙' : g.leader,
+    cities: [Object.values(report.directory.cities)[i]],
+  }))
+  Object.defineProperty(input.element, 'files', {
+    value: [{ text: async () => JSON.stringify(rows) }],
+  })
+  await input.trigger('change')
+  await flushPromises()
+  expect(page.text()).toContain('随父部门纳入 · 兰州')
+  await page.get('form').trigger('submit')
+  await flushPromises()
+  const submitted = api.post.mock.calls.at(-1)![1]
+  expect(submitted.groups[0].cities).toEqual(['610100', '620100'])
+  expect(submitted.groups[2].leader).toEqual('甲、乙')
+  page.unmount()
+})

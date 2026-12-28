@@ -1,5 +1,6 @@
 <template>
-  <el-alert v-if="filterError" type="error" :closable="false">
+  <RegionalContacts v-if="section === 'overview' && route.query.panel === 'regional-contacts'" />
+  <el-alert v-else-if="filterError" type="error" :closable="false">
     {{ filterError }} <el-button link @click="scope.load">重试</el-button>
   </el-alert>
   <div v-else-if="!directory" class="bi-boot-skeleton" role="status" aria-label="正在读取部门范围">
@@ -36,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { SupplyDashboardQuery } from '@/api/core/bi'
 import { businessDate } from '@/utils/business-date'
@@ -44,6 +45,7 @@ import BiMeetingPresentation from './components/BiMeetingPresentation.vue'
 import BiSalesMeetingPresentation from './components/BiSalesMeetingPresentation.vue'
 
 import { provideDashboardFilters } from './department-filters'
+const RegionalContacts = defineAsyncComponent(() => import('./components/RegionalContacts.vue'))
 const scope = provideDashboardFilters()
 const { options: directory, error: filterError } = scope
 const route = useRoute()

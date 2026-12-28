@@ -34,6 +34,7 @@
               />
             </div>
             <div class="toolbar-actions">
+              <RegionalDevices v-if="allowDeviceManagement && !cityContext" />
               <button
                 class="icon-button"
                 aria-label="刷新经营数据"
@@ -639,6 +640,7 @@
 </template>
 
 <script setup lang="ts">
+import RegionalDevices from './RegionalDevices.vue'
 import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowRight, FullScreen, Refresh } from '@element-plus/icons-vue'
 import { getOperatingOverviewRanking, type OverviewRankingKind, type SupplyDashboardProductSalesItem } from '@/api/core/bi'
@@ -680,6 +682,7 @@ const props = defineProps<{
   loading: boolean
   error: string
   initialPage?: number
+  allowDeviceManagement?: boolean
   cityContext?: { code: string; name: string; options: { code: string; name: string }[] }
 }>()
 const emit = defineEmits<{

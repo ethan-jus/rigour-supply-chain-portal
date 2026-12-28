@@ -94,7 +94,7 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     build: {
-      rollupOptions: { input: { console: 'index.html', salesDownload: 'sales-download/index.html' } },
+      rollupOptions: { input: { console: 'index.html', salesDownload: 'sales-download/index.html', regionalScreen: 'regional-screen/index.html' } },
       sourcemap: false,
       chunkSizeWarningLimit: 800,
     },

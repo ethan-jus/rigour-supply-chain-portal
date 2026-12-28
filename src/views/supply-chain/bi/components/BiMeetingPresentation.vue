@@ -23,6 +23,7 @@
       @report="openCityReport" />
     <BiOverviewBoard
       v-else-if="embedded"
+      :allow-device-management="globalGovernance"
       :snapshot="snapshot"
       :year="year"
       :selected-month="overviewMonth"
@@ -73,6 +74,7 @@ import { cityMeetingRows, citySelectionOptions } from '../city-meeting-model'
 
 import { useDashboardFilters } from '../department-filters'
 const scope = useDashboardFilters()
+const globalGovernance = ref(false)
 const props = defineProps<{
   query: SupplyDashboardQuery
   scopeLabel: string
@@ -289,6 +291,7 @@ async function loadOperatingOverview(
   cacheBypass: boolean,
 ) {
   const controller = new AbortController()
+  globalGovernance.value = false
   overviewRequest = controller
   const feedback = { cacheBypass, signal: controller.signal }
   try {
@@ -300,6 +303,7 @@ async function loadOperatingOverview(
       getSupplyDashboardOverview(query, feedback, 'OPERATING'),
     ])
     if (request !== sequence) return
+    globalGovernance.value = access.globalGovernance
     snapshot.value = { current, previous: null, query, previousQuery: previousQuery || {}, cacheBypass, trust: null }
     loading.value = false
 
