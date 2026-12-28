@@ -77,7 +77,7 @@ const props = defineProps<{
   title: string
   subtitle: string
   unit: string
-  storeCoverage?: DisplayData['storeCoverage']
+  storeCoverage?: DisplayData['peopleCoverage'] | DisplayData['orderCoverage']
   values: (number | null)[]
   unreported: string
   leaders: number[]

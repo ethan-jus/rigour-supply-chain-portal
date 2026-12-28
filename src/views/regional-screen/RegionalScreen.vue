@@ -58,7 +58,7 @@
         :captions="labels"
         :subtitle="metric.subtitle"
         :store-coverage="
-          i === 0 ? display.storeCoverage : i === 1 ? display.orderCoverage : undefined
+          i === 0 ? display.peopleCoverage : i === 1 ? display.orderCoverage : undefined
         "
         :unreported="
           i === 1 && display.orderCoverage === 'UNLINKED'
@@ -67,9 +67,7 @@
               ? ''
               : !display.observedAt
                 ? '等待企微完整同步'
-                : display.storeCoverage === 'UNLINKED'
-                  ? '企微客户待关联门店'
-                  : ''
+                : ''
         "
         :unit="metric.unit"
         :palette="metric.palette"
@@ -147,9 +145,9 @@ const metrics: {
   palette: ChartPalette
 }[] = [
   {
-    title: '建联门店',
-    subtitle: 'CONNECTED STORES',
-    unit: '家',
+    title: '企微客户',
+    subtitle: 'WECOM CUSTOMERS',
+    unit: '人',
     swatch: '#82e8c4',
     palette: {
       accentBright: '#9ef8d8',
@@ -278,13 +276,17 @@ const status = computed(() => {
   if (!display.value) return ''
   if (notice.value) return notice.value
   if (props.example) return '示例数据'
-  const { partial, syncedAt, storeCoverage, observedAt } = display.value
+  const { partial, syncedAt, peopleCoverage, observedAt } = display.value
   const updated = (partial ? '部分数据 · ' : '数据截至 ') + syncTime(syncedAt)
   const warnings = []
-  if (storeCoverage === 'PARTIAL') warnings.push('仅统计已关联门店')
+  if (observedAt) warnings.push('企微核对 ' + syncTime(observedAt))
+  if (peopleCoverage === 'PARTIAL')
+    warnings.push(
+      '仅含已匹配销售 ' + display.value.matchedSales + '/' + display.value.totalSales + ' 人',
+    )
   if (display.value.orderCoverage === 'PARTIAL') warnings.push('部分订货编码或区域待核对')
   if (warnings.length) return warnings.join(' · ') + ' · ' + updated
-  return observedAt ? '企微核对 ' + syncTime(observedAt) + ' · ' + updated : updated
+  return updated
 })
 
 let controller: AbortController | undefined

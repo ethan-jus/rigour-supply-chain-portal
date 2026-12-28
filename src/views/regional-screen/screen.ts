@@ -34,7 +34,9 @@ export interface DisplayData extends WindowDates {
   captions: Caption[]
   observedAt: string | null
   orderCoverage: 'READY' | 'PARTIAL' | 'UNLINKED'
-  storeCoverage: 'READY' | 'WAITING' | 'PARTIAL' | 'UNLINKED'
+  matchedSales: number
+  totalSales: number
+  peopleCoverage: 'READY' | 'WAITING' | 'PARTIAL'
   leaders?: number[][]
   axisMax?: number[]
   axisStep?: number[]
@@ -151,7 +153,7 @@ function validAxisBounds(axisMax: unknown, axisStep: unknown): boolean {
 }
 
 export const readDisplay: Reader = async (selection, signal) => {
-  const query = new URLSearchParams({ ...selection, metric: 'stores-v2' })
+  const query = new URLSearchParams({ ...selection, metric: 'people-v3' })
   const res = await fetch('/api/v1/analytics/regional-display?' + query, {
     signal,
     cache: 'no-store',
@@ -176,7 +178,12 @@ export const readDisplay: Reader = async (selection, signal) => {
         (c) =>
           typeof c.name === 'string' && typeof c.leader === 'string' && Array.isArray(c.cities),
       ) ||
-      !['READY', 'WAITING', 'PARTIAL', 'UNLINKED'].includes(data.storeCoverage) ||
+      !['READY', 'WAITING', 'PARTIAL'].includes(data.peopleCoverage) ||
+      !Number.isInteger(data.matchedSales) ||
+      !Number.isInteger(data.totalSales) ||
+      data.matchedSales < 0 ||
+      data.matchedSales > data.totalSales ||
+      (data.peopleCoverage === 'WAITING') !== (data.observedAt == null) ||
       !['READY', 'PARTIAL', 'UNLINKED'].includes(data.orderCoverage) ||
       (data.observedAt != null && !Number.isFinite(Date.parse(data.observedAt))) ||
       data.heights?.length !== 4 ||

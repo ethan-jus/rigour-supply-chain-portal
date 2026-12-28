@@ -102,10 +102,10 @@
       <template v-else-if="data.configured">
         <section class="summary">
           <div>
-            <h2>全国新增企微客户</h2>
+            <h2>全国企微客户</h2>
             <strong>{{ format(data.counts.national) }}</strong>
           </div>
-          <div>
+          <div v-if="data.counts.stores">
             <h2>全国建联门店</h2>
             <strong>{{ formatStores(data.counts.stores?.national) }}</strong>
           </div>
@@ -114,14 +114,27 @@
               按添加时间去重 · {{ from || '首次添加' }} 至 {{ to }} · 已同步
               {{ Object.keys(data.counts.sales).length }} / {{ data.directory.members.length }} 人
             </p>
-            <p>
+            <p v-if="data.counts.stores">
               人数按期内添加去重。建联门店按当前有效关联取历史首次企微添加时间，同店多人只算一家，再次添加不计新增。
+            </p>
+            <p v-else>
+              按当前可见的企微关系和在岗销售所属 HR
+              部门统计。所选期间内添加的客户在每个范围内各算一次，跨区合计可能大于全国。
+            </p>
+            <p
+              v-if="
+                data.counts.national != null &&
+                Object.keys(data.counts.sales).length < data.directory.members.length
+              "
+              role="status"
+            >
+              仅含已匹配销售，待核销售未计入。五区暂不排名。
             </p>
             <p v-if="data.counts.stores?.unlinkedCustomers" role="status">
               {{ data.counts.stores.unlinkedCustomers }} 位客户尚未关联有效门店，未计入建联门店。
             </p>
             <small v-if="data.counts.observedAt"
-              >最早全量核对
+              >企微核对
               {{
                 new Date(data.counts.observedAt).toLocaleString('zh-CN', {
                   timeZone: 'Asia/Shanghai',
@@ -170,7 +183,7 @@
             </details>
           </section>
         </div>
-        <p>展开城市查看各销售的去重人数和门店数。大屏仅展示大区对比和负责人。</p>
+        <p>展开城市查看各销售的去重人数。大屏仅展示大区对比和负责人。</p>
       </template>
       <section v-else>
         <h2>等待确认经营大区</h2>

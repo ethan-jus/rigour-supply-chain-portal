@@ -32,7 +32,9 @@ vi.mock('@/views/regional-screen/ColumnChart.vue', () => ({
 
 const ready: DisplayData = {
   state: 'READY',
-  storeCoverage: 'READY',
+  peopleCoverage: 'READY',
+  matchedSales: 80,
+  totalSales: 80,
   orderCoverage: 'READY',
   captions: ['一', '二', '三', '四', '五'].map((n) => ({
     name: n + '组',
@@ -90,7 +92,7 @@ describe('区域公共大屏', () => {
     vi.stubGlobal('fetch', mock)
     await expect(readDisplay({ period: 'month' }, new AbortController().signal)).rejects.toThrow()
     expect(mock).toHaveBeenCalledWith(
-      '/api/v1/analytics/regional-display?period=month&metric=stores-v2',
+      '/api/v1/analytics/regional-display?period=month&metric=people-v3',
       expect.objectContaining({ credentials: 'same-origin', cache: 'no-store', redirect: 'error' }),
     )
   })
@@ -152,8 +154,8 @@ describe('区域公共大屏', () => {
     const charts = screen.findAll('.chart')
     expect(charts).toHaveLength(4)
     expect(charts[1].text()).toBe('合作门店')
-    expect(charts[0].attributes('data-unit')).toBe('家')
-    expect(charts[0].text()).toBe('建联门店')
+    expect(charts[0].attributes('data-unit')).toBe('人')
+    expect(charts[0].text()).toBe('企微客户')
     expect(screen.findAll('.region-owners span')).toHaveLength(5)
     expect(screen.text().match(/负责人一/g)).toHaveLength(1)
     expect(charts[1].attributes('data-unit')).toBe('家')
@@ -173,14 +175,15 @@ describe('区域公共大屏', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('恢复建联英文和单位，简称仅用于大屏，保留原名与部分关联提示', async () => {
+  it('企微按人统计，简称仅用于大屏，保留原名与覆盖范围', async () => {
     const captions = ['西北战区', '北方战区', '中部战区', '江浙战区', '粤沪战区'].map(
       (name, i) => ({ ...ready.captions[i], name }),
     )
     const screen = render(async () => ({
       ...ready,
       captions,
-      storeCoverage: 'PARTIAL',
+      peopleCoverage: 'PARTIAL',
+      matchedSales: 70,
       partial: true,
     }))
     await vi.advanceTimersByTimeAsync(0)
@@ -194,9 +197,9 @@ describe('区域公共大屏', () => {
     ])
     expect(screen.get('.region-owners span').attributes('title')).toContain('西北战区')
     expect(screen.findAll('.chart').every((c) => c.attributes('data-region') === '西北')).toBe(true)
-    expect(screen.get('.chart').attributes('data-subtitle')).toBe('CONNECTED STORES')
+    expect(screen.get('.chart').attributes('data-subtitle')).toBe('WECOM CUSTOMERS')
     expect(screen.get('.chart').attributes('data-coverage')).toBe('PARTIAL')
-    expect(screen.get('.bottom-status').text()).toContain('仅统计已关联门店')
+    expect(screen.get('.bottom-status').text()).toContain('仅含已匹配销售 70/80 人')
     expect(captions[0].name).toBe('西北战区')
     screen.unmount()
   })
