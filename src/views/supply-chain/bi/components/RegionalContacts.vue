@@ -171,6 +171,7 @@ interface Member {
   id: string
   name: string
   path: string[]
+  departmentId: string
   department: string
   city: string | null
   options: string[]
@@ -181,6 +182,7 @@ interface Report {
   directory: {
     cities: Record<string, string>
     parents: Record<string, string>
+    parentDepartments: Record<string, string[]>
     departments: Record<string, string>
     members: Member[]
     unmatched: string[]
@@ -209,10 +211,9 @@ function all() {
   void load()
 }
 function parents(group: Group) {
-  const ids = new Set<string>()
-  for (const code of group.cities)
-    for (const m of members(code)) for (const dep of m.path.slice(1)) ids.add(dep)
-  return Array.from(ids)
+  return Object.entries(data.value!.directory.parentDepartments)
+    .filter(([, codes]) => codes.length && codes.every((code) => group.cities.includes(code)))
+    .map(([id]) => id)
 }
 const conflicts = computed(() =>
   draft.value.flatMap((g) =>
@@ -246,16 +247,33 @@ async function importPlan(event: Event) {
       throw new Error()
     const missing = rows.flatMap((g) => g.cities).filter((c) => !Object.values(cities).includes(c))
     const inherited: string[] = []
-    draft.value = rows.map((g) => {
-      const selected = Object.keys(cities).filter((code) => g.cities.includes(cities[code]))
-      for (const [child, parent] of Object.entries(parents)) {
-        if (selected.includes(parent) && !selected.includes(child)) {
-          selected.push(child)
-          inherited.push(cities[child])
+    const assigned = new Map<string, Group>()
+    const next = rows.map((g) => ({
+      name: g.name,
+      leader: g.leader,
+      cities: Object.keys(cities).filter((code) => g.cities.includes(cities[code])),
+    }))
+    for (const group of next)
+      for (const code of group.cities) {
+        if (assigned.has(code)) {
+          hint.value = cities[code] + ' 出现在多个经营大区，请修正后重新导入。'
+          return
         }
+        assigned.set(code, group)
       }
-      return { name: g.name, leader: g.leader, cities: selected }
-    })
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const [child, parent] of Object.entries(parents)) {
+        const group = assigned.get(parent)
+        if (!group || assigned.has(child)) continue
+        group.cities.push(child)
+        assigned.set(child, group)
+        inherited.push(cities[child])
+        changed = true
+      }
+    }
+    draft.value = next
     hint.value = [
       missing.length ? '暂未开通 · ' + missing.join('、') : '',
       inherited.length ? '随父部门纳入 · ' + inherited.join('、') : '',
@@ -389,8 +407,11 @@ onBeforeUnmount(() => clearInterval(timer))
   margin: 6px 0;
   font-size: 13px;
 }
-.dept b {
-  float: right;
+.dept {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
 .reach {
   max-width: 1600px;

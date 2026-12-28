@@ -16,12 +16,14 @@ const report = {
   directory: {
     cities: { 610100: '西安', 610101: '南京', 610102: '杭州', 610103: '武汉', 610104: '深圳' },
     parents: {},
-    departments: { 2: '西安战区' },
+    departments: { 3: '西安战区', 9: '西安一队', 11: '销售组' },
+    parentDepartments: { 3: ['610100'], 9: ['610100'] },
     unmatched: [],
     members: [
       {
         id: '7',
-        path: ['1', '2'],
+        departmentId: '11',
+        path: ['3', '9', '11'],
         name: '销售小林',
         department: '西安',
         city: '610100',
@@ -31,7 +33,7 @@ const report = {
   },
   counts: {
     national: 3,
-    departments: { 2: 3 },
+    departments: { 3: 3, 9: 2 },
     sales: { 7: 2 },
     cities: { 610100: 2 },
     groups: { 0: 2, 1: 2, 2: 0, 3: 0, 4: 0 },
@@ -48,6 +50,9 @@ it('全国取独立去重结果，展开城市展示销售，读权限不允许�
   expect(page.get('.summary strong').text()).toBe('3 人')
   expect(page.findAll('.cards section')).toHaveLength(5)
   expect(page.get('.cards section').text()).toContain('示例甲')
+  expect(page.text()).toContain('西安战区（含下级）')
+  expect(page.text()).toContain('西安一队（含下级）')
+  expect(page.text()).not.toContain('销售组（含下级）')
   expect(page.get('.seller').text()).toContain('销售小林2 人')
   expect(page.text()).toContain('0 人')
   expect(page.text()).not.toContain('设置经营大区')
@@ -80,8 +85,8 @@ it('加载分组自动加入父部门的子城市，并保留双负责人', asyn
     ...report,
     directory: {
       ...report.directory,
-      cities: { ...report.directory.cities, 620100: '兰州' },
-      parents: { 620100: '610100' },
+      cities: { ...report.directory.cities, 620100: '兰州', 620200: '嘉峪关' },
+      parents: { 620200: '620100', 620100: '610100' },
     },
   })
   api.hasPermission.mockReturnValue(true)
@@ -103,7 +108,12 @@ it('加载分组自动加入父部门的子城市，并保留双负责人', asyn
   await page.get('form').trigger('submit')
   await flushPromises()
   const submitted = api.post.mock.calls.at(-1)![1]
-  expect(submitted.groups[0].cities).toEqual(['610100', '620100'])
+  expect(submitted.groups[0].cities).toEqual(['610100', '620100', '620200'])
   expect(submitted.groups[2].leader).toEqual('甲、乙')
+  rows[1].cities.push('兰州')
+  await input.trigger('change')
+  await flushPromises()
+  expect(page.text()).toContain('以下城市须与父部门同组。兰州')
+  expect(page.get('form .el-button--primary').attributes('disabled')).toBeDefined()
   page.unmount()
 })
