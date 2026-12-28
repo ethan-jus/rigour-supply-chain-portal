@@ -17,6 +17,7 @@ vi.mock('@/views/regional-screen/ColumnChart.vue', () => ({
       'subtitle',
       'captions',
       'storeCoverage',
+      'unreported',
       'leaders',
       'values',
       'title',
@@ -25,13 +26,14 @@ vi.mock('@/views/regional-screen/ColumnChart.vue', () => ({
       'axisStep',
     ],
     template:
-      '<div class="chart" :data-subtitle="subtitle" :data-region="captions[0].name" :data-coverage="storeCoverage" :data-unit="unit" :data-leaders="leaders.join()" :data-max="axisMax" :data-step="axisStep">{{title}}</div>',
+      '<div class="chart" :data-empty="unreported" :data-subtitle="subtitle" :data-region="captions[0].name" :data-coverage="storeCoverage" :data-unit="unit" :data-leaders="leaders.join()" :data-max="axisMax" :data-step="axisStep">{{title}}</div>',
   },
 }))
 
 const ready: DisplayData = {
   state: 'READY',
   storeCoverage: 'READY',
+  orderCoverage: 'READY',
   captions: ['一', '二', '三', '四', '五'].map((n) => ({
     name: n + '组',
     leader: '负责人' + n,
@@ -88,7 +90,7 @@ describe('区域公共大屏', () => {
     vi.stubGlobal('fetch', mock)
     await expect(readDisplay({ period: 'month' }, new AbortController().signal)).rejects.toThrow()
     expect(mock).toHaveBeenCalledWith(
-      '/api/v1/analytics/regional-display?period=month&metric=stores',
+      '/api/v1/analytics/regional-display?period=month&metric=stores-v2',
       expect.objectContaining({ credentials: 'same-origin', cache: 'no-store', redirect: 'error' }),
     )
   })
@@ -149,13 +151,14 @@ describe('区域公共大屏', () => {
     await vi.advanceTimersByTimeAsync(5000)
     const charts = screen.findAll('.chart')
     expect(charts).toHaveLength(4)
-    expect(charts[1].text()).toBe('合作客户')
+    expect(charts[1].text()).toBe('合作门店')
     expect(charts[0].attributes('data-unit')).toBe('家')
     expect(charts[0].text()).toBe('建联门店')
     expect(screen.findAll('.region-owners span')).toHaveLength(5)
     expect(screen.text().match(/负责人一/g)).toHaveLength(1)
-    expect(charts[1].attributes('data-unit')).toBe('户')
-    expect(screen.findAll('.legend-item')[1].text()).toBe('合作客户')
+    expect(charts[1].attributes('data-unit')).toBe('家')
+    expect(charts[1].attributes('data-subtitle')).toBe('ACTIVE STORES')
+    expect(screen.findAll('.legend-item')[1].text()).toBe('合作门店')
     expect(charts[0].attributes('data-max')).toBe('2000')
     expect(charts[3].attributes('data-step')).toBe('60')
     // 顶部移除冗余「自定义」Tab：4 个预设按钮 + 1 个日期区间按钮
@@ -196,6 +199,19 @@ describe('区域公共大屏', () => {
     expect(screen.get('.bottom-status').text()).toContain('仅统计已关联门店')
     expect(captions[0].name).toBe('西北战区')
     screen.unmount()
+  })
+
+  it('合作门店未归区或缺编码时提示待核对', async () => {
+    for (const orderCoverage of ['PARTIAL', 'UNLINKED'] as const) {
+      const screen = render(async () => ({ ...ready, orderCoverage, partial: true }))
+      await vi.advanceTimersByTimeAsync(0)
+      const second = screen.findAll('.chart')[1]
+      expect(second.attributes('data-coverage')).toBe(orderCoverage)
+      if (orderCoverage === 'PARTIAL')
+        expect(screen.get('.bottom-status').text()).toContain('部分订货编码或区域待核对')
+      else expect(second.attributes('data-empty')).toBe('订货编码或区域待核对')
+      screen.unmount()
+    }
   })
 
   it('uses server leaders even when rounded columns tie and never ranks lifetime totals', async () => {

@@ -57,15 +57,19 @@
         :title="metric.title"
         :captions="labels"
         :subtitle="metric.subtitle"
-        :store-coverage="i === 0 ? display.storeCoverage : undefined"
+        :store-coverage="
+          i === 0 ? display.storeCoverage : i === 1 ? display.orderCoverage : undefined
+        "
         :unreported="
-          i !== 0
-            ? ''
-            : !display.observedAt
-              ? '等待企微完整同步'
-              : display.storeCoverage === 'UNLINKED'
-                ? '企微客户待关联门店'
-                : ''
+          i === 1 && display.orderCoverage === 'UNLINKED'
+            ? '订货编码或区域待核对'
+            : i !== 0
+              ? ''
+              : !display.observedAt
+                ? '等待企微完整同步'
+                : display.storeCoverage === 'UNLINKED'
+                  ? '企微客户待关联门店'
+                  : ''
         "
         :unit="metric.unit"
         :palette="metric.palette"
@@ -170,9 +174,9 @@ const metrics: {
     },
   },
   {
-    title: '合作客户',
-    subtitle: 'ACTIVE CUSTOMERS',
-    unit: '户',
+    title: '合作门店',
+    subtitle: 'ACTIVE STORES',
+    unit: '家',
     swatch: '#88d6fa',
     palette: {
       accentBright: '#a8e4ff',
@@ -276,7 +280,10 @@ const status = computed(() => {
   if (props.example) return '示例数据'
   const { partial, syncedAt, storeCoverage, observedAt } = display.value
   const updated = (partial ? '部分数据 · ' : '数据截至 ') + syncTime(syncedAt)
-  if (storeCoverage === 'PARTIAL') return '仅统计已关联门店 · ' + updated
+  const warnings = []
+  if (storeCoverage === 'PARTIAL') warnings.push('仅统计已关联门店')
+  if (display.value.orderCoverage === 'PARTIAL') warnings.push('部分订货编码或区域待核对')
+  if (warnings.length) return warnings.join(' · ') + ' · ' + updated
   return observedAt ? '企微核对 ' + syncTime(observedAt) + ' · ' + updated : updated
 })
 

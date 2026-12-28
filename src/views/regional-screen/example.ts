@@ -65,6 +65,7 @@ export const exampleDisplay: Reader = async (s) => {
   return {
     state: 'READY',
     storeCoverage: 'READY',
+    orderCoverage: 'READY',
     ...range,
     captions: ['一', '二', '三', '四', '五'].map((n, i) => ({
       name: '经营' + n + '区',

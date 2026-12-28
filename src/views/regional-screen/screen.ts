@@ -33,6 +33,7 @@ export interface DisplayData extends WindowDates {
   heights: (number | null)[][]
   captions: Caption[]
   observedAt: string | null
+  orderCoverage: 'READY' | 'PARTIAL' | 'UNLINKED'
   storeCoverage: 'READY' | 'WAITING' | 'PARTIAL' | 'UNLINKED'
   leaders?: number[][]
   axisMax?: number[]
@@ -150,7 +151,7 @@ function validAxisBounds(axisMax: unknown, axisStep: unknown): boolean {
 }
 
 export const readDisplay: Reader = async (selection, signal) => {
-  const query = new URLSearchParams({ ...selection, metric: 'stores' })
+  const query = new URLSearchParams({ ...selection, metric: 'stores-v2' })
   const res = await fetch('/api/v1/analytics/regional-display?' + query, {
     signal,
     cache: 'no-store',
@@ -176,6 +177,7 @@ export const readDisplay: Reader = async (selection, signal) => {
           typeof c.name === 'string' && typeof c.leader === 'string' && Array.isArray(c.cities),
       ) ||
       !['READY', 'WAITING', 'PARTIAL', 'UNLINKED'].includes(data.storeCoverage) ||
+      !['READY', 'PARTIAL', 'UNLINKED'].includes(data.orderCoverage) ||
       (data.observedAt != null && !Number.isFinite(Date.parse(data.observedAt))) ||
       data.heights?.length !== 4 ||
       !data.heights.every(
