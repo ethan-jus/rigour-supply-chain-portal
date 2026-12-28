@@ -114,7 +114,9 @@
               按添加时间去重 · {{ from || '首次添加' }} 至 {{ to }} · 已同步
               {{ Object.keys(data.counts.sales).length }} / {{ data.directory.members.length }} 人
             </p>
-            <p>各层分别去重。建联门店按企微添加时间和当前有效关联统计，同店多人只算一家。</p>
+            <p>
+              人数按期内添加去重。建联门店按当前有效关联取历史首次企微添加时间，同店多人只算一家，再次添加不计新增。
+            </p>
             <p v-if="data.counts.stores?.unlinkedCustomers" role="status">
               {{ data.counts.stores.unlinkedCustomers }} 位客户尚未关联有效门店，未计入建联门店。
             </p>
@@ -213,6 +215,7 @@ interface Report {
   }
   counts: {
     stores?: {
+      firstOnly?: boolean
       national: number | null
       unlinkedCustomers: number | null
       sales: Record<string, number>
@@ -404,10 +407,12 @@ async function load() {
       data.value = undefined
       return
     }
-    data.value = await apiClient.get<Report>(endpoint, {
+    const report = await apiClient.get<Report>(endpoint, {
       params: { from: from.value || undefined, to: to.value },
       errorFeedback: 'inline',
     })
+    if (!report.counts.stores?.firstOnly) report.counts.stores = null
+    data.value = report
   } catch {
     data.value = undefined
     error.value = '企微统计暂不可用，请确认具备全国经营数据权限，或稍后刷新。'

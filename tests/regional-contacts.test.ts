@@ -136,6 +136,7 @@ it('同战区合并部门可不选单城，门店和人数分别显示', async (
       ...report.counts,
       cities: { 'dept:11': 2 },
       stores: {
+        firstOnly: true,
         national: 1,
         unlinkedCustomers: 1,
         departments: {},
@@ -148,6 +149,7 @@ it('同战区合并部门可不选单城，门店和人数分别显示', async (
   const page = render()
   await flushPromises()
   expect(page.text()).toContain('深圳/中山（未拆分）')
+  expect(page.text()).toContain('历史首次企微添加时间')
   expect(page.text()).toContain('2 人 · 1 家')
   expect(page.text()).toContain('1 位客户尚未关联')
   expect(page.text()).toContain('合并统计')
