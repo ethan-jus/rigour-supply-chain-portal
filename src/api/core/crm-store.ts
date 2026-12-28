@@ -1,3 +1,4 @@
+import { randomId } from '@/utils/random-id'
 import { apiClient } from './client'
 import type { AdminArea } from './admin-divisions'
 export type { AdminArea } from './admin-divisions'
@@ -390,20 +391,20 @@ export const crmStoreApi = {
   offers: () => apiClient.get<TransferOffer[]>(`${base}/transfers`, options),
   offer: (row: StoreRow, targetCode: string | null) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/transfer`,
-      { revision: row.revision, targetCode, requestId: crypto.randomUUID() }, options),
+      { revision: row.revision, targetCode, requestId: randomId() }, options),
   accept: (item: TransferOffer) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(item.id)}/transfer/accept`,
-      { revision: item.revision, requestId: crypto.randomUUID() }, options),
+      { revision: item.revision, requestId: randomId() }, options),
   handover: (row: StoreRow, reason: string) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/handover`,
-      { revision: row.revision, reason, requestId: crypto.randomUUID() }, { ...options, errorFeedback: 'inline' }),
+      { revision: row.revision, reason, requestId: randomId() }, { ...options, errorFeedback: 'inline' }),
   alias: (row: StoreRow, name: string) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/alias`,
-      { revision: row.revision, reason: name, requestId: crypto.randomUUID() }, options),
+      { revision: row.revision, reason: name, requestId: randomId() }, options),
   release: (id: string, revision: number, reason: string) =>
     apiClient.post<void>(
       `${base}/${encodeURIComponent(id)}/release`,
-      { revision, reason, requestId: crypto.randomUUID() },
+      { revision, reason, requestId: randomId() },
       options,
     ),
   requestStorefrontReview: (lead: StoreLead, requestId: string) =>
@@ -432,7 +433,7 @@ export const crmStoreApi = {
   ) =>
     apiClient.post<StoreLead>(
       `${base}/leads/${encodeURIComponent(id)}/review`,
-      { revision, approve, reason, ...review, requestId: review.requestId ?? crypto.randomUUID() },
+      { revision, approve, reason, ...review, requestId: review.requestId ?? randomId() },
       options,
     ),
   reviewHistory: (params: ReviewFilters & { page: number; size: number }) =>
@@ -443,12 +444,12 @@ export const crmStoreApi = {
     apiClient.get<StoreEvent[]>(`${base}/leads/${encodeURIComponent(id)}/events`, { ...options, params: { review }, cacheBypass: true }),
   revokeApproval: (row: ReviewEntry, reason: string) =>
     apiClient.post<void>(`${base}/leads/${encodeURIComponent(row.lead.id)}/approvals/${encodeURIComponent(row.eventId)}/revoke`,
-      { revision: row.lead.revision, reason, requestId: crypto.randomUUID() }, options),
+      { revision: row.lead.revision, reason, requestId: randomId() }, options),
   deletionImpact: (id: string) =>
     apiClient.get<{ business: string[] }>(`${base}/${encodeURIComponent(id)}/deletion-impact`, { ...options, cacheBypass: true }),
   archive: (row: StoreRow, restore: boolean, reason: string) =>
     apiClient.post<void>(`${base}/${encodeURIComponent(row.id)}/${restore ? 'restore' : 'archive'}`,
-      { revision: row.revision, reason, requestId: crypto.randomUUID() }, options),
+      { revision: row.revision, reason, requestId: randomId() }, options),
   ownerships: (id: string, view: StoreView, signal?: AbortSignal) =>
     apiClient.get<StoreOwnership[]>(`${base}/${encodeURIComponent(id)}/ownerships`, {
       ...options, signal, cacheBypass: true,
@@ -476,7 +477,7 @@ export const crmStoreApi = {
       `${base}/${encodeURIComponent(row.id)}`,
       {
         revision: row.revision,
-        requestId: crypto.randomUUID(),
+        requestId: randomId(),
         name: row.name,
         address: row.address,
         publicPhone: row.publicPhone,

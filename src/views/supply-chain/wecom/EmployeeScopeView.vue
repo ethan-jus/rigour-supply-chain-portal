@@ -95,6 +95,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import ListTableFooter from '@/components/supply/ListTableFooter.vue'
@@ -134,7 +135,7 @@ let sequence=0, timer:ReturnType<typeof setTimeout>|undefined
 let payload='', requestId='', run=''
 function key(data:unknown) {
   const value=JSON.stringify(data)
-  if(value!==payload){payload=value;requestId=crypto.randomUUID()}
+  if(value!==payload){payload=value;requestId=randomId()}
   return requestId
 }
 async function load(){

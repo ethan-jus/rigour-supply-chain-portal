@@ -1153,6 +1153,7 @@ const storeReturns = new WeakMap<object, {
 </script>
 
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { verificationReason } from '@/api/core/visit-verification'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import CrmPoolPolicyEditor from './CrmPoolPolicyEditor.vue'
@@ -1343,6 +1344,7 @@ const columns = ref([...defaultColumns.value]),
 const now = ref(Date.now()),
   timer = setInterval(() => {
     now.value = Date.now()
+    void checkDetailAccess()
   }, 30000)
 let loadGeneration = 0,
   detailGeneration = 0
@@ -1785,13 +1787,13 @@ async function loadRows() {
   }
 }
 function clearStoreDetail() {
-  clearTimeout(detailTimer)
+  accessCheck?.abort()
+  accessCheck = undefined
   detailRequest?.abort()
   historyRequest?.abort()
   profile.value = undefined
   sourcesReady.value = false
   historyError.value = ''
-  until = 0
   detailGeneration++
   selected.value = null
   detailOpen.value = detailLoading.value = false
@@ -1881,7 +1883,7 @@ const pendingId = ref(''),
   claimRequests = new Map<string, string>()
 async function claim(row: StoreRow) {
   if (pendingId.value || row.claimBlockedReason) return
-  const request = claimRequests.get(row.id) ?? crypto.randomUUID()
+  const request = claimRequests.get(row.id) ?? randomId()
   claimRequests.set(row.id, request)
   pendingId.value = row.id
   try {
@@ -1922,39 +1924,57 @@ const identityLink = computed(() => profile.value?.wecomJump === true &&
     !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.crm.people.wecom', wecomPath), access.can) === 'directory')
 let detailRequest: AbortController | undefined
 let historyRequest: AbortController | undefined
-let detailTimer: ReturnType<typeof setTimeout> | undefined
-let until = 0
-function expired() {
-  if (integrated && detailOpen.value) {
-    clearStoreDetail()
-    toast.warning('门店详情已清空，请重新打开')
+// 只复核当前门店的读取资格，不用后台响应覆盖正在编辑的表单。
+let accessCheck: AbortController | undefined
+async function checkDetailAccess() {
+  const row = selected.value
+  if (!integrated || !detailOpen.value || !row || document.hidden || accessCheck) return
+  const request = accessCheck = new AbortController()
+  try {
+    const current = await crmStoreApi.detail(row.id, effectiveView.value, request.signal)
+    if (request.signal.aborted) return
+    if (current.id === row.id && current.policyVersion === row.policyVersion &&
+        current.recordStatus === row.recordStatus && current.currentOwnershipId === row.currentOwnershipId &&
+        current.ownerEmployeeId === row.ownerEmployeeId) return
+  } catch (e) {
+    if (request.signal.aborted) return
+    const status = (e as { response?: { status: number } }).response?.status
+    if (!status || ![401, 403, 404, 409].includes(status)) {
+      toast.warning('暂时无法核对门店权限，请检查网络后重试')
+      return
+    }
+  } finally {
+    if (accessCheck === request) accessCheck = undefined
   }
+  clearStoreDetail()
+  toast.warning('门店状态或权限已变化，请重新打开')
 }
-function hidden() { if (document.hidden) expired() }
 watch(detailOpen, open => { if (!open) clearStoreDetail() }, { flush:'sync' })
 watch(effectiveView, () => clearStoreDetail(), { flush: 'sync' })
 onMounted(() => {
-  window.addEventListener('blur', expired)
-  window.addEventListener('pagehide', expired)
-  document.addEventListener('visibilitychange', hidden)
+  window.addEventListener('focus', checkDetailAccess)
+  document.addEventListener('visibilitychange', checkDetailAccess)
+  window.addEventListener('pagehide', clearStoreDetail)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('blur', expired)
-  window.removeEventListener('pagehide', expired)
-  document.removeEventListener('visibilitychange', hidden)
+  window.removeEventListener('focus', checkDetailAccess)
+  document.removeEventListener('visibilitychange', checkDetailAccess)
+  window.removeEventListener('pagehide', clearStoreDetail)
   clearStoreDetail()
 })
 async function jump(id: string, lease?: number) {
   const actor = auth.user, version = access.context?.version, view = contactView.value, store = selected.value?.id
   if (!actor || version == null || !view || !store || !profile.value || document.hidden ||
-      !/^[1-9]\d{0,18}$/.test(id) || Date.now() >= until || version !== profile.value.policyVersion) return
+      !/^[1-9]\d{0,18}$/.test(id) || version !== profile.value.policyVersion) return
+  // 仅跳转凭据短时有效，企微身份不得超过原有授权期限。
+  const until = Math.min(Date.now() + 30000, lease ?? Infinity)
   const target = lease === undefined ? directoryPath : wecomPath
   if (lease === undefined) {
     if (!personLink.value) return
     setContactJump(actor, id, view, version, until)
   } else {
     if (!identityLink.value || view === 'TEAM' || !actor.tenantId ||
-        !stageIdentity(actor, { tenant: actor.tenantId, version, view, store, identityId: id, until: Math.min(until, lease) })) return
+        !stageIdentity(actor, { tenant: actor.tenantId, version, view, store, identityId: id, until })) return
   }
   const state = { path: route.path, version, top: scrollTop, filters: { ...filters }, until }
   storeReturns.set(actor, state)
@@ -1973,10 +1993,7 @@ async function openDetail(row: StoreRow | string) {
   const generation = ++detailGeneration, view = effectiveView.value
   const id = typeof row === 'string' ? row : row.id
   const request = detailRequest = new AbortController()
-  const alive = () => generation === detailGeneration && !request.signal.aborted &&
-    (!integrated || (!document.hidden && Date.now() < until))
-  until = Date.now()+30000
-  if (integrated) detailTimer = setTimeout(expired, 30000)
+  const alive = () => generation === detailGeneration && !request.signal.aborted
   detailOpen.value = true
   detailLoading.value = true
   detailTab.value = 'profile'
@@ -2029,8 +2046,7 @@ async function loadHistory() {
   detailLoading.value = false
   if (!row || !can('crm:store:history-read') || !['visits','ownership','audit'].includes(tab)) return
   const request = historyRequest = new AbortController()
-  const live = () => generation === detailGeneration && !request.signal.aborted &&
-    (!integrated || (!document.hidden && Date.now() < until))
+  const live = () => generation === detailGeneration && !request.signal.aborted
   const args: [string, StoreView, AbortSignal?] = [row.id, effectiveView.value]
   if (integrated) args.push(request.signal)
   detailLoading.value = true

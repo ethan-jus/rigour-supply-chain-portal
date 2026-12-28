@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
 import { authorizationKey } from './crm-authorization'
@@ -127,7 +128,7 @@ function payload(): Decision {
       personRevision:found?.personRevision,relationRevision:found?.revision}:{} ) }))
   const body = { view:props.view,reason:reason.value.trim(),items }
   const key = JSON.stringify(body)
-  if (key !== fingerprint) { requestId = crypto.randomUUID(); fingerprint = key }
+  if (key !== fingerprint) { requestId = randomId(); fingerprint = key }
   return { ...body,requestId,preview:preview.value?.key }
 }
 async function submit() {

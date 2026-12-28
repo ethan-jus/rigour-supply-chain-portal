@@ -2,6 +2,8 @@ import { createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
 import { useNavigationStore } from '@/stores/navigation'
+import { crmStoreContactsApi } from '@/api/core/crm-store-contacts'
+import { crmWecomApi } from '@/api/core/crm-wecom'
 import { wecomCustomers } from '@/api/core/wecom-customers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -1470,7 +1472,8 @@ function integration() {
   vi.mocked(crmStoreApi.sources).mockResolvedValue({ storeId:sampleStore.id, status:'NOT_CONNECTED' })
   return { pinia, extra }
 }
-it('四区仅合并同版本资料，第一次冲突整店重读，经营记录惰性加载，失焦清屏', async () => {
+it('四区仅合并同版本资料，第一次冲突整店重读，超过 30 秒仍可按权限加载经营记录', async () => {
+  vi.useFakeTimers()
   const { pinia,extra } = integration()
   vi.mocked(crmStoreApi.profile).mockResolvedValueOnce({ ...extra, summaryRevision:'1' } as Awaited<ReturnType<typeof crmStoreApi.profile>>)
   vi.mocked(crmStoreApi.visits).mockResolvedValue([])
@@ -1481,12 +1484,71 @@ it('四区仅合并同版本资料，第一次冲突整店重读，经营记录�
   expect(document.body.textContent).toContain('区划样本版本')
   expect(document.body.textContent).toContain('来源信息')
   expect(crmStoreApi.visits).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(31000)
   document.querySelector<HTMLElement>('#tab-history')!.click()
   await flushPromises()
   expect(crmStoreApi.visits).toHaveBeenCalledTimes(1)
-  window.dispatchEvent(new Event('blur'))
+  expect(document.body.textContent).toContain('区划样本版本')
+})
+it('无员工管理员填写联系人，超过一分钟、切窗和等效刷新保留草稿，撤权立即清除', async () => {
+  vi.useFakeTimers()
+  const { pinia } = integration()
+  const access = useSupplyAuthorizationStore(pinia)
+  const list = vi.spyOn(crmStoreContactsApi, 'list').mockResolvedValue([])
+  const summary = vi.spyOn(crmWecomApi, 'storeSummary').mockResolvedValue({
+    contacts: 0, phoneContacts: 0, wecomContacts: null, dataStatus: 'NOT_CONNECTED',
+  })
+  try {
+    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, employeeId: null, permissions: access.context!.permissions })
+    const page = await mountPage('library', pinia)
+    await page.get('.store-name').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLElement>('#tab-contacts')!.click()
+    await flushPromises()
+    Array.from(document.querySelectorAll('button')).find(b => b.textContent?.trim() === '新增联系人')!.click()
+    await flushPromises()
+    const draft = () => document.querySelector<HTMLInputElement>('input[aria-label="姓名或称呼"]')
+    draft()!.value = '测试联系人'
+    draft()!.dispatchEvent(new Event('input'))
+    window.dispatchEvent(new Event('blur'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    access.$patch({ context: { permissions: [...access.context!.permissions].reverse() } })
+    await vi.advanceTimersByTimeAsync(61000)
+    expect(draft()?.value).toBe('测试联系人')
+    expect(list).toHaveBeenCalledTimes(1)
+    access.$patch({ context: { permissions: [] } })
+    await flushPromises()
+    expect(draft()).toBeNull()
+    expect(document.querySelector('.store-detail')).toBeNull()
+  } finally {
+    list.mockRestore()
+    summary.mockRestore()
+  }
+})
+it('门店复核发现当前门店已不在授权范围时关闭详情', async () => {
+  const { pinia } = integration()
+  const page = await mountPage('library', pinia)
+  await page.get('.store-name').trigger('click')
+  await flushPromises()
+  expect(document.body.textContent).toContain('区划样本版本')
+  vi.mocked(crmStoreApi.detail).mockRejectedValueOnce({ response: { status: 403 } })
+  window.dispatchEvent(new Event('focus'))
   await flushPromises()
   expect(document.querySelector('.store-detail')).toBeNull()
+})
+it('普通角色保持前台时定期复核归属，关闭后不再发请求', async () => {
+  vi.useFakeTimers()
+  const { pinia } = integration()
+  const page = await mountPage('library', pinia)
+  await page.get('.store-name').trigger('click')
+  await flushPromises()
+  expect(document.body.textContent).toContain('区划样本版本')
+  vi.mocked(crmStoreApi.detail).mockResolvedValueOnce({ ...sampleStore, policyVersion: 1, currentOwnershipId: 'changed' })
+  await vi.advanceTimersByTimeAsync(31000)
+  expect(document.querySelector('.store-detail')).toBeNull()
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(crmStoreApi.detail).toHaveBeenCalledTimes(2)
 })
 it('切店和权限变更终止在途资料，不展示迟到结果', async () => {
   const { pinia,extra } = integration()

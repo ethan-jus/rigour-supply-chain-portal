@@ -243,6 +243,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CircleCheck, Search, Warning } from '@element-plus/icons-vue'
 import {
@@ -278,7 +279,7 @@ const context = ref<StoreContext | null>(null),
   contextError = ref('')
 const mode = ref<'SEARCH' | 'MANUAL'>(props.lead ? 'MANUAL' : 'SEARCH')
 const form = reactive({
-  requestId: crypto.randomUUID(),
+  requestId: randomId(),
   name: props.lead?.name ?? props.initialKeyword ?? '',
   address: props.lead?.address ?? '',
   areaCode: props.lead?.areaCode ?? '',
@@ -447,7 +448,7 @@ function selectPoi(poi: StorePoi) {
   selectedPoi.value = poi
   mode.value = 'SEARCH'
   saveError.value = ''
-  form.requestId = crypto.randomUUID()
+  form.requestId = randomId()
 }
 function manual(poi?: StorePoi) {
   if (saving.value) return
@@ -471,7 +472,7 @@ function manual(poi?: StorePoi) {
   selectedPoi.value = null
   mode.value = 'MANUAL'
   saveError.value = ''
-  form.requestId = crypto.randomUUID()
+  form.requestId = randomId()
 }
 function pickPosition(longitude: number, latitude: number, coordinateSystem: string) {
   Object.assign(form, { longitude, latitude, coordinateSystem })

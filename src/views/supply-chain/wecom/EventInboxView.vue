@@ -84,6 +84,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import SceneOperations from './SceneOperations.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
@@ -153,7 +154,7 @@ async function submit(){
   busy.value=true
   const proof=action.value==='dismiss'?evidence.value:undefined
   const payload=JSON.stringify([scope.value,row.eventId,row.revision,action.value,reason.value.trim(),proof])
-  if(lastPayload!==payload){requestId=crypto.randomUUID();lastPayload=payload}
+  if(lastPayload!==payload){requestId=randomId();lastPayload=payload}
   try{
     await eventApi.operate(row,action.value,scope.value,requestId,reason.value.trim(),proof)
     dialog.value=false

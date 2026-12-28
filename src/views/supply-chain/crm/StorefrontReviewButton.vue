@@ -4,6 +4,7 @@
 </template>
 
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { ref } from 'vue'
 import { crmStoreApi, type StoreLead } from '@/api/core/crm-store'
 
@@ -11,7 +12,7 @@ const props = defineProps<{ lead: StoreLead }>()
 const emit = defineEmits<{ submitted: [lead: StoreLead] }>()
 const sending = ref(false)
 const error = ref('')
-const requestId = crypto.randomUUID()
+const requestId = randomId()
 
 async function submit() {
   if (sending.value || !props.lead.storefrontReviewAvailable) return

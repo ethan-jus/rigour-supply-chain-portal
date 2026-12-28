@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from '@/api/core/client'
+import { crmStoreApi } from '@/api/core/crm-store'
 import { randomId } from '@/utils/random-id'
 import { newPayrollMetric, newSchemeCommission } from '@/utils/payroll-scheme'
 import { newCommissionRow } from '@/utils/payroll-commission-rows'
@@ -28,6 +30,23 @@ describe('LAN HTTP business identifiers', () => {
     const ids = Array.from({ length: 100 }, () => randomId())
     expect(new Set(ids).size).toBe(100)
     ids.forEach((id) => expect(id).toMatch(uuid))
+  })
+
+  it('HTTP 下门店写操作生成独立请求编号，审批重试沿用已传编号', async () => {
+    useHttpCrypto()
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(undefined)
+    try {
+      await crmStoreApi.release('10', 1, '回收')
+      await crmStoreApi.review('11', 2, false, '退回')
+      const [first, second] = post.mock.calls.map(([, body]) => (body as { requestId: string }).requestId)
+      expect(first).toMatch(uuid)
+      expect(second).toMatch(uuid)
+      expect(first).not.toBe(second)
+      await crmStoreApi.review('11', 2, false, '退回', { requestId: second })
+      expect(post.mock.calls[2][1]).toMatchObject({ requestId: second })
+    } finally {
+      post.mockRestore()
+    }
   })
 
   it('creates salary metrics and commission rows on HTTP', () => {

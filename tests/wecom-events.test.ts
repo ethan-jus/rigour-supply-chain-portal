@@ -21,7 +21,7 @@ beforeEach(()=>{
   vi.resetAllMocks()
   api.domains.mockResolvedValue([{scopeId:'xa',label:'西安'}])
 })
-afterEach(()=>view?.unmount())
+afterEach(()=>{view?.unmount();vi.unstubAllGlobals()})
 describe('企微事件收件箱',()=>{
   it('独立菜单权限',()=>{
     const page=constantRoutes.find(r=>r.path==='/supply-chain')?.children?.find(r=>r.path==='integration/wecom-events')
@@ -38,7 +38,8 @@ describe('企微事件收件箱',()=>{
     expect(view.text()).toContain('当前范围已暂停')
     expect(button('重试')).toBeUndefined()
   })
-  it('单条重试包含版本与请求键',async()=>{
+  it('单条重试包含版本与请求键，兼容局域网 HTTP',async()=>{
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
     await show()
     await button('重试')!.trigger('click')
     await flushPromises()

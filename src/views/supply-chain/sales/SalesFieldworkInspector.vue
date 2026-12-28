@@ -44,6 +44,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { feedbackDialog } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
@@ -114,7 +115,7 @@ async function confirmDevice(event:DeviceEvent) {
 }
 async function start(){
   if(!canWrite.value||saving.value||!note.value.trim())return
-  if(!pending||pending.note!==note.value.trim())pending={note:note.value.trim(),key:crypto.randomUUID()}
+  if(!pending||pending.note!==note.value.trim())pending={note:note.value.trim(),key:randomId()}
   const version=generation;saving.value=true;error.value=''
   try{const item=await startFieldReview(props.person.salesProfileId,props.workDayId,props.kind,pending.note,pending.key);if(version===generation){emit('changed',item);note.value='';pending=null}}
   catch(e){if(version===generation)error.value=e instanceof Error?e.message:'核查保存失败'}finally{if(version===generation)saving.value=false}

@@ -50,6 +50,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { type FormInstance, type FormRules } from 'element-plus'
 import { toast, feedbackDialog } from '@/utils/feedback'
@@ -92,7 +93,7 @@ async function reload() {
 async function review() {
   if (!canManage.value || !dirty.value || blocked.value || saving.value) return
   if (!await formRef.value?.validate().catch(() => false)) return
-  requestId.value = crypto.randomUUID(); error.value = ''; reviewOpen.value = true
+  requestId.value = randomId(); error.value = ''; reviewOpen.value = true
 }
 async function publish() {
   if (!reviewOpen.value || saving.value || blocked.value || !canManage.value) return

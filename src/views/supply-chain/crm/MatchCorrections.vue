@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
 import { authorizationKey } from './crm-authorization'
@@ -104,7 +105,7 @@ async function submit() {
           (!undo && kind.value !== 'TIME' && !target.value)) {
         error.value = '请选择正确目标及已发生的有效期间'; return
       }
-      const c: Change = { requestId:crypto.randomUUID(),decision:row.decision,store:row.store,version:row.version,
+      const c: Change = { requestId:randomId(),decision:row.decision,store:row.store,version:row.version,
         kind:kind.value,fromMs,untilMs,reason:reason.value.trim(),reverse:undo ? row.latest : null,
         ...(!undo && kind.value === 'PERSON' ? { targetPerson:target.value } : {}),
         ...(!undo && ['STORE','BRANCH'].includes(kind.value) ? { targetStore:target.value } : {}) }

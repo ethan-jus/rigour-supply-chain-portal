@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, ref, watch, onMounted, onBeforeUnmount, onDeactivated } from 'vue'
 import { getActivePinia } from 'pinia'
 import { authorizationKey } from './crm-authorization'
@@ -94,7 +95,7 @@ async function save() {
     version: row.version, contactId: target?.id ?? null, personRevision: target?.personRevision ?? null,
     relationRevision: target?.revision ?? null, name: target || row.linked ? '' : name.value.trim(), role: text, reason: reason.value.trim() }
   const value = JSON.stringify(body)
-  if (value !== fingerprint) { requestId = crypto.randomUUID(); fingerprint = value }
+  if (value !== fingerprint) { requestId = randomId(); fingerprint = value }
   const request = epoch
   busy.value = true
   error.value = ''

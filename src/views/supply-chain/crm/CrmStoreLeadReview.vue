@@ -154,6 +154,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import FieldPhotoThumbnail from '../sales/FieldPhotoThumbnail.vue'
 import StorefrontReviewButton from './StorefrontReviewButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -212,7 +213,7 @@ const typeLabel = computed(
 )
 const mapUrl = computed(() => storeMapUrl(props.lead))
 const approve = ref<boolean>()
-let requestId = crypto.randomUUID()
+let requestId = randomId()
 const reason = ref(''),
   saving = ref(false),
   error = ref(''),
@@ -220,7 +221,7 @@ const reason = ref(''),
   distinctConfirmed = ref(false),
   existingId = ref('')
 watch(approve, () => { reason.value = ''; error.value = '' }, { flush: 'sync' })
-watch([approve, reason, existingId, linkExisting, distinctConfirmed], () => { requestId = crypto.randomUUID() }, { flush: 'sync' })
+watch([approve, reason, existingId, linkExisting, distinctConfirmed], () => { requestId = randomId() }, { flush: 'sync' })
 const keyword = ref(props.lead.name),
   matches = ref<StoreMatch[]>([]),
   searching = ref(false),

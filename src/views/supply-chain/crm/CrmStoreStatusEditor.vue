@@ -76,6 +76,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, ref } from 'vue'
 import { crmStoreApi, type StoreRow } from '@/api/core/crm-store'
 import type { DictItemView } from '@/api/core/business-settings'
@@ -85,7 +86,7 @@ const status = ref(props.store.businessStatus),
   reason = ref(''),
   saving = ref(false),
   error = ref(''),
-  requestId = crypto.randomUUID()
+  requestId = randomId()
 const options = computed(() =>
   props.statuses.filter(
     (item) =>

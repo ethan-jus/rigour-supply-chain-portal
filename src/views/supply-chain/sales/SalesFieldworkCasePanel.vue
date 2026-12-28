@@ -20,6 +20,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { randomId } from '@/utils/random-id'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { displayDateTime } from '@/utils/business-date'
@@ -56,7 +57,7 @@ function decisionLabel(value:string|null){return ({CLEARED:'排除疑点',NEEDS_
 async function save(){
   const item=chosen.value,identity=owner.value
   if(!item||!canWrite.value||saving.value||!note.value.trim()||!decision.value)return
-  if(!pending||pending.id!==item.id||pending.note!==note.value.trim()||pending.decision!==decision.value||pending.version!==item.version)pending={key:crypto.randomUUID(),id:item.id,note:note.value.trim(),decision:decision.value,version:item.version}
+  if(!pending||pending.id!==item.id||pending.note!==note.value.trim()||pending.decision!==decision.value||pending.version!==item.version)pending={key:randomId(),id:item.id,note:note.value.trim(),decision:decision.value,version:item.version}
   saving.value=true;error.value=''
   try{const updated=await saveCaseReview(item,pending.decision,pending.note,pending.key);if(owner.value!==identity)return;emit('changed',updated);note.value='';pending=null}
   catch(e){if(owner.value===identity)error.value=e instanceof Error?e.message:'核查保存失败'}finally{saving.value=false}
