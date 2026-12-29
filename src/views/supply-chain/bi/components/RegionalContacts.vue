@@ -119,7 +119,11 @@
             </p>
             <p v-else>
               仅统计已匹配在岗销售当前可见的客户，按 HR 部门归属。同一客户在每个范围内只算一次。
-              企微后台的企业全部客户数还包括重复跟进、其他账号和离职待继承的客户关系。
+              <template v-if="data.reconciliation">
+                企业累计去重 {{ data.reconciliation.enterprise }} 人，其中在岗销售覆盖 {{ data.reconciliation.sales }} 人，
+                其他账号净增 {{ data.reconciliation.otherNet }} 人，离职待分配净增 {{ data.reconciliation.pendingNet }} 人。
+              </template>
+              <template v-else>企微后台的企业全部客户数还包括重复跟进、其他账号和离职待继承的客户关系。</template>
             </p>
             <p
               v-if="
@@ -221,6 +225,7 @@ interface Member {
   options: string[]
 }
 interface Report {
+  reconciliation?: Record<string, number>
   quality?: {
     syncedAt: string | null
     ordersIncomplete: boolean

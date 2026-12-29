@@ -284,3 +284,19 @@ it.each([['PUBLIC', '公海'], ['PRIVATE_EXPIRED', '私海已到期']])('公司�
     account.user.roles = []
   }
 })
+
+it('全企业客户显示三类关系及净增，不显示未接入的门店指标', async () => {
+  context.permissions.push('crm:store:library-read')
+  account.user.roles = ['SUPPLY_BOOTSTRAP_ADMIN']
+  api.post.mockResolvedValue({
+    ...page, directory: true, capabilities: { links: false, employees: true },
+    reconciliation: { enterprise: 6, sales: 4, other: 2, otherNet: 1, pending: 3, pendingNet: 1,
+      departed: 2, salesPairs: 5, otherPairs: 2, pendingPairs: 3 },
+  })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('企微关系 10 条')
+  expect(wrapper.text()).toContain('2 名离职员工待分配 3 条')
+  expect(wrapper.text()).not.toContain('已覆盖门店数')
+  expect(wrapper.text()).not.toContain('待认人')
+})

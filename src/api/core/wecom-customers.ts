@@ -41,6 +41,8 @@ export interface Customer {
   lastSuccessAt?: number
 }
 export interface CustomerPage {
+  directory?: boolean
+  reconciliation?: Record<string, number>
   items: Customer[]
   total?: number | null
   persons?: number | null

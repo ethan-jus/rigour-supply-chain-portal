@@ -66,6 +66,12 @@ const links: Record<string, string> = {
 }
 const states: Record<string, string> = {
   ACTIVE: '有效',
+  SALES: '在岗销售',
+  OTHER: '其他账号',
+  DIRECTORY_OTHER: '其他账号',
+  DIRECTORY_SALES: '在岗销售',
+  UNASSIGNED: '离职待分配',
+  ANY_CURRENT: '全部来源',
   ENDED: '已失效',
   STALE: '待更新',
   ANY: '全部状态',
@@ -115,12 +121,20 @@ async function copyId() {
     if (epoch === request) copyMessage.value = '复制失败，请检查剪贴板权限'
   }
 }
-const counters = computed(() => [
+const counters = computed(() => {
+  const r = data.value?.reconciliation
+  if (r) return [
+    ['企业去重客户', r.enterprise], ['在岗销售客户', r.sales],
+    ['其他账号客户', r.other], ['离职待分配客户', r.pending],
+  ]
+  if (data.value?.directory) return [['筛选后去重客户', data.value.total]]
+  return [
   ['企微身份数', data.value?.total],
   ['已关联自然人数', data.value?.persons],
   ['有效跟进关系数', data.value?.activeFollows],
   ['已覆盖门店数', data.value?.stores],
-])
+  ]
+})
 const canContact = computed(
   () =>
     access.can('crm:person:read') &&
@@ -226,7 +240,7 @@ async function load(number = 1, person?: Customer, append = false, restoreTop = 
       ? await wecomCustomers.detail(person.identityId, applied.view, cursor, controller.signal)
       : await wecomCustomers.search(applied, size.value, cursor, controller.signal)
     if (epoch !== current || !allowed.value || document.hidden) return
-    const limit = started + Math.min(30000, result.expiresAt - result.asOf)
+    const limit = started + (result.expiresAt - result.asOf)
     deadline = person ? Math.min(deadline, limit) : limit
     if (!Number.isFinite(deadline) || Date.now() >= deadline) {
       expire()
@@ -433,12 +447,12 @@ onBeforeUnmount(() => {
           <div class="list-filter-field list-filter-field--select">
             <el-select
               v-model="filter.relationState"
-              aria-label="好友状态"
-              placeholder="有效好友"
+              :aria-label="data?.directory ? '客户来源' : '好友状态'"
+              :placeholder="data?.directory ? '全部来源' : '有效好友'"
               clearable
             >
               <el-option
-                v-for="key in ['ACTIVE', 'ENDED', 'STALE', 'ANY']"
+                v-for="key in data?.directory ? (data.reconciliation ? ['SALES', 'OTHER', 'UNASSIGNED'] : ['SALES']) : ['ACTIVE', 'ENDED', 'STALE', 'ANY']"
                 :key="key"
                 :value="key"
                 :label="states[key]"
@@ -499,8 +513,8 @@ onBeforeUnmount(() => {
       </el-alert>
       <OrderStatisticsPanel
         v-if="data"
-        title="当前筛选范围"
-        :brief="(data.total ?? '—') + ' 个企微身份'"
+        :title="data.reconciliation ? '企业累计 · 各来源分别去重' : '当前筛选范围'"
+        :brief="(data.total ?? '—') + ' 位客户符合筛选'"
         :columns="4"
       >
         <div class="order-summary">
@@ -514,6 +528,13 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </OrderStatisticsPanel>
+      <p v-if="data?.reconciliation" class="directory-note">
+        企微关系 {{ data.reconciliation.salesPairs + data.reconciliation.otherPairs + data.reconciliation.pendingPairs }} 条，
+        在岗销售 {{ data.reconciliation.salesPairs }} 条，其他账号 {{ data.reconciliation.otherPairs }} 条，
+        {{ data.reconciliation.departed }} 名离职员工待分配 {{ data.reconciliation.pendingPairs }} 条。
+        去重后，其他账号净增 {{ data.reconciliation.otherNet }} 人，待分配净增 {{ data.reconciliation.pendingNet }} 人。
+        仅待分配的客户无添加时间，不参与日期筛选。
+      </p>
       <el-card v-if="!error" shadow="never" v-loading="busy">
         <el-table
           ref="table"
@@ -557,10 +578,10 @@ onBeforeUnmount(() => {
           <el-table-column
             label="本人备注"
             min-width="118"
-            v-if="access.can('crm:store:wecom-notes')"
+            v-if="!data?.directory && access.can('crm:store:wecom-notes')"
             ><template #default="{ row }">{{ row.myNoteSummary || '—' }}</template></el-table-column
           >
-          <el-table-column label="跟进销售 / 添加时间" min-width="172">
+          <el-table-column :label="data?.directory ? '跟进成员 / 时间' : '跟进销售 / 添加时间'" min-width="215">
             <template #default="{ row }"
               ><div
                 v-for="(r, index) in row.visibleFollowSummary.slice(0, 2)"
@@ -568,14 +589,14 @@ onBeforeUnmount(() => {
                 class="follow"
               >
                 {{ r.employeeName || '历史区间' }}{{ r.mine ? '（我）' : ''
-                }}<small>{{ formatTime(r.addedAt) }}</small>
+                }}<small>{{ r.state === 'UNASSIGNED' ? '离职于 ' : '' }}{{ formatTime(r.addedAt) }}</small>
               </div>
               <small v-if="row.visibleFollowSummary.length > 2"
-                >另有 {{ row.visibleFollowSummary.length - 2 }} 位销售</small
+                >另有 {{ row.visibleFollowSummary.length - 2 }} 位成员</small
               ></template
             >
           </el-table-column>
-          <el-table-column label="联系人 / 可见门店" min-width="162"
+          <el-table-column v-if="!data?.directory" label="联系人 / 可见门店" min-width="162"
             ><template #default="{ row }"
               >{{ row.contactRef?.name || '—'
               }}<small v-for="item in row.storeRefs.slice(0, 2)" :key="item.id">
@@ -588,7 +609,7 @@ onBeforeUnmount(() => {
               ></template
             ></el-table-column
           >
-          <el-table-column label="关联阶段" min-width="113"
+          <el-table-column v-if="!data?.directory" label="关联阶段" min-width="113"
             ><template #default="{ row }">{{ links[row.linkState] }}</template></el-table-column
           >
           <el-table-column label="好友状态" min-width="98"
@@ -642,7 +663,7 @@ onBeforeUnmount(() => {
               >复制</el-button
             >{{ copyMessage }}
           </p>
-          <p>关联阶段　{{ links[detail.linkState] }}</p>
+          <p v-if="detail.linkState">关联阶段　{{ links[detail.linkState] }}</p>
           <p v-if="detail.contactRef">
             联系人　<el-button
               v-if="canContact"
@@ -662,11 +683,12 @@ onBeforeUnmount(() => {
           <small v-if="detail.storeRefs.length && canJump() && access.can('crm:match:case-read')"
             >可在授权门店详情中查看核实卡。</small
           >
-          <h4>销售跟进记录</h4>
+          <h4>成员跟进记录</h4>
           <article v-for="(r, index) in detail.followRows" :key="index">
             <strong>{{ r.employeeName || '历史区间' }}{{ r.mine ? '（我）' : '' }}</strong> ·
             {{ states[r.state] }}
-            <small
+            <small v-if="r.state === 'UNASSIGNED'">离职于 {{ formatTime(r.addedAt) }}</small>
+            <small v-else
               >{{ formatTime(r.addedAt) }} 至
               {{ r.endedAt ? formatTime(r.endedAt) : '现在' }}</small
             >
@@ -781,4 +803,8 @@ p,
 .tag {
   margin: 4px;
 }
+</style>
+
+<style scoped>
+.directory-note { font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); margin: 0 0 10px; }
 </style>
