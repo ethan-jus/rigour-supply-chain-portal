@@ -404,7 +404,7 @@ describe('工资列表汇总', () => {
     await openList()
     await button('明细').trigger('click')
     await flushPromises()
-    const payer = wrapper.get('[label="结清回款人"]')
+    const payer = wrapper.get('[label="回款人"]')
     expect(payer.text()).toBe('结清人员乙')
     expect(wrapper.get('[label="结清回款单号"]').text()).toBe('RC-2')
     expect(wrapper.get('[label="金额（元）"]').text()).toContain('10,000.00')

@@ -36,7 +36,7 @@
       <section class="finance-panel">
         <header>
           <h2>月度核算</h2>
-          <small>首次整单结清按所属月归集。启用回款人规则的月份按结清回款人归属，已确认工资使用保存的快照。</small>
+          <small>按已核销回款首次结清的月份计业绩，多人按实际贡献拆分。待确认款只计到账。已确认工资沿用原快照。</small>
         </header>
         <el-table :data="rows" row-key="code" @row-click="show">
           <el-table-column label="员工" min-width="115"
@@ -146,7 +146,7 @@
                 <el-table-column prop="settlementPaymentNo" label="结清回款单号" min-width="142">
                   <template #default="{ row }">{{ row.settlementPaymentNo || '—' }}</template>
                 </el-table-column>
-                <el-table-column label="结清回款人" min-width="110">
+                <el-table-column label="回款人" min-width="110">
                   <template #default="{ row }">{{ row.paymentOwnerName || row.paymentOwnerCode || '待核' }}</template>
                 </el-table-column>
               </template>
@@ -290,19 +290,31 @@ const status = (r: PayBoardEmployee) =>
 const cards = computed(() => {
   const data = rows.value
   const locked = data.filter((r) => ['CONFIRMED', 'PAID'].includes(r.status))
-  const orders = new Map(
-    data.flatMap((r) =>
-      r.orders
-        .filter((o) => o.basis != null)
-        .map((o) => [o.id?.replace(/^FULL:/, '') || o.orderNo, o.basis!] as const),
-    ),
-  )
+  // 同单可能同时出现在管理岗整单记录和多个销售的分摊明细中。
+  const orders = new Map<string, { whole: number; shares: Map<string, number> }>()
+  for (const person of data) {
+    for (const order of person.orders) {
+      if (order.basis == null) continue
+      const key = order.id?.replace(/^FULL:/, '') || order.orderNo
+      const item = orders.get(key) ?? { whole: 0, shares: new Map<string, number>() }
+      if (order.paymentOwnerCode || person.basisSource === 'SETTLEMENT_PAYMENT') {
+        item.shares.set(order.paymentOwnerCode || person.code, order.basis)
+      } else {
+        item.whole = order.basis
+      }
+      orders.set(key, item)
+    }
+  }
+  const total = [...orders.values()].reduce((sum, item) => {
+    const shares = [...item.shares.values()].reduce((a, b) => a + b, 0)
+    return sum + (item.shares.size ? shares : item.whole)
+  }, 0)
   return [
     {
       label: '首次整单结清业绩（元）',
       value: data.some((r) => r.basis === null)
         ? '待核'
-        : money([...orders.values()].reduce((a, b) => a + b, 0)),
+        : money(total),
     },
     { label: '结清单数', value: orders.size },
     {

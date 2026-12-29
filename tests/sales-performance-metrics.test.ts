@@ -124,6 +124,27 @@ describe('人员月度达成', () => {
 })
 
 describe('销售薪酬看板整单结清汇总', () => {
+  it('多人回款按人累加，同单不重复计算人数副本和管理岗整单', async () => {
+    const share = (code: string, basis: number) => ({
+      code, name: code, role: 'SALES', status: 'READY', basis, basisSource: 'SETTLEMENT_PAYMENT',
+      orders: [{ id: 'FULL:1', orderNo: 'SO-1', basis, paymentOwnerCode: code, state: 'ELIGIBLE' }],
+      issues: [],
+    })
+    api.hr.mockResolvedValue({
+      month: '2026-12',
+      employees: [
+        share('A', 123.45),
+        { ...share('B', 76.55), basisSource: 'SNAPSHOT', status: 'CONFIRMED' },
+        { ...share('A', 123.45), code: 'C' },
+        { ...share('D', 200), basisSource: 'ORDER', orders: [{ id: '1', orderNo: 'SO-1', basis: 200 }] },
+      ],
+    })
+    const page = render(SalesPayrollBoard)
+    await flushPromises()
+    expect(page.findAll('.stat-grid strong').slice(0, 2).map((stat) => stat.text()))
+      .toEqual(['200.00', '1'])
+    page.unmount()
+  })
   it('同一订单同时出现在旧口径管理岗和结清回款人时只汇总一次', async () => {
     const order = {
       orderNo: 'SO-1',
