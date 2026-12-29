@@ -76,6 +76,10 @@ export interface PayrollCollectionEvidence {
   date: string
   amount: number
   kind: string
+  settlementMethod?: string | null
+  returnNos?: string | null
+  refundNos?: string | null
+  reversalNos?: string | null
   settlementPaymentNo?: string | null
   paymentOwnerCode?: string | null
   paymentOwnerName?: string | null
@@ -152,6 +156,7 @@ export interface PayrollCalculation {
   details: PayrollDetail[]
   rules: PayrollRule[]
   input: PayrollInput
+  settledOrders?: PayrollCollectionEvidence[] | null
   performanceDetail: PerformanceResult | null
   salarySource?: {
     payrollCategory: string | null

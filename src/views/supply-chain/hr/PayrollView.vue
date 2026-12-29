@@ -761,6 +761,18 @@
                     (source) => source.settlementPaymentNo || source.paymentOwnerCode
                   )"
                 >
+                  <el-table-column label="结清方式" min-width="162">
+                    <template #default="{ row }">{{ row.settlementMethod || '历史未记录' }}</template>
+                  </el-table-column>
+                  <el-table-column label="关联退货单" min-width="168">
+                    <template #default="{ row }">{{ row.returnNos || '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="关联退款单" min-width="168">
+                    <template #default="{ row }">{{ row.refundNos || '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="已核销红冲单" min-width="170">
+                    <template #default="{ row }">{{ row.reversalNos || '—' }}</template>
+                  </el-table-column>
                   <el-table-column label="结清回款单号" min-width="145">
                     <template #default="{ row }">{{ row.settlementPaymentNo || '—' }}</template>
                   </el-table-column>

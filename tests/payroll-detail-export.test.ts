@@ -90,6 +90,22 @@ const performanceFor = (row: PayrollRecord): PayrollPerformanceExport => ({
 })
 
 describe('薪酬 Excel', () => {
+  it('结清业绩按整单快照导出，红冲和退货仅显示为依据', async () => {
+    const wage = record('E1')
+    wage.calculation.settledOrders = [{
+      sourceId: 'FULL:1', orderNo: 'DH1', date: '2026-12-21', amount: 41, kind: 'FULLY_PAID',
+      settlementMethod: '退货结清', returnNos: 'TH1', reversalNos: 'FR1', refundNos: 'FP1',
+    }]
+    const book = await buildPayrollWorkbook([wage])
+    const sheet = book.getWorksheet('结清业绩明细')!
+    expect(sheet.rowCount).toBe(2)
+    expect(sheet.getCell('F2').value).toBe('退货结清')
+    expect(sheet.getCell('G2').value).toBe(41)
+    expect(sheet.getCell('J2').value).toBe('TH1')
+    expect(sheet.getCell('K2').value).toBe('FR1')
+    expect(sheet.getCell('L2').value).toBe('FP1')
+  })
+
   it('完整工作簿逐页回读，订单城市、绩效指标和工资费用归属互不串用', async () => {
     const wage = record('TRANSFER')
     wage.departmentName = '宁波市'
@@ -125,7 +141,7 @@ describe('薪酬 Excel', () => {
       '项目业绩汇总', '城市业绩汇总', '品类业绩明细', '业绩指标依据',
       '薪酬概览', '工资组成', '商品提成明细', '商品分类汇总', '实际使用规则',
       '商品型号汇总', '商品组汇总', '城市汇总', '城市总绩效汇总', '城市总绩效',
-      '销售绩效', '每日过程明细', '工资更正', '核对事项',
+      '销售绩效', '结清业绩明细', '每日过程明细', '工资更正', '核对事项',
     ])
     expect(restored.getWorksheet('项目业绩汇总')!.getCell('B4').value).toBe('宁波市')
     expect(restored.getWorksheet('薪酬概览')!.getCell('E2').value).toBe('宁波市')

@@ -6,6 +6,10 @@ export interface SettledOrder {
   settledOn: string | null
   basis: number | null
   state: string
+  settlementMethod?: string | null
+  returnNos?: string | null
+  refundNos?: string | null
+  reversalNos?: string | null
   settlementPaymentNo?: string | null
   paymentOwnerCode?: string | null
   paymentOwnerName?: string | null
