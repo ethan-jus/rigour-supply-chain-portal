@@ -22,6 +22,7 @@ vi.mock('@/utils/file-download', () => ({ csvFilename: () => 'lines.csv', downlo
 vi.mock('@/api/core/business-settings', () => ({
   resolveBizDict: vi.fn(async (code: string) => {
     const values: Record<string, Array<[string, string]>> = {
+      ORDER_SETTLEMENT_METHOD: [['REFUND', '退款结清']],
       ORDER_COLLECTION_STATUS: [['UNPAID','未收款'],['PARTIAL_PAID','部分收款'],['PAID','已结清'],['NOT_REQUIRED','无需收款']],
       PAYMENT_RECEIPT_STATUS: [['PENDING','待收款'],['RECEIVED','租户已到账'],['CANCELLED','已作废']],
       PAYMENT_CONFIRMATION_STATUS: [['UNCONFIRMED','待确认'],['CONFIRMED','财务已确认']],
@@ -100,20 +101,25 @@ describe('回款商品分摊', () => {
     const page = paymentPage()
     Object.assign(page.items[0]!, {
       paymentTime: '2026-08-19T02:40:54Z',
-      settlement: { settledAt: '2026-12-10T07:46:15Z', method: '调整结清（退货待核）', performanceMonth: '2026-12' },
+      settlement: { settledAt: '2026-12-10T07:46:15Z', methodCode: 'REFUND', method: '调整结清（退货待核）', performanceMonth: '2026-12' },
     })
     mocks.getPayments.mockResolvedValue(page)
     const wrapper = mountPage()
     await flushPromises()
     const picker = wrapper.findAllComponents({ name: 'ElDatePicker' }).find(p => p.props('startPlaceholder') === '结清开始日期')!
     picker.vm.$emit('update:modelValue', ['2026-12-10', '2026-12-10'])
+    const method = wrapper.findAllComponents(ElSelect).find(p => p.props('placeholder') === '结清方式')!
+    method.vm.$emit('update:modelValue', 'REFUND')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    const dates = { settledFrom: '2026-12-09T16:00:00.000Z', settledTo: '2026-12-10T16:00:00.000Z' }
+    const dates = { settlementMethodCode: 'REFUND', settledFrom: '2026-12-09T16:00:00.000Z', settledTo: '2026-12-10T16:00:00.000Z' }
     expect(mocks.getPayments.mock.lastCall?.[0]).toMatchObject(dates)
     expect(wrapper.text()).toContain('2026-08-19 10:40:54')
     expect(wrapper.text()).toContain('2026-12-10 15:46:15')
-    expect(wrapper.text()).toContain('调整结清（退货待核）')
+    expect(wrapper.text()).toContain('退款结清')
+    expect(wrapper.find('[title*=退货单仍待核对]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('结清时间')
+    expect(wrapper.text()).not.toContain('实际结清时间')
     expect(wrapper.findAll('td').some(cell => cell.text() === '2026-12')).toBe(true)
     await wrapper.findAll('button').find(b => b.text() === '导出')!.trigger('click')
     await flushPromises()
@@ -121,6 +127,7 @@ describe('回款商品分摊', () => {
     await wrapper.findAll('button').find(b => b.text() === '重置')!.trigger('click')
     await flushPromises()
     expect(mocks.getPayments.mock.lastCall?.[0].settledFrom).toBeUndefined()
+    expect(mocks.getPayments.mock.lastCall?.[0].settlementMethodCode).toBeUndefined()
     wrapper.unmount()
   })
   it('作废来源单使用独立行标识，不请求不存在的回款OCR或打开订单', async () => {

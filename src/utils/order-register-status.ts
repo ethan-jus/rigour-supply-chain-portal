@@ -1,5 +1,7 @@
-import { businessDictionaryLabel, businessDictionaryOptions, loadBusinessDictionaries } from './business-dictionary'
-export const paymentDictionaryRefs = ['ORDER_COLLECTION_STATUS', 'PAYMENT_RECEIPT_STATUS',
+import type { OrderSettlement } from '@/api/core/order-register'
+import { businessDictionaryItemName, businessDictionaryLabel, businessDictionaryOptions, loadBusinessDictionaries } from './business-dictionary'
+const settlementDictionary = 'ORDER_SETTLEMENT_METHOD'
+export const paymentDictionaryRefs = [settlementDictionary, 'ORDER_COLLECTION_STATUS', 'PAYMENT_RECEIPT_STATUS',
   'PAYMENT_CONFIRMATION_STATUS', 'PAYMENT_VOUCHER_AUDIT_STATUS', 'PAYMENT_VOUCHER_AUDIT_REASON']
   .map(code => ({ moduleCode: 'ORDER', code }))
 export const loadPaymentDictionaries = () => loadBusinessDictionaries(paymentDictionaryRefs)
@@ -7,6 +9,24 @@ export const loadOrderDictionaries = () => loadBusinessDictionaries([
   { moduleCode: 'ORDER', code: 'SALES_ORDER_STATUS' }, ...paymentDictionaryRefs,
 ])
 export const paymentDictionaryOptions = (code: string) => businessDictionaryOptions('ORDER', code)
+export const settlementMethodOptions = () => paymentDictionaryOptions(settlementDictionary)
+
+export function settlementMethodLabel(settlement?: OrderSettlement | null) {
+  if (!settlement) return '—'
+  const code = settlement.methodCode
+  return (code && businessDictionaryItemName('ORDER', settlementDictionary, code)) || settlement.method || '—'
+}
+
+export function settlementMethodHint(settlement?: OrderSettlement | null) {
+  if (!settlement) return undefined
+  if (settlement.methodCode === 'REFUND') {
+    return settlement.method.includes('待核')
+      ? '结清时已核销退款红冲，退货单仍待核对。'
+      : '结清时已核销退款红冲。'
+  }
+  return settlement.method
+}
+
 export const receiptStatusCode = (code: string | null | undefined) => code === 'CHECKED' ? 'RECEIVED' : code
 export const confirmationStatusCode = (code: string | null | undefined) => code === 'CHECKED' ? 'CONFIRMED' : code === 'RECEIVED' ? 'UNCONFIRMED' : null
 export const paymentConfirmationLabel = (code: string | null | undefined) => businessDictionaryLabel('ORDER', 'PAYMENT_CONFIRMATION_STATUS', confirmationStatusCode(code))

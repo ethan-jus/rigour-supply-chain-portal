@@ -40,8 +40,13 @@
             range-separator="至"
             start-placeholder="结清开始日期"
             end-placeholder="结清结束日期"
-            aria-label="实际结清日期"
+            aria-label="结清日期"
           />
+        </div>
+        <div class="list-filter-field">
+          <el-select v-model="pageFilters.settlementMethodCode" aria-label="结清方式" clearable placeholder="结清方式">
+            <el-option v-for="item in settlementOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </div>
         <div class="list-filter-field">
           <el-input
@@ -426,16 +431,18 @@
               <span v-else-if="row.paymentTime">{{ displayDateTime(row.paymentTime) }}</span>
             </template>
           </el-table-column>
-          <el-table-column v-if="orderColumns.isVisible('settledAt')" label="实际结清时间" width="176">
+          <el-table-column v-if="orderColumns.isVisible('settledAt')" label="结清时间" width="176">
             <template #header>
               <el-tooltip content="按财务已确认的回款和生效的应收调减确定。整单共用一个结清时间，未结清显示横线。">
-                <span>实际结清时间</span>
+                <span>结清时间</span>
               </el-tooltip>
             </template>
             <template #default="{ row }">{{ row.settlement ? displayDateTime(row.settlement.settledAt) : '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="orderColumns.isVisible('settlementMethod')" label="结清方式" width="166">
-            <template #default="{ row }">{{ row.settlement?.method || '—' }}</template>
+          <el-table-column v-if="orderColumns.isVisible('settlementMethod')" label="结清方式" width="116" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span :title="settlementMethodHint(row.settlement)">{{ settlementMethodLabel(row.settlement) }}</span>
+            </template>
           </el-table-column>
           <el-table-column v-if="orderColumns.isVisible('performanceMonth')" label="业绩所属月份" width="126">
             <template #default="{ row }">{{ row.settlement?.performanceMonth || '—' }}</template>
@@ -813,6 +820,9 @@ import CompactPagination from '@/components/supply/CompactPagination.vue'
 import PaymentContributions from './components/PaymentContributions.vue'
 import { displayDateTime } from '@/utils/business-date'
 import {
+  settlementMethodHint,
+  settlementMethodLabel,
+  settlementMethodOptions,
   moneyText,
   repaymentRateText,
   orderPaymentStatusLabel,
@@ -853,7 +863,7 @@ const orderColumns = useColumnSettings('order-list', [
   { key: 'unpaidAmount', label: '待收金额' },
   { key: 'paymentStatus', label: '收款状态' },
   { key: 'paymentTime', label: '收款日期' },
-  { key: 'settledAt', label: '实际结清时间' },
+  { key: 'settledAt', label: '结清时间' },
   { key: 'settlementMethod', label: '结清方式' },
   { key: 'performanceMonth', label: '业绩所属月份' },
   { key: 'orderDate', label: '下单时间' },
@@ -893,6 +903,7 @@ const {
 const { filters, resetCommonFilters } = useOrderRegisterCommonFilters()
 const pageFilters = reactive({
   paymentOwnerEmployeeCode: '',
+  settlementMethodCode: '',
   settledRange: null as [string, string] | null,
   paymentTimeRange: null as [string, string] | null,
   discountStatus: '' as string | undefined,
@@ -905,6 +916,7 @@ const pageFilters = reactive({
 })
 
 const orderStatusOptions = computed(orderLifecycleOptions)
+const settlementOptions = computed(settlementMethodOptions)
 const paymentStatusOptions = computed(() => paymentDictionaryOptions('ORDER_COLLECTION_STATUS'))
 /** 与列表展示口径一致：已撤回和没有发票行都按“未申请”处理。 */
 const invoiceStatusOptions = [
@@ -1064,6 +1076,7 @@ function buildQuery() {
     sortBy: sortBy.value,
     sortDirection: sortDirection.value,
     ...dateParams,
+    settlementMethodCode: empty(pageFilters.settlementMethodCode),
     ...dateRangeParams(pageFilters.settledRange, 'settledFrom', 'settledTo'),
     ...dateRangeParams(pageFilters.paymentTimeRange, 'paymentTimeFrom', 'paymentTimeTo'),
   }
@@ -1091,6 +1104,7 @@ function search() {
 function clearFilters() {
   pageFilters.paymentOwnerEmployeeCode = ''
   pageFilters.paymentTimeRange = null
+  pageFilters.settlementMethodCode = ''
   pageFilters.settledRange = null
   pageFilters.discountStatus = ''
   resetCommonFilters()

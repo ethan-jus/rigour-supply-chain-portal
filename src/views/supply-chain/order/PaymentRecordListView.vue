@@ -24,8 +24,13 @@
             range-separator="至"
             start-placeholder="结清开始日期"
             end-placeholder="结清结束日期"
-            aria-label="实际结清日期"
+            aria-label="结清日期"
           />
+        </div>
+        <div class="list-filter-field">
+          <el-select v-model="pageFilters.settlementMethodCode" aria-label="结清方式" clearable placeholder="结清方式">
+            <el-option v-for="item in settlementOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </div>
         <div class="list-filter-field">
           <el-input
@@ -370,16 +375,18 @@
           <el-table-column v-if="paymentColumns.isVisible('paymentTime')" label="收款时间" width="170" sortable="custom" prop="paymentTime">
             <template #default="{ row }">{{ displayDateTime(row.paymentTime) }}</template>
           </el-table-column>
-          <el-table-column v-if="paymentColumns.isVisible('settledAt')" label="实际结清时间" width="176">
+          <el-table-column v-if="paymentColumns.isVisible('settledAt')" label="结清时间" width="176">
             <template #header>
               <el-tooltip content="按财务已确认的回款和生效的应收调减确定。整单共用一个结清时间，未结清显示横线。">
-                <span>实际结清时间</span>
+                <span>结清时间</span>
               </el-tooltip>
             </template>
             <template #default="{ row }">{{ row.settlement ? displayDateTime(row.settlement.settledAt) : '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="paymentColumns.isVisible('settlementMethod')" label="结清方式" width="166">
-            <template #default="{ row }">{{ row.settlement?.method || '—' }}</template>
+          <el-table-column v-if="paymentColumns.isVisible('settlementMethod')" label="结清方式" width="116" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span :title="settlementMethodHint(row.settlement)">{{ settlementMethodLabel(row.settlement) }}</span>
+            </template>
           </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('performanceMonth')" label="业绩所属月份" width="126">
             <template #default="{ row }">{{ row.settlement?.performanceMonth || '—' }}</template>
@@ -567,6 +574,9 @@ import { displayDateTime } from '@/utils/business-date'
 import { CircleCheck } from '@element-plus/icons-vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
+  settlementMethodHint,
+  settlementMethodLabel,
+  settlementMethodOptions,
   moneyText,
   reversalText,
   paymentRecordStatusLabel,
@@ -600,7 +610,7 @@ const paymentColumns = useColumnSettings('order-payments', [
   { key: 'orderAmount', label: '订单金额' },
   { key: 'paidAmount', label: '收款金额' },
   { key: 'paymentTime', label: '收款时间' },
-  { key: 'settledAt', label: '实际结清时间' },
+  { key: 'settledAt', label: '结清时间' },
   { key: 'settlementMethod', label: '结清方式' },
   { key: 'performanceMonth', label: '业绩所属月份' },
   { key: 'voucherPaidTime', label: '凭证付款时间' },
@@ -642,6 +652,7 @@ const pageFilters = reactive({
   transactionNo: '',
   paymentStatusCode: '',
   confirmationStatusCode: '',
+  settlementMethodCode: '',
   settledRange: null as [string, string] | null,
   paymentTimeRange: null as [string, string] | null,
 })
@@ -660,6 +671,7 @@ function allocationMoney(amount: number | null | undefined) {
   return amount == null ? '无法分摊' : moneyText(amount)
 }
 
+const settlementOptions = computed(settlementMethodOptions)
 const paymentStatusOptions = computed(() => paymentDictionaryOptions('PAYMENT_RECEIPT_STATUS'))
 const confirmationOptions = computed(() => paymentDictionaryOptions('PAYMENT_CONFIRMATION_STATUS'))
 
@@ -741,6 +753,7 @@ async function buildQuery() {
     sortBy: sortBy.value,
     sortDirection: sortDirection.value,
     ...orderDate,
+    settlementMethodCode: empty(pageFilters.settlementMethodCode),
     ...dateRangeParams(pageFilters.settledRange, 'settledFrom', 'settledTo'),
     ...paymentDate,
   }
@@ -789,6 +802,7 @@ function clearFilters() {
   pageFilters.paymentStatusCode = ''
   pageFilters.confirmationStatusCode = ''
   pageFilters.paymentTimeRange = null
+  pageFilters.settlementMethodCode = ''
   pageFilters.settledRange = null
   sortBy.value = 'paymentTime'
   sortDirection.value = 'desc'

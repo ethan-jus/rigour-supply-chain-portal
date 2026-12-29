@@ -47,12 +47,14 @@ export interface OrderRegisterCommonQuery {
 export interface OrderSettlement {
   settledAt: string
   method: string
+  methodCode?: string
   performanceMonth: string
 }
 
 interface SettlementRange {
   settledFrom?: string
   settledTo?: string
+  settlementMethodCode?: string
 }
 
 export interface OrderRegisterOrderQuery extends OrderRegisterCommonQuery, SettlementRange {
