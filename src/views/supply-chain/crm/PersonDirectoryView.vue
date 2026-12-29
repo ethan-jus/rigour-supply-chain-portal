@@ -14,7 +14,8 @@ const returns = new WeakMap<object, ReturnState>()
 </script>
 
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
+import { useDirectoryResults } from './directory-results'
 import { useRouter } from 'vue-router'
 import { ownershipLabel } from './store-detail'
 import { takeContactJump } from './contact-jump'
@@ -74,26 +75,20 @@ const operations: Record<string, string> = {
   VERIFY_METHOD: '核实联系方式',
 }
 const messages = {
-  NOT_CONNECTED: '企微尚未接入',
+  NOT_CONNECTED: '此处为门店联系人，尚未关联企微客户',
   RESTRICTED: '无企微状态查看权限',
   STALE: '企微授权待更新',
   READY: '',
 }
-const page = ref(1),
-  size = ref(20)
-let cursors: (string | undefined)[] = [undefined]
-const data = ref<PeoplePage>(),
-  detail = ref<Person>(),
-  more = ref<string>()
-const busy = ref(false),
-  error = ref(''),
-  drawer = ref(false)
-const table = ref<{ setScrollTop: (n: number) => void }>()
-let top = 0,
-  epoch = 0,
-  deadline = 0,
-  controller: AbortController | undefined,
-  timer: ReturnType<typeof setTimeout> | undefined
+const size = ref(20)
+const { data, detail, more, busy, error, drawer, top, page, closeDetail, load,
+  openLinked, clear, until, saveCursors, restore } = useDirectoryResults<Person, PeoplePage>({
+    allowed: () => allowed.value,
+    id: row => row.contactId,
+    search: (cursor, signal) => directoryApi.search(applied, size.value, cursor, signal),
+    detail: (id, cursor, signal) => directoryApi.detail(id, applied.view, cursor, signal),
+    append: (previous, row) => ({ ...row, stores: [...previous.stores, ...row.stores] }),
+  })
 const formatTime = (s: string) =>
   new Date(s).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 function canJump() {
@@ -106,23 +101,6 @@ function canJump() {
     access.can(filter.value.view === 'ALL' ? 'crm:store:library-read' : 'crm:pool:private-read')
   )
 }
-function stop() {
-  epoch++
-  controller?.abort()
-  busy.value = false
-}
-function clear(reason = '') {
-  stop()
-  clearTimeout(timer)
-  data.value = detail.value = more.value = undefined
-  drawer.value = false
-  error.value = reason
-  cursors = [undefined]
-  page.value = 1
-}
-function expire() {
-  clear('为保护客户资料，当前结果已清空。请重新查询。')
-}
 function identityChanged() {
   filter.value = { view: defaultView() }
   applied = { ...filter.value }
@@ -133,73 +111,6 @@ watch(
   identityChanged,
   { flush: 'sync' },
 )
-function onVisibility() {
-  if (document.hidden || (data.value && Date.now() >= deadline)) expire()
-}
-function closeDetail() {
-  stop()
-  drawer.value = false
-  detail.value = more.value = undefined
-}
-async function load(number = 1, person?: Person, append = false, restoreTop = 0) {
-  if (!allowed.value || document.hidden) {
-    clear()
-    return
-  }
-  if (!person && number > 1 && !cursors[number - 1]) return
-  stop()
-  const current = epoch,
-    started = Date.now()
-  const cursor = person ? (append ? more.value : undefined) : cursors[number - 1]
-  controller = new AbortController()
-  if (!person) {
-    clearTimeout(timer)
-    data.value = detail.value = more.value = undefined
-    drawer.value = false
-  }
-  busy.value = true
-  error.value = ''
-  try {
-    const result = person
-      ? await directoryApi.detail(person.contactId, applied.view, cursor, controller.signal)
-      : await directoryApi.search(applied, size.value, cursor, controller.signal)
-    if (epoch !== current || !allowed.value || document.hidden) return
-    const limit = started + Math.min(60000, result.expiresAt - result.asOf)
-    deadline = person ? Math.min(deadline, limit) : limit
-    if (!Number.isFinite(deadline) || Date.now() >= deadline) {
-      expire()
-      return
-    }
-    clearTimeout(timer)
-    timer = setTimeout(expire, deadline - Date.now())
-    if (person) {
-      const row = result.items[0]
-      if (!row || row.contactId !== person.contactId) throw new Error()
-      detail.value = append ? { ...row, stores: [...person.stores, ...row.stores] } : row
-      more.value = result.nextCursor
-      drawer.value = true
-    } else {
-      data.value = result
-      page.value = number
-      cursors = cursors.slice(0, number)
-      if (result.nextCursor) cursors.push(result.nextCursor)
-      await nextTick()
-      if (current === epoch) table.value?.setScrollTop(restoreTop)
-    }
-  } catch (e) {
-    if (epoch !== current) return
-    const status = (e as { response?: { status: number } })?.response?.status
-    clear(
-      status === 403
-        ? '当前客户范围不可用，请核对授权与试点开关'
-        : status === 409
-          ? '结果已变化，请重置筛选后重查'
-          : '未能读取客户资料，请重试',
-    )
-  } finally {
-    if (epoch === current) busy.value = false
-  }
-}
 function resize(value: number) {
   size.value = value
   search()
@@ -218,7 +129,6 @@ function search() {
     if (term) applied[field] = term
     else delete applied[field]
   }
-  cursors = [undefined]
   void load()
 }
 function reset(view: DirectoryView = filter.value.view) {
@@ -231,26 +141,26 @@ function jump(storeId: string) {
     !auth.user ||
     !access.context ||
     !canJump() ||
-    Date.now() >= deadline ||
+    Date.now() >= until() ||
     !/^[1-9]\d{0,18}$/.test(storeId)
   )
     return
   const actor = auth.user
   const saved = {
     filter: { ...applied },
-    top,
+    top: top.value,
     size: size.value,
     page: page.value,
-    cursors: [...cursors],
+    cursors: saveCursors(),
     version: access.context.version,
-    until: deadline,
+    until: until(),
   }
   returns.set(actor, saved)
   setTimeout(
     () => {
       if (returns.get(actor) === saved) returns.delete(actor)
     },
-    Math.max(0, deadline - Date.now()),
+    Math.max(0, saved.until - Date.now()),
   )
   void router.push({
     path:
@@ -259,9 +169,6 @@ function jump(storeId: string) {
   })
 }
 onMounted(() => {
-  window.addEventListener('blur', expire)
-  window.addEventListener('pagehide', expire)
-  document.addEventListener('visibilitychange', onVisibility)
   const target = auth.user && takeContactJump(auth.user,access.context?.version)
   if (target) {
     if (!allowedViews.value.some(v => v.value === target.view) ||
@@ -273,9 +180,7 @@ onMounted(() => {
     returns.delete(auth.user!)
     filter.value={view:target.view}
     applied={...filter.value}
-    deadline=target.until
-    timer=setTimeout(expire, deadline-Date.now())
-    void load(1,{ contactId:target.id } as Person)
+    void openLinked(target.id, target.until)
     return
   }
   const saved = auth.user && returns.get(auth.user)
@@ -284,16 +189,9 @@ onMounted(() => {
     filter.value = { ...saved.filter }
     applied = saved.filter
     size.value = saved.size
-    cursors = saved.cursors
+    restore(saved.cursors)
     void load(saved.page, undefined, false, saved.top)
   } else search()
-})
-onDeactivated(() => clear())
-onBeforeUnmount(() => {
-  window.removeEventListener('blur', expire)
-  window.removeEventListener('pagehide', expire)
-  document.removeEventListener('visibilitychange', onVisibility)
-  clear()
 })
 </script>
 
@@ -450,7 +348,7 @@ onBeforeUnmount(() => {
               </div></template
             >
           </el-table-column>
-          <el-table-column label="企微状态" min-width="102">
+          <el-table-column v-if="data?.capabilities.wecom" label="企微状态" min-width="102">
             <template #default="{ row }">{{ states[row.wecomState] }}</template>
           </el-table-column>
           <el-table-column label="最近维护" min-width="156">
@@ -469,7 +367,7 @@ onBeforeUnmount(() => {
             :total="data.total"
             :page-size="size"
             :page-sizes="[10, 20, 50]"
-            :reachable-page="cursors.length"
+            :reachable-page="saveCursors().length"
             @current-change="load($event)"
             @size-change="resize"
           />
@@ -484,7 +382,7 @@ onBeforeUnmount(() => {
       >
         <template v-if="detail">
           <h3>{{ detail.name }}</h3>
-          <p>{{ states[detail.wecomState] }} · {{ detail.visibleStoreCount }} 家可见门店</p>
+          <p><span v-if="data?.capabilities.wecom">{{ states[detail.wecomState] }} · </span>{{ detail.visibleStoreCount }} 家可见门店</p>
           <p v-if="!detail.methods.length">暂无可查看的联系方式</p>
           <p v-for="(m, i) in detail.methods" :key="i">
             {{ channel[m.type] }}　{{ m.masked }}　{{ phone[m.status] }}
@@ -496,7 +394,7 @@ onBeforeUnmount(() => {
             <strong v-else>{{ s.storeName }}</strong>
             <el-tag v-if="ownershipLabel(s.ownershipState)" type="info" size="small">{{ ownershipLabel(s.ownershipState) }}</el-tag>
             <p>{{ s.city }} · {{ s.roles.join('、') }}{{ s.primary ? ' · 主联系人' : '' }}</p>
-            <p>业务员 {{ s.ownershipState === 'PUBLIC' ? '暂无归属' : s.ownerDisplayName || '待核对' }}　{{ states[s.wecomState] }}</p>
+            <p>业务员 {{ s.ownershipState === 'PUBLIC' ? '暂无归属' : s.ownerDisplayName || '待核对' }}<span v-if="data?.capabilities.wecom">　{{ states[s.wecomState] }}</span></p>
             <small v-for="(change, i) in s.changes" :key="i"
               >{{ formatTime(change.occurredAt) }}　{{ operations[change.operation] }}</small
             >

@@ -45,11 +45,11 @@ const labels = new Map([
 ])
 export const stateLabel = (status?: string) => labels.get(status ?? '') ?? '状态待更新'
 export function safeAvatar(raw?: string) {
-  if (!raw || raw.length > 2048) return ''
+  if (!raw || raw.length > 2048 || !/^https:\/\/[a-z0-9.-]+\/[^#\s\\]*$/i.test(raw)) return ''
   try {
     const url = new URL(raw)
     return url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash &&
-      ['wx.qlogo.cn','wework.qpic.cn','thirdwx.qlogo.cn','wx.qpic.cn'].includes(url.hostname) ? url.href : ''
+      ['wx.qlogo.cn','wework.qpic.cn','thirdwx.qlogo.cn','wx.qpic.cn','mmhead.c2c.wechat.com','mmhead.hk.wechat.com'].includes(url.hostname) ? url.href : ''
   } catch { return '' }
 }
 function deadline(data: Result, sent: number) {

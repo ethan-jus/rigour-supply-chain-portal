@@ -63,6 +63,7 @@ const show = () => mount(Directory, { global: { plugins: [createPinia(), Element
 let wrapper: ReturnType<typeof show>
 beforeEach(() => {
   vi.resetAllMocks()
+  account.user = { ...account.user }
   api.post.mockResolvedValue(page)
   api.get.mockResolvedValue(page)
   context.permissions = ['crm:person:read', 'crm:pool:private-read']
@@ -141,7 +142,8 @@ it('distinguishes normal empty results from rejected access', async () => {
   api.post.mockResolvedValue({ ...page, items: [], total: 0, dataStatus: 'NOT_CONNECTED' })
   wrapper = show()
   await flushPromises()
-  expect(wrapper.text()).toContain('企微尚未接入')
+  expect(wrapper.text()).toContain('尚未关联企微客户')
+  expect(wrapper.text()).not.toContain('企微尚未接入')
   expect(wrapper.text()).toContain('暂无符合条件的联系人')
   api.post.mockRejectedValueOnce({ response: { status: 403 } })
   await wrapper.find('form').trigger('submit')
@@ -201,4 +203,60 @@ it.each([['PUBLIC', '公海'], ['PRIVATE_EXPIRED', '私海已到期']])('公司�
   } finally {
     account.user.roles = []
   }
+})
+
+it('失焦不打断阅读，满一分钟之前自动复核列表和当前联系人', async () => {
+  vi.useFakeTimers()
+  wrapper = show()
+  await flushPromises()
+  await wrapper.findAll('button').find(b => b.text() === '详情')!.trigger('click')
+  await flushPromises()
+  window.dispatchEvent(new Event('blur'))
+  await vi.advanceTimersByTimeAsync(61000)
+  expect(api.post).toHaveBeenCalledTimes(2)
+  expect(api.get).toHaveBeenCalledTimes(2)
+  expect(wrapper.text()).toContain(person.name)
+  expect(wrapper.text()).toContain('联系人详情')
+  expect(wrapper.text()).not.toContain('结果已清空')
+  api.post.mockRejectedValueOnce({ response: { status: 403 } })
+  await vi.advanceTimersByTimeAsync(55000)
+  expect(wrapper.text()).not.toContain(person.name)
+  expect(wrapper.text()).toContain('核对授权')
+})
+
+it('后台不轮询，过期不展示旧结果，回来自动用原查询刷新', async () => {
+  vi.useFakeTimers()
+  wrapper = show()
+  await flushPromises()
+  const hidden = vi.spyOn(document, 'hidden', 'get')
+  try {
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(61000)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).not.toContain(person.name)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(2)
+    expect(api.post.mock.calls[1][1]).toEqual(api.post.mock.calls[0][1])
+    expect(wrapper.text()).toContain(person.name)
+  } finally { hidden.mockRestore() }
+})
+
+it('续查尚未返回时遵守硬期限，换账号后迟到结果不会重新出现', async () => {
+  vi.useFakeTimers()
+  wrapper = show()
+  await flushPromises()
+  let resolve!: (value: typeof page) => void
+  api.post.mockReturnValueOnce(new Promise(r => { resolve = r }))
+  await vi.advanceTimersByTimeAsync(56000)
+  expect(wrapper.text()).toContain(person.name)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(wrapper.text()).not.toContain(person.name)
+  context.version++
+  resolve(page)
+  await flushPromises()
+  expect(api.post.mock.calls[1][2].signal.aborted).toBe(true)
+  expect(wrapper.text()).not.toContain(person.name)
 })

@@ -110,7 +110,7 @@ const openDetail = async () => {
   await wrapper.find('button.identity').trigger('click')
   await flushPromises()
 }
-it('keeps customer identity and employee account separate and clears on blur', async () => {
+it('keeps customer identity and employee account separate and masks the full ID on blur without losing the page', async () => {
   api.get.mockResolvedValue({
     ...page,
     items: [
@@ -142,7 +142,9 @@ it('keeps customer identity and employee account separate and clears on blur', a
   window.dispatchEvent(new Event('blur'))
   await flushPromises()
   expect(wrapper.text()).not.toContain('woOriginal123')
-  expect(wrapper.find('img').exists()).toBe(false)
+  expect(wrapper.findAll('img')).toHaveLength(2)
+  expect(wrapper.text()).toContain('企微客户详情')
+  expect(wrapper.text()).toContain('合成企微客户')
 })
 it('does not load unapproved avatars or activate links after revocation', async () => {
   api.post.mockResolvedValue({
@@ -299,4 +301,36 @@ it('全企业客户显示三类关系及净增，不显示未接入的门店指�
   expect(wrapper.text()).toContain('2 名离职员工待分配 3 条')
   expect(wrapper.text()).not.toContain('已覆盖门店数')
   expect(wrapper.text()).not.toContain('待认人')
+})
+
+it.each(['mmhead.c2c.wechat.com', 'mmhead.hk.wechat.com'])('列表和详情加载可信 HTTPS 头像 %s', async host => {
+  const avatarUrl = 'https://' + host + '/a/0'
+  const response = { ...page, items: [{...person, profile: {...person.profile, avatarUrl}}] }
+  api.post.mockResolvedValue(response)
+  api.get.mockResolvedValue(response)
+  wrapper = show()
+  await flushPromises()
+  await openDetail()
+  expect(wrapper.findAll('img').map(el => el.attributes('src'))).toEqual([avatarUrl, avatarUrl])
+  await wrapper.find('img').trigger('error')
+  expect(wrapper.find('.fallback').exists()).toBe(true)
+})
+it('续查后保持列表和详情，切回页面自动刷新，不沿用失效权限', async () => {
+  vi.useFakeTimers()
+  wrapper = show()
+  await flushPromises()
+  await openDetail()
+  await vi.advanceTimersByTimeAsync(31000)
+  expect(api.post).toHaveBeenCalledTimes(2)
+  expect(api.get).toHaveBeenCalledTimes(2)
+  expect(wrapper.text()).toContain('企微客户详情')
+  window.dispatchEvent(new Event('pagehide'))
+  window.dispatchEvent(new Event('pageshow'))
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledTimes(3)
+  expect(wrapper.text()).toContain(person.profile.nickname)
+  context.permissions = []
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(wrapper.text()).not.toContain(person.profile.nickname)
+  expect(api.post).toHaveBeenCalledTimes(3)
 })

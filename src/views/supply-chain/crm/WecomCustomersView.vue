@@ -14,10 +14,11 @@ const returns = new WeakMap<object, ReturnState>()
 </script>
 
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount, onMounted, onDeactivated, nextTick } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
+import { useDirectoryResults } from './directory-results'
 import { useRouter } from 'vue-router'
 import { ownershipLabel, takeIdentity } from './store-detail'
-import { channelLabel, profile as checkStoreIdentity } from './wecom-status'
+import { channelLabel, safeAvatar, profile as checkStoreIdentity } from './wecom-status'
 import { setContactJump } from './contact-jump'
 import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
 import { Search } from '@element-plus/icons-vue'
@@ -88,15 +89,14 @@ const revealed = ref(false),
   copyMessage = ref('')
 const dates = ref<string[]>([])
 const broken = ref(new Set<string>())
+let epoch = 0
+function mask() {
+  epoch++
+  revealed.value = false
+  copyMessage.value = ''
+}
 function avatar(row: Customer) {
-  const src = row.profile?.avatarUrl
-  if (!src || broken.value.has(row.identityId)) return
-  if (
-    /^https:\/\/(?:wx\.qlogo\.cn|wework\.qpic\.cn|thirdwx\.qlogo\.cn|wx\.qpic\.cn)\/[^#\s]*$/i.test(
-      src,
-    )
-  )
-    return src
+  return broken.value.has(row.identityId) ? '' : safeAvatar(row.profile?.avatarUrl)
 }
 const canCopy = computed(
   () =>
@@ -109,7 +109,7 @@ async function copyId() {
     !allowed.value ||
     !canCopy.value ||
     !revealed.value ||
-    Date.now() >= deadline ||
+    Date.now() >= until() ||
     !drawer.value
   )
     return
@@ -140,21 +140,18 @@ const canContact = computed(
     access.can('crm:person:read') &&
     navigation.hasPath('SUPPLY_CHAIN', '/supply-chain/crm/people/directory'),
 )
-const page = ref(1),
-  size = ref(20)
-let cursors: (string | undefined)[] = [undefined]
-const data = ref<CustomerPage>(),
-  detail = ref<Customer>(),
-  more = ref<string>()
-const busy = ref(false),
-  error = ref(''),
-  drawer = ref(false)
-const table = ref<{ setScrollTop: (n: number) => void }>()
-let top = 0,
-  epoch = 0,
-  deadline = 0,
-  controller: AbortController | undefined,
-  timer: ReturnType<typeof setTimeout> | undefined
+const size = ref(20)
+const { data, detail, more, busy, error, drawer, top, page, closeDetail, load,
+  openLinked, clear, until, saveCursors, restore } = useDirectoryResults<Customer, CustomerPage>({
+    allowed: () => allowed.value,
+    id: row => row.identityId,
+    search: (cursor, signal) => wecomCustomers.search(applied, size.value, cursor, signal),
+    detail: (id, cursor, signal) => wecomCustomers.detail(id, applied.view, cursor, signal),
+    append: (previous, row) => ({ ...row, followRows: [...previous.followRows, ...row.followRows] }),
+    proof: async (id, store, signal) => (await checkStoreIdentity(id, applied.view, store, signal)).until,
+    linked: (row, result, store) => !result.capabilities.links || row.storeRefs.some(item => item.id === store),
+    mask,
+  })
 const formatTime = (s?: number) =>
   !s ? '—' : new Date(s).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 function canJump() {
@@ -167,33 +164,11 @@ function canJump() {
     access.can(filter.value.view === 'ALL' ? 'crm:store:library-read' : 'crm:pool:private-read')
   )
 }
-function stop() {
-  revealed.value = false
-  copyMessage.value = ''
-  epoch++
-  controller?.abort()
-  busy.value = false
-}
-function clear(reason = '') {
-  stop()
-  clearTimeout(timer)
-  broken.value.clear()
-  data.value = detail.value = more.value = undefined
-  drawer.value = false
-  error.value = reason
-  cursors = [undefined]
-  page.value = 1
-}
-function expire() {
-  dates.value = []
-  filter.value = { view: filter.value.view }
-  applied = { ...filter.value }
-  clear('为保护客户资料，当前结果已清空。请重新查询。')
-}
 function identityChanged() {
   dates.value = []
   filter.value = { view: defaultView() }
   applied = { ...filter.value }
+  broken.value.clear()
   clear('登录身份或权限已变化，请重新查询')
 }
 watch(
@@ -201,89 +176,12 @@ watch(
   identityChanged,
   { flush: 'sync' },
 )
-function onVisibility() {
-  if (document.hidden || (data.value && Date.now() >= deadline)) expire()
-}
-function closeDetail() {
-  stop()
-  drawer.value = false
-  detail.value = more.value = undefined
-}
-async function load(number = 1, person?: Customer, append = false, restoreTop = 0, sourceStore?: string) {
-  if (!allowed.value || document.hidden) {
-    clear()
-    return
-  }
-  if (!person && number > 1 && !cursors[number - 1]) return
-  stop()
-  const current = epoch,
-    started = Date.now()
-  const cursor = person ? (append ? more.value : undefined) : cursors[number - 1]
-  controller = new AbortController()
-  if (!person) {
-    clearTimeout(timer)
-    data.value = detail.value = more.value = undefined
-    drawer.value = false
-  }
-  busy.value = true
-  error.value = ''
-  try {
-    if (sourceStore && person) {
-      const proof = await checkStoreIdentity(person.identityId, applied.view, sourceStore, controller.signal)
-      if (epoch !== current) return
-      deadline = Math.min(deadline, proof.until)
-      if (!(deadline > Date.now())) return expire()
-      clearTimeout(timer)
-      timer = setTimeout(expire, deadline - Date.now())
-    }
-    const result = person
-      ? await wecomCustomers.detail(person.identityId, applied.view, cursor, controller.signal)
-      : await wecomCustomers.search(applied, size.value, cursor, controller.signal)
-    if (epoch !== current || !allowed.value || document.hidden) return
-    const limit = started + (result.expiresAt - result.asOf)
-    deadline = person ? Math.min(deadline, limit) : limit
-    if (!Number.isFinite(deadline) || Date.now() >= deadline) {
-      expire()
-      return
-    }
-    clearTimeout(timer)
-    timer = setTimeout(expire, deadline - Date.now())
-    if (person) {
-      const row = result.items[0]
-      if (!row || row.identityId !== person.identityId ||
-          (sourceStore && result.capabilities.links && !row.storeRefs.some(store => store.id === sourceStore))) throw new Error()
-      detail.value = append
-        ? { ...row, followRows: [...person.followRows, ...row.followRows] }
-        : row
-      more.value = result.nextCursor
-      drawer.value = true
-    } else {
-      data.value = result
-      page.value = number
-      cursors = cursors.slice(0, number)
-      if (result.nextCursor) cursors.push(result.nextCursor)
-      await nextTick()
-      if (current === epoch) table.value?.setScrollTop(restoreTop)
-    }
-  } catch (e) {
-    if (epoch !== current) return
-    const status = (e as { response?: { status: number } })?.response?.status
-    clear(
-      status === 403
-        ? '当前客户范围不可用，请核对授权与试点开关'
-        : status === 409
-          ? '结果已变化，请重置筛选后重查'
-          : '未能读取客户资料，请重试',
-    )
-  } finally {
-    if (epoch === current) busy.value = false
-  }
-}
 function resize(value: number) {
   size.value = value
   search()
 }
 function search() {
+  broken.value.clear()
   applied = { ...filter.value }
   if (dates.value?.length === 2) {
     applied.addedFrom = dates.value[0]
@@ -299,7 +197,6 @@ function search() {
     if (term) applied[field] = term
     else delete applied[field]
   }
-  cursors = [undefined]
   void load()
 }
 function reset(view: CustomerView = filter.value.view) {
@@ -313,29 +210,29 @@ function jump(storeId: string, contact = false) {
     !auth.user ||
     !access.context ||
     !(contact ? canContact.value : canJump()) ||
-    Date.now() >= deadline ||
+    Date.now() >= until() ||
     !/^[1-9]\d{0,18}$/.test(storeId)
   )
     return
   const actor = auth.user
   const saved = {
     filter: { ...applied },
-    top,
+    top: top.value,
     size: size.value,
     page: page.value,
-    cursors: [...cursors],
+    cursors: saveCursors(),
     version: access.context.version,
-    until: deadline,
+    until: until(),
   }
   returns.set(actor, saved)
   setTimeout(
     () => {
       if (returns.get(actor) === saved) returns.delete(actor)
     },
-    Math.max(0, deadline - Date.now()),
+    Math.max(0, saved.until - Date.now()),
   )
   if (contact) {
-    setContactJump(actor, storeId, applied.view, saved.version, deadline)
+    setContactJump(actor, storeId, applied.view, saved.version, saved.until)
     void router.push({ path: '/supply-chain/crm/people/directory' })
     return
   }
@@ -363,9 +260,6 @@ watch(() => router.currentRoute?.value.query.view, () => {
   if (!openRequestedView()) reset()
 })
 onMounted(() => {
-  window.addEventListener('blur', expire)
-  window.addEventListener('pagehide', expire)
-  document.addEventListener('visibilitychange', onVisibility)
   const saved = auth.user && returns.get(auth.user)
   if (auth.user) returns.delete(auth.user)
   const target = auth.user ? takeIdentity(auth.user, auth.user.tenantId ?? undefined, access.context?.version) : undefined
@@ -381,9 +275,7 @@ onMounted(() => {
       clear('当前范围不可用')
       return
     }
-    deadline = target.until
-    timer = setTimeout(expire, deadline - Date.now())
-    void load(1, { identityId: target.identityId } as Customer, false, 0, target.store)
+    void openLinked(target.identityId, target.until, target.store)
     return
   }
   if (openRequestedView()) return
@@ -396,16 +288,9 @@ onMounted(() => {
       ]
     applied = saved.filter
     size.value = saved.size
-    cursors = saved.cursors
+    restore(saved.cursors)
     void load(saved.page, undefined, false, saved.top)
   } else search()
-})
-onDeactivated(() => clear())
-onBeforeUnmount(() => {
-  window.removeEventListener('blur', expire)
-  window.removeEventListener('pagehide', expire)
-  document.removeEventListener('visibilitychange', onVisibility)
-  clear()
 })
 </script>
 
@@ -633,7 +518,7 @@ onBeforeUnmount(() => {
             :total="data.total"
             :page-size="size"
             :page-sizes="[10, 20, 50]"
-            :reachable-page="cursors.length"
+            :reachable-page="saveCursors().length"
             @current-change="load($event)"
             @size-change="resize"
           />
@@ -651,7 +536,11 @@ onBeforeUnmount(() => {
         @close="closeDetail"
       >
         <template v-if="detail">
-          <h3>{{ detail.profile?.nickname || '历史区间' }} · {{ states[detail.relationState] }}</h3>
+          <h3 class="detail-heading">
+            <img v-if="avatar(detail)" :src="avatar(detail)" alt="" referrerpolicy="no-referrer"
+              @error="broken.add(detail.identityId)" />
+            {{ detail.profile?.nickname || '历史区间' }} · {{ states[detail.relationState] }}
+          </h3>
           <p v-if="detail.profile">
             客户企微 ID　<span class="code">{{
               revealed && canCopy ? canCopy : detail.profile.displayId
@@ -746,6 +635,8 @@ h3 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.detail-heading { display: flex; align-items: center; gap: 10px; }
+.detail-heading img,
 .identity img,
 .fallback {
   width: 36px;

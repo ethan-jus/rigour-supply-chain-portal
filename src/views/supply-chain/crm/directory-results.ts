@@ -1,0 +1,227 @@
+import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+
+type Response<Row> = { items: Row[]; asOf: number; expiresAt: number; nextCursor?: string }
+type Source<Row, Page> = {
+  allowed: () => boolean
+  search: (cursor: string | undefined, signal: AbortSignal) => Promise<Page>
+  detail: (id: string, cursor: string | undefined, signal: AbortSignal) => Promise<Page>
+  id: (row: Row) => string
+  append: (previous: Row, row: Row) => Row
+  mask?: () => void
+  proof?: (id: string, store: string, signal: AbortSignal) => Promise<number>
+  linked?: (row: Row, result: Page, store: string) => boolean
+}
+
+// Both directories use server-issued deadlines. Renew while visible, never extend a
+// response locally, and keep only the request position when its contents expire.
+export function useDirectoryResults<Row, Page extends Response<Row>>(source: Source<Row, Page>) {
+  const data = shallowRef<Page>(), detail = shallowRef<Row>(), more = ref<string>()
+  const busy = ref(false), error = ref(''), drawer = ref(false), page = ref(1)
+  const table = useTemplateRef<{ setScrollTop: (n: number) => void }>('table')
+  const top = ref(0)
+  let cursors: (string | undefined)[] = [undefined]
+  let controller: AbortController | undefined
+  let renew: ReturnType<typeof setTimeout> | undefined, expiry: ReturnType<typeof setTimeout> | undefined
+  let deadline = 0, inactive = false, waiting = false, listing = false
+  let selected: string | undefined
+  let link: { until: number; store?: string } | undefined
+
+  function stop() {
+    controller?.abort()
+    controller = undefined
+    busy.value = false
+    source.mask?.()
+  }
+  function forget() {
+    clearTimeout(renew)
+    clearTimeout(expiry)
+    deadline = 0
+    data.value = undefined
+    detail.value = undefined
+    more.value = undefined
+    source.mask?.()
+  }
+  function clear(message = '') {
+    stop()
+    forget()
+    waiting = listing = drawer.value = false
+    selected = link = undefined
+    cursors = [undefined]
+    page.value = 1
+    error.value = message
+  }
+  function refresh() {
+    if (inactive || (!listing && !selected)) return
+    if (!source.allowed()) return clear()
+    if (document.hidden) {
+      waiting = true
+      return
+    }
+    if (!controller) void request(false, true, top.value)
+  }
+  function expire() {
+    forget()
+    if (link) return clear('来源授权已到期，请从原页面重新打开')
+    refresh()
+  }
+  function schedule(until: number) {
+    clearTimeout(renew)
+    clearTimeout(expiry)
+    deadline = until
+    const remaining = until - Date.now()
+    // One-shot store jumps can never be extended through the directory.
+    if (!link && remaining > 10000) renew = setTimeout(refresh, remaining - 5000)
+    expiry = setTimeout(expire, remaining)
+  }
+  function closeDetail() {
+    if (!selected) return
+    stop()
+    selected = link = undefined
+    detail.value = more.value = undefined
+    drawer.value = false
+    if (!listing) return clear()
+    if (deadline <= Date.now() + 5000) refresh()
+  }
+  async function request(append: boolean, background: boolean, restoreTop: number) {
+    if (inactive || !source.allowed()) return clear()
+    stop()
+    if (document.hidden) {
+      waiting = true
+      return
+    }
+    const active = controller = new AbortController()
+    const { signal } = active
+    const started = Date.now()
+    const id = selected
+    const listNeeded = listing && (background || !id)
+    let until = listNeeded ? Infinity : deadline
+    busy.value = !background || !deadline
+    error.value = ''
+    waiting = false
+    try {
+      if (link?.store && id && source.proof) {
+        until = Math.min(until, await source.proof(id, link.store, signal))
+        if (signal.aborted) return
+        if (!(until > Date.now())) return expire()
+      }
+      let list: Page | undefined
+      if (listNeeded) {
+        const cursor = cursors[page.value - 1]
+        try {
+          list = await source.search(cursor, signal)
+        } catch (e) {
+          // An older paging cursor may no longer describe the current snapshot.
+          if (signal.aborted || !cursor || statusOf(e) !== 409) throw e
+          page.value = 1
+          cursors = [undefined]
+          restoreTop = 0
+          list = await source.search(undefined, signal)
+        }
+        if (signal.aborted) return
+        until = started + (list.expiresAt - list.asOf)
+      }
+      const result = id ? await source.detail(id, append ? more.value : undefined, signal) : undefined
+      if (signal.aborted) return
+      if (!source.allowed()) return clear()
+      if (result) until = Math.min(until, started + (result.expiresAt - result.asOf))
+      if (!Number.isFinite(until) || until <= Date.now()) return clear('本次授权已过期，请重新查询')
+      if (result && id) {
+        const item = result.items[0]
+        if (!item || source.id(item) !== id || (link?.store && !source.linked?.(item, result, link.store)))
+          throw new Error()
+        detail.value = append && detail.value ? source.append(detail.value, item) : item
+        more.value = result.nextCursor
+        drawer.value = true
+      }
+      if (list) {
+        data.value = list
+        cursors = cursors.slice(0, page.value)
+        if (list.nextCursor) cursors.push(list.nextCursor)
+      }
+      schedule(until)
+      if (list) {
+        await nextTick()
+        if (!signal.aborted) table.value?.setScrollTop(restoreTop)
+      }
+    } catch (e) {
+      if (signal.aborted) return
+      const status = statusOf(e)
+      clear(status === 403 ? '当前客户范围不可用，请核对授权与试点开关'
+        : status === 409 ? '结果已变化，请重置筛选后重查' : '未能读取客户资料，请重试')
+    } finally {
+      if (controller === active) {
+        controller = undefined
+        busy.value = false
+      }
+    }
+  }
+  function load(number = 1, row?: Row, append = false, restoreTop = 0) {
+    if (row) {
+      if (Date.now() >= deadline) return expire()
+      selected = source.id(row)
+    } else {
+      if (number > 1 && !cursors[number - 1]) return
+      forget()
+      drawer.value = false
+      selected = link = undefined
+      page.value = number
+      listing = true
+    }
+    return request(append, false, restoreTop)
+  }
+  function openLinked(id: string, until: number, store?: string) {
+    clear()
+    if (!(until > Date.now())) return clear('来源授权已到期，请从原页面重新打开')
+    link = { until, store }
+    selected = id
+    schedule(until)
+    return request(false, false, 0)
+  }
+  function resume() {
+    if (inactive || document.hidden) return
+    if (deadline && Date.now() >= deadline) expire()
+    else if (waiting) refresh()
+  }
+  function pause() {
+    source.mask?.()
+    if (!listing && !selected) return
+    waiting = true
+    if (controller) stop()
+  }
+  function visibility() {
+    if (document.hidden) pause()
+    else resume()
+  }
+  const mask = () => source.mask?.()
+  onMounted(() => {
+    window.addEventListener('blur', mask)
+    window.addEventListener('pagehide', pause)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', visibility)
+  })
+  onDeactivated(() => {
+    inactive = true
+    pause()
+    if (link) clear()
+    else forget()
+  })
+  onActivated(() => {
+    inactive = false
+    resume()
+  })
+  onBeforeUnmount(() => {
+    inactive = true
+    window.removeEventListener('blur', mask)
+    window.removeEventListener('pagehide', pause)
+    window.removeEventListener('pageshow', resume)
+    document.removeEventListener('visibilitychange', visibility)
+    clear()
+  })
+  return { data, detail, more, busy, error, drawer, top, page, closeDetail, load, openLinked, clear,
+    until: () => deadline, saveCursors: () => [...cursors],
+    restore: (saved: (string | undefined)[]) => { cursors = saved } }
+}
+
+function statusOf(e: unknown) {
+  return (e as { response?: { status?: number } })?.response?.status
+}
