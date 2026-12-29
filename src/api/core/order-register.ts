@@ -44,7 +44,18 @@ export interface OrderRegisterCommonQuery {
   sortDirection?: 'asc' | 'desc'
 }
 
-export interface OrderRegisterOrderQuery extends OrderRegisterCommonQuery {
+export interface OrderSettlement {
+  settledAt: string
+  method: string
+  performanceMonth: string
+}
+
+interface SettlementRange {
+  settledFrom?: string
+  settledTo?: string
+}
+
+export interface OrderRegisterOrderQuery extends OrderRegisterCommonQuery, SettlementRange {
   paymentOwnerEmployeeCode?: string
   paymentTimeFrom?: string
   paymentTimeTo?: string
@@ -71,7 +82,7 @@ export interface OrderRegisterLineQuery extends OrderRegisterCommonQuery {
   productIds?: Array<string | number>
 }
 
-export interface OrderRegisterPaymentQuery extends OrderRegisterCommonQuery {
+export interface OrderRegisterPaymentQuery extends OrderRegisterCommonQuery, SettlementRange {
   productVariantIds?: Array<string | number>
   productIds?: Array<string | number>
   paymentNo?: string
@@ -95,6 +106,7 @@ export interface OrderSyncReview {
 }
 
 export interface OrderRegisterOrderItem {
+  settlement?: OrderSettlement | null
   syncReview?: OrderSyncReview | null
   /** 有效回款的独立归属快照；多人去重，未确认归属显示待补齐。 */
   paymentOwnerNames?: string[]
@@ -255,6 +267,7 @@ export interface PaymentProductAllocation {
 }
 
 export interface OrderRegisterPaymentItem {
+  settlement?: OrderSettlement | null
   reversedAmount?: number | null
   syncReview?: OrderSyncReview | null
   paymentOwner?: { employeeCode: string | null; employeeName: string | null; evidence: string | null; departmentName: string | null; regionCode: string | null; status: 'PENDING' | 'CONFIRMED' } | null

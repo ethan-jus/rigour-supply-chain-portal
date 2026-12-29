@@ -96,6 +96,33 @@ function mountPage() { return mount(PaymentRecordListView, { global: { plugins: 
   OrderRegisterDetailDrawer: true, PaymentDetailDrawer: true, PaymentCheckDialog: true,
 } } }) }
 describe('回款商品分摊', () => {
+  it('跨月结清保留原回款时间，查询导出同口径并支持清空', async () => {
+    const page = paymentPage()
+    Object.assign(page.items[0]!, {
+      paymentTime: '2026-08-19T02:40:54Z',
+      settlement: { settledAt: '2026-12-10T07:46:15Z', method: '调整结清（退货待核）', performanceMonth: '2026-12' },
+    })
+    mocks.getPayments.mockResolvedValue(page)
+    const wrapper = mountPage()
+    await flushPromises()
+    const picker = wrapper.findAllComponents({ name: 'ElDatePicker' }).find(p => p.props('startPlaceholder') === '结清开始日期')!
+    picker.vm.$emit('update:modelValue', ['2026-12-10', '2026-12-10'])
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const dates = { settledFrom: '2026-12-09T16:00:00.000Z', settledTo: '2026-12-10T16:00:00.000Z' }
+    expect(mocks.getPayments.mock.lastCall?.[0]).toMatchObject(dates)
+    expect(wrapper.text()).toContain('2026-08-19 10:40:54')
+    expect(wrapper.text()).toContain('2026-12-10 15:46:15')
+    expect(wrapper.text()).toContain('调整结清（退货待核）')
+    expect(wrapper.findAll('td').some(cell => cell.text() === '2026-12')).toBe(true)
+    await wrapper.findAll('button').find(b => b.text() === '导出')!.trigger('click')
+    await flushPromises()
+    expect(mocks.exportCsv).toHaveBeenLastCalledWith('payments', expect.objectContaining(dates))
+    await wrapper.findAll('button').find(b => b.text() === '重置')!.trigger('click')
+    await flushPromises()
+    expect(mocks.getPayments.mock.lastCall?.[0].settledFrom).toBeUndefined()
+    wrapper.unmount()
+  })
   it('作废来源单使用独立行标识，不请求不存在的回款OCR或打开订单', async () => {
     const page=paymentPage()
     Object.assign(page.items[0]!, { id:null, orderId:null, paymentNo:'FR-VOID', sourceRecordId:'FR-VOID',

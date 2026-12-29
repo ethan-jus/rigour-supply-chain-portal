@@ -32,6 +32,17 @@
             aria-label="收款日期"
           />
         </div>
+        <div class="list-filter-field list-filter-field--date-range">
+          <el-date-picker
+            v-model="pageFilters.settledRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="结清开始日期"
+            end-placeholder="结清结束日期"
+            aria-label="实际结清日期"
+          />
+        </div>
         <div class="list-filter-field">
           <el-input
             v-model="filters.orderNo"
@@ -398,7 +409,7 @@
             prop="paymentTime"
           >
             <template #header>
-              <el-tooltip content="最近一次有效收款日期；查当月结清订单，请选“已结清”。"
+              <el-tooltip content="最近一次有效收款日期。查当月结清订单，请按结清日期筛选。"
                 ><span class="column-header-hint">收款日期</span></el-tooltip
               >
             </template>
@@ -414,6 +425,20 @@
               >
               <span v-else-if="row.paymentTime">{{ displayDateTime(row.paymentTime) }}</span>
             </template>
+          </el-table-column>
+          <el-table-column v-if="orderColumns.isVisible('settledAt')" label="实际结清时间" width="176">
+            <template #header>
+              <el-tooltip content="按财务已确认的回款和生效的应收调减确定。整单共用一个结清时间，未结清显示横线。">
+                <span>实际结清时间</span>
+              </el-tooltip>
+            </template>
+            <template #default="{ row }">{{ row.settlement ? displayDateTime(row.settlement.settledAt) : '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="orderColumns.isVisible('settlementMethod')" label="结清方式" width="166">
+            <template #default="{ row }">{{ row.settlement?.method || '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="orderColumns.isVisible('performanceMonth')" label="业绩所属月份" width="126">
+            <template #default="{ row }">{{ row.settlement?.performanceMonth || '—' }}</template>
           </el-table-column>
           <el-table-column
             v-if="orderColumns.isVisible('orderDate')"
@@ -828,6 +853,9 @@ const orderColumns = useColumnSettings('order-list', [
   { key: 'unpaidAmount', label: '待收金额' },
   { key: 'paymentStatus', label: '收款状态' },
   { key: 'paymentTime', label: '收款日期' },
+  { key: 'settledAt', label: '实际结清时间' },
+  { key: 'settlementMethod', label: '结清方式' },
+  { key: 'performanceMonth', label: '业绩所属月份' },
   { key: 'orderDate', label: '下单时间' },
   { key: 'departmentName', label: '部门' },
   { key: 'regionName', label: '归属地区' },
@@ -865,6 +893,7 @@ const {
 const { filters, resetCommonFilters } = useOrderRegisterCommonFilters()
 const pageFilters = reactive({
   paymentOwnerEmployeeCode: '',
+  settledRange: null as [string, string] | null,
   paymentTimeRange: null as [string, string] | null,
   discountStatus: '' as string | undefined,
   dhbOrderNo: '',
@@ -1035,6 +1064,7 @@ function buildQuery() {
     sortBy: sortBy.value,
     sortDirection: sortDirection.value,
     ...dateParams,
+    ...dateRangeParams(pageFilters.settledRange, 'settledFrom', 'settledTo'),
     ...dateRangeParams(pageFilters.paymentTimeRange, 'paymentTimeFrom', 'paymentTimeTo'),
   }
 }
@@ -1061,6 +1091,7 @@ function search() {
 function clearFilters() {
   pageFilters.paymentOwnerEmployeeCode = ''
   pageFilters.paymentTimeRange = null
+  pageFilters.settledRange = null
   pageFilters.discountStatus = ''
   resetCommonFilters()
   pageFilters.orderStatusCode = ''

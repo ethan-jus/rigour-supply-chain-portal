@@ -231,13 +231,20 @@ describe('订单列表页', () => {
 
   it('收款日期按中国时区包含结束日，查询导出共用且重置清空', async () => {
     const page = pageResponse()
-    mocks.getOrders.mockResolvedValue({ ...page, items: [{ ...page.items[0], paymentTime: '2026-09-01T16:00:00Z' }] })
+    mocks.getOrders.mockResolvedValue({ ...page, items: [{ ...page.items[0], paymentTime: '2026-09-01T16:00:00Z',
+      settlement: { settledAt: '2026-12-10T07:46:15Z', method: '退货结清', performanceMonth: '2026-12' } }] })
     const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
     await flushPromises()
     const picker = wrapper.findAllComponents({ name: 'ElDatePicker' }).find(p => p.props('startPlaceholder') === '收款开始日期')!
     picker.vm.$emit('update:modelValue', ['2026-09-01', '2026-09-30'])
     await wrapper.find('form').trigger('submit'); await flushPromises()
-    const dates = { paymentTimeFrom: '2026-08-31T16:00:00.000Z', paymentTimeTo: '2026-09-30T16:00:00.000Z' }
+    const settled = wrapper.findAllComponents({ name: 'ElDatePicker' }).find(p => p.props('startPlaceholder') === '结清开始日期')!
+    settled.vm.$emit('update:modelValue', ['2026-12-01', '2026-12-31'])
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('2026-12-10 15:46:15')
+    expect(wrapper.text()).toContain('退货结清')
+    const dates = { settledFrom: '2026-11-30T16:00:00.000Z', settledTo: '2026-12-31T16:00:00.000Z', paymentTimeFrom: '2026-08-31T16:00:00.000Z', paymentTimeTo: '2026-09-30T16:00:00.000Z' }
     expect(mocks.getOrders).toHaveBeenLastCalledWith(expect.objectContaining(dates))
     expect(wrapper.text()).toContain('2026-09-02 00:00:00')
     expect(wrapper.findAll('.order-summary__label').map(v => v.text())).toEqual(['订单金额','回款金额','回款率','待收金额','客户数','订货金额','优惠额','优惠率'])
@@ -246,6 +253,7 @@ describe('订单列表页', () => {
     expect(mocks.exportCsv).toHaveBeenLastCalledWith('orders', expect.objectContaining(dates))
     await wrapper.findAll('button').find(b => b.text() === '重置')!.trigger('click'); await flushPromises()
     expect(mocks.getOrders.mock.calls.at(-1)![0].paymentTimeFrom).toBeUndefined()
+    expect(mocks.getOrders.mock.calls.at(-1)![0].settledFrom).toBeUndefined()
     wrapper.unmount()
   })
 

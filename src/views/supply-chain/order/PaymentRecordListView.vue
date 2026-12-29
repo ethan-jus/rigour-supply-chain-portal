@@ -16,6 +16,17 @@
             aria-label="付款时间"
           />
         </div>
+        <div class="list-filter-field list-filter-field--date-range">
+          <el-date-picker
+            v-model="pageFilters.settledRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="结清开始日期"
+            end-placeholder="结清结束日期"
+            aria-label="实际结清日期"
+          />
+        </div>
         <div class="list-filter-field">
           <el-input
             v-model="filters.customerName"
@@ -359,6 +370,20 @@
           <el-table-column v-if="paymentColumns.isVisible('paymentTime')" label="收款时间" width="170" sortable="custom" prop="paymentTime">
             <template #default="{ row }">{{ displayDateTime(row.paymentTime) }}</template>
           </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('settledAt')" label="实际结清时间" width="176">
+            <template #header>
+              <el-tooltip content="按财务已确认的回款和生效的应收调减确定。整单共用一个结清时间，未结清显示横线。">
+                <span>实际结清时间</span>
+              </el-tooltip>
+            </template>
+            <template #default="{ row }">{{ row.settlement ? displayDateTime(row.settlement.settledAt) : '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('settlementMethod')" label="结清方式" width="166">
+            <template #default="{ row }">{{ row.settlement?.method || '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('performanceMonth')" label="业绩所属月份" width="126">
+            <template #default="{ row }">{{ row.settlement?.performanceMonth || '—' }}</template>
+          </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('voucherPaidTime')" label="凭证付款时间" width="180">
             <template #default="{ row }"><div v-for="time in auditStates[row.id || '']?.voucherTimes || []" :key="time.paidTime">{{ voucherTimeText(time.paidTime, time.precision) }}</div><span v-if="!auditStates[row.id || '']?.voucherTimes?.length">未识别</span></template>
           </el-table-column>
@@ -575,6 +600,9 @@ const paymentColumns = useColumnSettings('order-payments', [
   { key: 'orderAmount', label: '订单金额' },
   { key: 'paidAmount', label: '收款金额' },
   { key: 'paymentTime', label: '收款时间' },
+  { key: 'settledAt', label: '实际结清时间' },
+  { key: 'settlementMethod', label: '结清方式' },
+  { key: 'performanceMonth', label: '业绩所属月份' },
   { key: 'voucherPaidTime', label: '凭证付款时间' },
   { key: 'transactionNo', label: '交易单号' },
   { key: 'paymentStatus', label: '收款状态' },
@@ -614,6 +642,7 @@ const pageFilters = reactive({
   transactionNo: '',
   paymentStatusCode: '',
   confirmationStatusCode: '',
+  settledRange: null as [string, string] | null,
   paymentTimeRange: null as [string, string] | null,
 })
 
@@ -712,6 +741,7 @@ async function buildQuery() {
     sortBy: sortBy.value,
     sortDirection: sortDirection.value,
     ...orderDate,
+    ...dateRangeParams(pageFilters.settledRange, 'settledFrom', 'settledTo'),
     ...paymentDate,
   }
 }
@@ -759,6 +789,7 @@ function clearFilters() {
   pageFilters.paymentStatusCode = ''
   pageFilters.confirmationStatusCode = ''
   pageFilters.paymentTimeRange = null
+  pageFilters.settledRange = null
   sortBy.value = 'paymentTime'
   sortDirection.value = 'desc'
 }
