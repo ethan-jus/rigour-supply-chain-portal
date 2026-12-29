@@ -83,9 +83,10 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
     if (deadline <= Date.now() + 5000) refresh()
   }
   async function request(append: boolean, background: boolean, restoreTop: number) {
-    if (inactive || !source.allowed()) return clear()
+    if (!source.allowed()) return clear()
     stop()
-    if (document.hidden) {
+    // A tab-scoped route can change just before KeepAlive activates the pane.
+    if (inactive || document.hidden) {
       waiting = true
       return
     }

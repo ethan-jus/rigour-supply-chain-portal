@@ -16,7 +16,7 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
 import { useDirectoryResults } from './directory-results'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ownershipLabel, takeIdentity } from './store-detail'
 import { channelLabel, safeAvatar, profile as checkStoreIdentity } from './wecom-status'
 import { setContactJump } from './contact-jump'
@@ -40,6 +40,8 @@ const auth = useAuthStore(),
   access = useSupplyAuthorizationStore(),
   navigation = useNavigationStore()
 const router = useRouter()
+// ConsoleTabPane provides a route scoped to this cached workspace tab.
+const route = useRoute()
 const views = [
   { value: 'MINE', label: '我跟进的客户', action: 'crm:pool:private-read' },
   { value: 'ALL', label: '公司客户', action: 'crm:store:library-read' },
@@ -243,7 +245,7 @@ function jump(storeId: string, contact = false) {
   })
 }
 function openRequestedView() {
-  const requested = router.currentRoute?.value.query.view
+  const requested = route.query.view
   if (requested === undefined) return false
   if ((requested !== 'MINE' && requested !== 'ALL') ||
       !allowedViews.value.some(item => item.value === requested) ||
@@ -254,8 +256,8 @@ function openRequestedView() {
   reset(requested)
   return true
 }
-watch(() => router.currentRoute?.value.query.view, () => {
-  if (router.currentRoute.value.path !== '/supply-chain/crm/people/wecom') return
+watch(() => route.query.view, () => {
+  if (route.path !== '/supply-chain/crm/people/wecom') return
   clear()
   if (!openRequestedView()) reset()
 })

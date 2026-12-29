@@ -1,7 +1,7 @@
 import { stageIdentity } from '@/views/supply-chain/crm/store-detail'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { reactive } from 'vue'
+import { h, KeepAlive, reactive, ref } from 'vue'
 import ElementPlus from 'element-plus'
 import { createPinia } from 'pinia'
 import Directory from '@/views/supply-chain/crm/WecomCustomersView.vue'
@@ -10,6 +10,7 @@ import { constantRoutes } from '@/router/routes'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
 const currentRoute = reactive({ value: { path: '/supply-chain/crm/people/wecom', query: {} as { view?: string } } })
+const paneRoute = reactive({ path: currentRoute.value.path, query: {} as { view?: string } })
 const account = reactive({ user: { id: '100', tenantId: 'tenant', roles: [] as string[] } })
 const context = reactive({
   mode: 'ACTIVE',
@@ -34,6 +35,7 @@ vi.mock('@/stores/supply-authorization', () => ({
 vi.mock('@/stores/navigation', () => ({ useNavigationStore: () => ({ hasPath: () => true }) }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
+  useRoute: () => paneRoute,
   useRouter: () => ({ push: api.push, currentRoute }),
 }))
 
@@ -69,7 +71,8 @@ const show = () => mount(Directory, { global: { plugins: [createPinia(), Element
 let wrapper: ReturnType<typeof show>
 beforeEach(() => {
   vi.resetAllMocks()
-  currentRoute.value.query = {}
+  currentRoute.value = { path: paneRoute.path, query: {} }
+  paneRoute.query = currentRoute.value.query
   api.post.mockResolvedValue(page)
   api.get.mockResolvedValue(page)
   context.permissions = [
@@ -333,4 +336,43 @@ it('续查后保持列表和详情，切回页面自动刷新，不沿用失效�
   await vi.advanceTimersByTimeAsync(60000)
   expect(wrapper.text()).not.toContain(person.profile.nickname)
   expect(api.post).toHaveBeenCalledTimes(3)
+})
+
+it.each(['ALL', 'MINE', 'TEAM'])('从客户管理切回缓存的企微页 %s，按当前页签授权重查', async view => {
+  context.permissions.push('crm:store:library-read')
+  paneRoute.query.view = 'ALL'
+  const shown = ref(true)
+  const root = mount({ render: () => h(KeepAlive, () => shown.value ? h(Directory) : null) },
+    { global: { plugins: [createPinia(), ElementPlus] } })
+  try {
+    await flushPromises()
+    expect(root.text()).toContain(person.profile.nickname)
+    await root.get('input[placeholder="昵称、联系人或店名"]').setValue('合成姓名')
+    await root.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.post.mock.calls.at(-1)?.[1].keyword).toBe('合成姓名')
+    api.post.mockClear()
+    currentRoute.value = { path: '/supply-chain/crm/people/directory', query: {} }
+    shown.value = false
+    await flushPromises()
+    expect(root.text()).not.toContain(person.profile.nickname)
+    expect(api.post).not.toHaveBeenCalled()
+    currentRoute.value = { path: paneRoute.path, query: { view } }
+    paneRoute.query = currentRoute.value.query
+    await flushPromises()
+    expect(api.post).not.toHaveBeenCalled()
+    shown.value = true
+    await flushPromises()
+    if (view === 'TEAM') {
+      expect(root.text()).not.toContain(person.profile.nickname)
+      expect(api.post).not.toHaveBeenCalled()
+    } else {
+      expect(root.text()).toContain(person.profile.nickname)
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(api.post.mock.calls[0]?.[1].view).toBe(view)
+      expect(api.post.mock.calls[0]?.[1].keyword).toBe(view === 'ALL' ? '合成姓名' : undefined)
+    }
+  } finally {
+    root.unmount()
+  }
 })
