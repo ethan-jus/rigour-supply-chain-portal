@@ -167,7 +167,10 @@ export interface OrderRegisterOrderTotals {
   checkedAmount: number
 }
 
+export interface OrderStoreTarget { storeId: string; storeName: string | null }
+
 export interface OrderRegisterOrderPage {
+  stores?: Record<string, OrderStoreTarget>
   total: number
   begin: number
   step: number
@@ -247,6 +250,7 @@ export interface OrderRegisterLineTotals {
 }
 
 export interface OrderRegisterLinePage {
+  stores?: Record<string, OrderStoreTarget>
   total: number
   begin: number
   step: number
@@ -324,6 +328,7 @@ export interface OrderRegisterPaymentTotals {
 }
 
 export interface OrderRegisterPaymentPage {
+  stores?: Record<string, OrderStoreTarget>
   total: number
   begin: number
   step: number

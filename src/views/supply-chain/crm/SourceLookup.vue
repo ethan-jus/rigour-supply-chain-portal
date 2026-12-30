@@ -1,6 +1,6 @@
 <template>
   <el-button @click="open = true">按旧编码查店</el-button>
-  <el-dialog v-model="open" title="西安 · 按旧编码查店" width="min(560px, 94vw)" append-to-body destroy-on-close
+  <el-dialog v-model="open" title="按旧编码查店" width="min(560px, 94vw)" append-to-body destroy-on-close
     @closed="clear">
     <el-form label-position="top" @submit.prevent="search">
       <el-radio-group v-model="kind" aria-label="查询依据" @change="clear">

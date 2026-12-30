@@ -874,7 +874,8 @@ watch([() => pageData.value.items, activePage, () => authorizationKey(auth.user,
     let alive = true
     cleanup(() => { alive = false })
     try {
-      if (!(await sourceLinks.capabilities()).enabled || !alive) return
+      const capabilities = await sourceLinks.capabilities()
+      if ((!capabilities.linked && !capabilities.enabled) || !alive) return
       const targets = await sourceLinks.lookup({ customerIds: items.map(row => String(row.id)) })
       if (!alive) return
       const byCustomer = new Map<string, StoreTarget[]>()

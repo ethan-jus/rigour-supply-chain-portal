@@ -2,7 +2,7 @@ import { apiClient } from './client'
 
 const root = '/crm/matches/source-links'
 const options = { cacheBypass: true, stayOnUnauthorized: true, errorFeedback: 'inline' as const }
-export interface Pilot { enabled: boolean; generate: boolean }
+export interface Pilot { enabled: boolean; generate: boolean; linked?: boolean }
 export interface StoreTarget { customerId: string; storeId: string; name: string; address: string }
 export interface StoreSource {
   sourceName: string

@@ -40,10 +40,14 @@
               <el-descriptions-item label="订单号">
                 <strong class="order-no-text">{{ detail.orderNo }}</strong>
               </el-descriptions-item>
-              <el-descriptions-item label="客户">
+              <el-descriptions-item v-if="detail.storeId" label="全部门店">
+                <OrderStoreName :store="{ storeId: detail.storeId, storeName: detail.storeName ?? null }"
+                  :original="detail.customerNameSnapshot" />
+              </el-descriptions-item>
+              <el-descriptions-item :label="detail.storeId ? '原订货客户' : '客户'">
                 {{ detail.customerNameSnapshot || '客户待补齐' }}
               </el-descriptions-item>
-              <el-descriptions-item label="客户编码">{{
+              <el-descriptions-item :label="detail.storeId ? '原客户编码' : '客户编码'">{{
                 detail.customerCodeSnapshot || '-'
               }}</el-descriptions-item>
               <el-descriptions-item label="归属地区">
@@ -276,6 +280,7 @@ import ReceivablePlanTab from './ReceivablePlanTab.vue'
 import OrderAttributionReviewDialog from './OrderAttributionReviewDialog.vue'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import SalesLogisticsPanel from './SalesLogisticsPanel.vue'
+import OrderStoreName from './OrderStoreName.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import OrderInvoicePanel from './OrderInvoicePanel.vue'
 

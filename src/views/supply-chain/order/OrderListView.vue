@@ -71,7 +71,7 @@
             v-model="filters.customerName"
             aria-label="客户名称"
             clearable
-            placeholder="客户名称"
+            placeholder="门店名称、编号或原客户名"
             @keyup.enter="search"
           />
         </div>
@@ -324,7 +324,7 @@
             show-overflow-tooltip
           >
             <template #default="{ row }"
-              ><strong class="order-party-name">{{ row.customerName || '-' }}</strong></template
+              ><OrderStoreName :store="pageData.stores?.[String(row.id)]" :original="row.customerName" /></template
             >
           </el-table-column>
           <el-table-column
@@ -842,6 +842,7 @@ import {
   type OrderRegisterOrderPage,
 } from '@/api/core/order-register'
 import { deleteSalesOrder } from '@/api/core/order-sales'
+import OrderStoreName from './components/OrderStoreName.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { vClearFilterOnEmptyInput } from '@/utils/filter-select-clear'
 import { useOrderRegisterCommonFilters } from '@/composables/useOrderRegisterQuery'

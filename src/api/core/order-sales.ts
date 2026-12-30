@@ -144,6 +144,8 @@ export interface SalesOrderLineView {
 }
 
 export interface SalesOrderDetail extends SalesOrderSummary {
+  storeId?: string | null
+  storeName?: string | null
   customerCodeSnapshot: string | null
   contactNameSnapshot: string | null
   orderTypeCode: string | null

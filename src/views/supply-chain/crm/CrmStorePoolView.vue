@@ -29,7 +29,7 @@
       </div>
       <div class="heading-actions">
         <el-button v-if="canReview" @click="reviewOpen = true">例外核实</el-button>
-        <SourceLookup v-if="pilot?.enabled" @select="openDetail" />
+        <SourceLookup v-if="pilot?.linked || pilot?.enabled" @select="openDetail" />
         <el-button v-if="canPreview" @click="previewOpen = true">门店匹配预览</el-button>
         <el-button v-if="overview" :loading="checking" @click="openWecom">{{ overview === 'directory' ? '企微客户' : '企微私域' }}</el-button>
         <el-radio-group
@@ -1916,7 +1916,7 @@ const profile = ref<StoreProfile>()
 const sourceData = ref<StoreSources | null>(null)
 const pilot = ref<Pilot>()
 const canFindSource = computed(() => integrated && sourcesEnabled && effectiveView.value === 'ALL' &&
-  !!auth.user && access.context?.mode === 'ACTIVE' && context.value?.areas.some(area => area.code === '610100') &&
+  !!auth.user && access.context?.mode === 'ACTIVE' && !!context.value?.areas.length &&
   ['crm:store:library-read','crm:store:source-read'].every(p => can(p) && access.can(p)))
 watch([canFindSource, context, () => authorizationKey(auth.user, access.context)], async (_, __, cleanup) => {
   pilot.value = undefined
@@ -1925,7 +1925,7 @@ watch([canFindSource, context, () => authorizationKey(auth.user, access.context)
   cleanup(() => { alive = false })
   try {
     const result = await sourceLinks.capabilities()
-    if (alive && result.enabled) pilot.value = result
+    if (alive && (result.linked || result.enabled)) pilot.value = result
   } catch { /* Older CRM versions have no pilot. Keep the existing library available. */ }
 }, { flush: 'sync', immediate: true })
 const historyTab = ref('visits')
