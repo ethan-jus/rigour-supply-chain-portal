@@ -292,6 +292,7 @@
               <button class="store-name" :title="row.name" @click="openDetail(row as StoreRow)">
                 {{ row.name }}
               </button>
+              <StoreSourceBadge class="name-origin" :source="row.creationSource" />
               <div v-if="view === 'MINE' && shown('tags')" class="store-tags name-tags">
                 <el-tag
                   size="small"
@@ -701,8 +702,8 @@
               ><span class="secondary-line">{{ row.address }}</span></template
             ></el-table-column
           >
-          <el-table-column label="来源" width="96"
-            ><template #default>手动提报</template></el-table-column
+          <el-table-column label="来源" width="110"
+            ><template #default><StoreSourceBadge source="MANUAL" /></template></el-table-column
           >
           <el-table-column label="审核状态" width="112"
             ><template #default="{ row }"
@@ -904,6 +905,7 @@
         <el-tabs v-model="detailTab" @tab-change="loadHistory">
           <el-tab-pane :label="profile ? '门店资料' : '基本资料'" name="profile">
             <el-descriptions :column="1" border
+              ><el-descriptions-item label="建档来源"><StoreSourceBadge :source="selected.creationSource" /></el-descriptions-item
               ><el-descriptions-item label="门店类型">{{
                 typePath(selected.storeTypeCode)
               }}</el-descriptions-item
@@ -985,7 +987,8 @@
           </template>
           <el-tab-pane v-if="sourcesReady" label="来源信息" name="sources">
             <p>本系统门店主档 · {{ selected.name }}</p>
-            <el-empty description="来源待接入" />
+            <p>建档来源 <StoreSourceBadge :source="selected.creationSource" /></p>
+            <p class="muted">建档来源记录首次入库方式，后续认领、转移或修改定位不会改变此标识。</p>
           </el-tab-pane>
         </el-tabs>
         <template v-if="can('crm:store:history-read')">
@@ -1153,6 +1156,7 @@ const storeReturns = new WeakMap<object, {
 </script>
 
 <script setup lang="ts">
+import StoreSourceBadge from './StoreSourceBadge.vue'
 import { randomId } from '@/utils/random-id'
 import { verificationReason } from '@/api/core/visit-verification'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
@@ -1411,7 +1415,8 @@ const eventLabels: Record<string, string> = {
   SOURCE_CLASSIFICATION_APPLIED: '按来源补齐行业分类',
   SOURCE_CLASSIFICATION_REVIEW_REQUIRED: '来源分类待核验',
   PROFILE_UPDATED: '门店资料修改',
-  AMAP_ADMITTED: '高德核验入库',
+  AMAP_ADMITTED: '高德地图加入公海',
+  TIANDITU_ADMITTED: '天地图加入公海',
   BUSINESS_STATUS_CHANGED: '经营状态变更',
   RESUBMITTED: '修改后重新提报',
   CLAIMED: '认领到私海',
@@ -2609,6 +2614,7 @@ watch(
   flex-wrap: wrap;
   min-width: 0;
 }
+.name-origin { margin-top: 4px; }
 .store-name {
   display: block;
   width: 100%;

@@ -633,7 +633,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     ])
       expect(headers).toContain(label)
     expect(wrapper!.text()).not.toContain('最近 100 条')
-    expect(wrapper!.text()).toContain('手动提报')
+    expect(wrapper!.text()).toContain('手动新增')
     await wrapper!
       .findAll('button')
       .find((b) => b.text() === lead.name)!

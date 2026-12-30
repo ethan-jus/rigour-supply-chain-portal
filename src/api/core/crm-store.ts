@@ -4,7 +4,10 @@ import type { AdminArea } from './admin-divisions'
 export type { AdminArea } from './admin-divisions'
 
 export type StoreView = 'PUBLIC' | 'MINE' | 'TEAM' | 'COOPERATED' | 'ALL' | 'LEADS' | 'COVERAGE'
+export type StoreCreationSource = 'AMAP' | 'TIANDITU' | 'MANUAL' | 'UNKNOWN'
 export interface StoreContext {
+  pendingLocationReviewEnabled?: boolean
+  similarStoresEnabled?: boolean
   contactMultiRole?: boolean
   areaVersion: string
   scopeLabel: string
@@ -38,6 +41,7 @@ export interface StoreProfile {
   wecomJump: boolean
 }
 export interface StoreRow {
+  creationSource?: StoreCreationSource | null
   policyVersion?: number
   masterRevision?: string
   summaryRevision?: string
@@ -144,6 +148,7 @@ export interface StoreMapResult {
   level: 'PROVINCE' | 'PREFECTURE' | 'COUNTY' | 'STORE'
 }
 export interface StoreLead {
+  locationPending?: boolean
   existingStoreId?: string | null
   existingStoreView?: 'PUBLIC' | 'MINE' | null
   storefrontReviewAvailable?: boolean
@@ -167,6 +172,7 @@ export interface StoreLead {
   revision: number
 }
 export interface StoreMatch {
+  creationSource?: StoreCreationSource | null
   id: string
   name: string
   address: string
@@ -177,6 +183,20 @@ export interface StoreMatch {
   recordStatus: string
   businessStatus: string
   poolType: string
+}
+export interface SimilarPublicStore {
+  name: string
+  address: string
+  storeId: string
+  areaCode: string
+  state: 'PUBLIC'
+  creationSource?: StoreCreationSource | null
+}
+export interface SimilarMapStore {
+  poi: StorePoi
+  storeId?: string | null
+  state: 'PUBLIC' | 'MINE' | 'NEW' | 'UNAVAILABLE'
+  creationSource?: StoreCreationSource | null
 }
 export interface StoreAdmission {
   storeId: string
@@ -207,6 +227,7 @@ export interface StoreLeadReview {
   distinctConfirmed?: boolean
 }
 export interface StoreLeadCommand {
+  locationPending?: boolean
   amapPoiId?: string
   requestId: string
   name: string
@@ -219,6 +240,8 @@ export interface StoreLeadCommand {
   coordinateSystem: string
 }
 export interface StorePoi {
+  provider?: 'AMAP' | 'TIANDITU'
+  ticket?: string | null
   id: string
   name: string
   address: string | null
@@ -309,6 +332,14 @@ function submitLeadPhoto(path: string, command: StoreLeadCommand | { revision: n
 }
 export const crmStoreApi = {
   intakeContext: () => apiClient.get<StoreContext>(`${base}/intake/context`, options),
+  similarStores: (name: string, areaCode: string, signal: AbortSignal) =>
+    apiClient.get<SimilarPublicStore[]>(`${base}/intake/similar`, {
+      ...options, params: { name, areaCode }, signal, errorFeedback: 'inline', cacheBypass: true,
+    }),
+  similarMap: (name: string, areaCode: string, signal: AbortSignal) =>
+    apiClient.get<{ items: SimilarMapStore[]; coordinateSystem: string }>(`${base}/intake/similar-map`, {
+      ...options, params: { name, areaCode }, signal, errorFeedback: 'inline', cacheBypass: true,
+    }),
   intakeLookup: (keyword: string, areaCode: string) =>
     apiClient.get<StoreMatch[]>(`${base}/intake/lookup`, {
       ...options,
@@ -327,8 +358,11 @@ export const crmStoreApi = {
     apiClient.get<StorePoi[]>(`${base}/intake/poi-candidates`, {
       ...options,
       errorFeedback: 'inline',
-      params: { keyword, areaCode },
+      cacheBypass: true,
+      params: { keyword, areaCode, allowBackup: true },
     }),
+  admitMap: (ticket: string, requestId: string) =>
+    apiClient.post<StoreAdmission>(`${base}/intake/map`, { requestId, ticket }, { ...options, errorFeedback: 'inline' }),
   admit: (poiId: string, requestId: string) =>
     apiClient.post<StoreAdmission>(`${base}/intake/amap`, { requestId, poiId }, options),
   resubmit: (lead: StoreLead, proposal: StoreLeadCommand, photo?: File) =>

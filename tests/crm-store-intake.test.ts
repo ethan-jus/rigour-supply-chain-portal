@@ -15,7 +15,10 @@ vi.mock('@/api/core/crm-store', () => ({
     intakeContext: vi.fn(),
     intakeLookup: vi.fn(),
     intakeCandidates: vi.fn(),
+    similarStores: vi.fn(),
+    similarMap: vi.fn(),
     admit: vi.fn(),
+    admitMap: vi.fn(),
     submit: vi.fn(),
     resubmit: vi.fn(),
     businessStatus: vi.fn(),
@@ -131,18 +134,153 @@ function quota(reason = 'AMAP_DAILY_LIMIT') {
 }
 
 describe('unified store intake', () => {
+  async function enterProposal() {
+    vi.mocked(crmStoreApi.intakeContext).mockResolvedValueOnce({
+      ...storeContext, similarStoresEnabled: true, pendingLocationReviewEnabled: true,
+    })
+    await intake()
+    await input('新增门店名称', '星球台球俱乐部')
+    await button('查找已有门店')
+    await button('手动填写')
+    expect(crmStoreApi.similarMap).not.toHaveBeenCalled()
+    wrapper.findAllComponents(ElSelectV2).at(-1)!.vm.$emit('update:modelValue', '330105')
+    await flushPromises()
+  }
+  const sameCounty = {
+    name: '星球俱乐部', areaCode: '330105', storeId: '887', address: '湖墅南路3号',
+    creationSource: 'MANUAL' as const, state: 'PUBLIC' as const,
+  }
+  const similarPoi = { ...poi, name: '星球台球', provider: 'TIANDITU' as const, ticket: 'proof' }
+  it('同区近似核对按公海档案去重、排除外区和无回执新店，确认地图候选可直接入公海', async () => {
+    vi.mocked(crmStoreApi.similarStores).mockResolvedValueOnce([
+      sameCounty, { ...sameCounty, areaCode: '330110', storeId: '888', name: '外区公海' },
+    ])
+    vi.mocked(crmStoreApi.similarMap).mockResolvedValueOnce({ coordinateSystem: 'GCJ02', items: [
+      { state: 'PUBLIC', storeId: '887', poi: { ...poi, name: '重复公海档案' } },
+      { state: 'NEW', poi: { ...poi, name: '无回执' } },
+      { state: 'NEW', poi: { ...similarPoi, areaCode: '330110', name: '外区地图' } },
+      { state: 'NEW', poi: similarPoi },
+    ] })
+    vi.mocked(crmStoreApi.admitMap).mockResolvedValueOnce({ storeId: '99', name: similarPoi.name })
+    await enterProposal()
+    expect(crmStoreApi.similarStores).toHaveBeenCalledWith('星球台球俱乐部', '330105', expect.anything())
+    expect(crmStoreApi.similarMap).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('同区有 2 家相似门店')
+    expect(document.body.textContent).not.toMatch(/外区|重复公海|无回执/)
+    expect(document.body.textContent).toContain('请先核对相似门店')
+    await button('查看公海门店')
+    expect(wrapper.emitted('navigate')).toContainEqual(['PUBLIC', '887'])
+    await button('选择并核对入公海')
+    expect(document.body.textContent).toContain('天地图')
+    await button('确认入公海')
+    expect(crmStoreApi.admitMap).toHaveBeenCalledWith('proof', expect.any(String))
+    expect(crmStoreApi.submit).not.toHaveBeenCalled()
+  })
+  it('地图故障仍能核对公海，选择都不是后保留手工资料并正常提审', async () => {
+    vi.mocked(crmStoreApi.similarStores).mockResolvedValueOnce([sameCounty])
+    vi.mocked(crmStoreApi.similarMap).mockRejectedValueOnce(quota())
+    await enterProposal()
+    expect(document.body.textContent).toContain('地图暂时无法核对')
+    expect(document.body.textContent).not.toContain('upstream secret')
+    await input('新增详细地址', '湖墅南路97号')
+    await button('都不是，继续提报')
+    expect(document.body.textContent).toContain('已确认都不是')
+    wrapper.findComponent(ElCascader).vm.$emit('update:modelValue', 'POI_080113')
+    wrapper.findComponent(CrmStoreLocationPicker).vm.$emit('picked', 120.15, 30.25, 'WGS84')
+    await attachPhoto()
+    await button('提交审核')
+    const submitted = vi.mocked(crmStoreApi.submit).mock.calls[0][0]
+    expect(submitted).toMatchObject({ name: '星球台球俱乐部', address: '湖墅南路97号', areaCode: '330105' })
+    expect(crmStoreApi.admitMap).not.toHaveBeenCalled()
+    expect(crmStoreApi.similarMap).toHaveBeenCalledTimes(1)
+  })
+  it('改名期间取消旧查询，只在离开名称框后核对一次，迟到的旧结果不覆盖新名称', async () => {
+    let finish!: (rows: (typeof sameCounty)[]) => void
+    vi.mocked(crmStoreApi.similarStores)
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce([])
+    vi.mocked(crmStoreApi.similarMap).mockResolvedValue({ coordinateSystem: 'GCJ02', items: [] })
+    await enterProposal()
+    const title = document.querySelector('[aria-label="新增门店名称"]')!
+    title.dispatchEvent(new Event('focus'))
+    await input('新增门店名称', '新星')
+    await input('新增门店名称', '新星桌球馆')
+    expect(crmStoreApi.similarMap).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(crmStoreApi.similarMap).mock.calls[0][2].aborted).toBe(true)
+    title.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    finish([sameCounty])
+    await flushPromises()
+    expect(crmStoreApi.similarMap).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('未发现同区相似门店')
+    expect(document.body.textContent).not.toContain(sameCounty.name)
+  })
+  it.each([['TIANDITU','天地图'],['AMAP','高德地图']] as const)('确认 %s 搜索结果直接加入公海，携带回执且无需审核', async (provider, label) => {
+    vi.mocked(crmStoreApi.intakeCandidates).mockResolvedValueOnce([{...poi, provider, ticket:'server-receipt'}])
+    vi.mocked(crmStoreApi.admitMap).mockResolvedValueOnce({storeId:'99',name:poi.name})
+    await intake()
+    await input('新增门店名称', '球馆')
+    await button('查找已有门店')
+    await button('地图找店')
+    expect(document.querySelector('.candidate .store-origin')?.textContent).toContain(label)
+    await button('选择门店')
+    expect(document.body.textContent).toContain('无需审核')
+    await button('确认入公海')
+    expect(crmStoreApi.admitMap).toHaveBeenCalledWith('server-receipt',expect.any(String))
+    expect(crmStoreApi.submit).not.toHaveBeenCalled()
+    expect(crmStoreApi.admit).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('门店已进入公海')
+  })
+  it('两家地图都故障时可现场定位，手动提报不携带地图身份', async () => {
+    vi.mocked(crmStoreApi.intakeContext).mockResolvedValueOnce({...storeContext,pendingLocationReviewEnabled:true})
+    vi.mocked(crmStoreApi.intakeCandidates).mockRejectedValueOnce(new ApiError({code:'SERVICE_UNAVAILABLE',details:[
+      {field:'amap',reason:'AMAP_DAILY_LIMIT',message:'secret'},
+      {field:'tianditu',reason:'TIANDITU_LIMIT',message:'secret'}
+    ]},503))
+    await intake()
+    await input('新增门店名称', '新门店')
+    await button('查找已有门店')
+    await button('地图找店')
+    expect(document.body.textContent).toContain('高德和天地图当前均无法查询')
+    expect(document.body.textContent).not.toContain('secret')
+    await button('手动填写')
+    wrapper.findAllComponents(ElSelectV2).at(-1)!.vm.$emit('update:modelValue', '330105')
+    await flushPromises()
+    wrapper.findComponent(ElCascader).vm.$emit('update:modelValue', 'POI_080113')
+    wrapper.findComponent(CrmStoreLocationPicker).vm.$emit('picked', 120.15, 30.25, 'WGS84')
+    await input('新增详细地址', '省道37号')
+    await attachPhoto()
+    await button('提交审核')
+    const command = vi.mocked(crmStoreApi.submit).mock.calls[0][0]
+    expect(command.locationPending).toBe(true)
+    expect(command.coordinateSystem).toBe('GCJ02')
+    expect(command.longitude).not.toBe(120.15)
+    expect(command.amapPoiId).toBeUndefined()
+    expect(crmStoreApi.admitMap).not.toHaveBeenCalled()
+    expect(crmStoreApi.admit).not.toHaveBeenCalled()
+  })
+  it('来源不明不根据主高德 ID 推断，后补身份不能覆盖建档来源', async () => {
+    vi.mocked(crmStoreApi.intakeLookup).mockResolvedValueOnce([
+      {...sampleStore,creationSource:'TIANDITU'}, {...sampleStore,id:'22',creationSource:'MANUAL'},
+      {...sampleStore,id:'23',creationSource:'UNKNOWN'}
+    ])
+    await intake()
+    await input('新增门店名称', '门店')
+    await button('查找已有门店')
+    expect([...document.querySelectorAll('.candidate .store-origin')].map(n=>n.textContent?.trim())).toEqual(['天地图','手动新增','来源待确认'])
+  })
   it('keeps local lookup and manual submission available when the daily search quota runs out', async () => {
     vi.mocked(crmStoreApi.intakeCandidates).mockRejectedValueOnce(quota())
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
-    expect(document.body.textContent).toContain('高德今日查询额度已用完')
-    expect(document.body.textContent).not.toContain('高德候选 0 家')
+    await button('地图找店')
+    expect(document.body.textContent).toContain('高德查询额度受限')
+    expect(document.body.textContent).not.toContain('地图候选 0 家')
     expect(document.body.textContent).not.toContain('upstream secret')
     await input('新增门店名称', '另一家球馆')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     expect(crmStoreApi.intakeLookup).toHaveBeenCalledTimes(2)
     expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(1)
     await button('手动填写')
@@ -153,12 +291,12 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
-    await button('从高德查找')
+    await button('地图找店')
+    await button('地图找店')
     expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(1)
     await input('新增门店名称', '新店名')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(2)
   })
   it('does not replace manual input with a late map result or send concurrent lookups', async () => {
@@ -167,8 +305,8 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
-    await button('从高德查找')
+    await button('地图找店')
+    await button('地图找店')
     await button('手动填写')
     resolve([poi])
     await flushPromises()
@@ -181,7 +319,7 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     await button('选择门店')
     await button('确认入公海')
     await button('确认入公海')
@@ -214,10 +352,10 @@ describe('unified store intake', () => {
   it('searches the company first, submits only the selected POI identity, and does not claim', async () => {
     await intake()
     await input('新增门店名称', '核实球馆')
-    expect(document.body.textContent).not.toContain('从高德查找')
+    expect(document.body.textContent).not.toContain('地图找店')
     await button('查找已有门店')
     expect(crmStoreApi.intakeLookup).toHaveBeenCalledWith('核实球馆', '330100')
-    await button('从高德查找')
+    await button('地图找店')
     await button('选择门店')
     await button('确认入公海')
     expect(crmStoreApi.admit).toHaveBeenCalledWith(poi.id, expect.any(String))
@@ -238,7 +376,7 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     await input('新增门店名称', '另一家')
     resolve([poi])
     await flushPromises()
@@ -313,7 +451,7 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     await button('选择门店')
     await button('资料不符，改为手动提报')
     const photo = await attachPhoto()
@@ -334,7 +472,7 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     expect(document.body.textContent).toContain('高德暂不可用')
     await button('手动填写')
     expect(document.body.textContent).toContain('提交审核')
@@ -357,7 +495,7 @@ describe('unified store intake', () => {
     const returned = { ...lead, hasStorefrontPhoto: true, publicPhone: '0571-12345678' }
     await intake(returned)
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     await button('选择门店')
     await button('重新提交审核')
     expect(crmStoreApi.resubmit).toHaveBeenCalledWith(returned,
@@ -405,7 +543,7 @@ describe('unified store intake', () => {
     await intake()
     await input('新增门店名称', '球馆')
     await button('查找已有门店')
-    await button('从高德查找')
+    await button('地图找店')
     await button('选择门店')
     await button('确认入公海')
     expect(document.body.textContent).toContain('该高德 POI 已在商家库中')

@@ -31,7 +31,8 @@ export function useStorePoiGuard() {
     quotaHint.value = storePoiErrorMessage(error)
     const now = new Date()
     const nextDay = businessInstant(businessDate(now)).getTime() + 86_400_000
-    const delay = reason === 'AMAP_DAILY_LIMIT' ? nextDay - now.getTime() : 3_000
+    const daily = reason === 'AMAP_DAILY_LIMIT' || reason === 'AMAP_BUDGET_LIMIT'
+    const delay = daily ? Math.min(900_000, nextDay - now.getTime()) : reason === 'MAP_BOTH_UNAVAILABLE' ? 10_000 : 3_000
     timer = setTimeout(() => { quotaHint.value = '' }, delay)
     return true
   }

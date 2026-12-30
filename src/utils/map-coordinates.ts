@@ -31,7 +31,7 @@ function scale(value: number) {
   return magnitude === 0 ? 0 : (Math.sign(value) * magnitude) / 1_000_000
 }
 
-function convertGps(lng: number, lat: number): MapPosition {
+export function convertGps(lng: number, lat: number): MapPosition {
   if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271)
     return [scale(lng), scale(lat)]
 

@@ -17,6 +17,10 @@
         lead.reviewerUserId ? auditActorLabel(lead.reviewerUserId) : '尚未审核'
       }}</el-descriptions-item>
       <el-descriptions-item label="门店名称">{{ lead.name }}</el-descriptions-item>
+      <el-descriptions-item label="数据来源"><StoreSourceBadge source="MANUAL" /></el-descriptions-item>
+      <el-descriptions-item v-if="lead.locationPending && lead.status === 'PENDING_REVIEW'" label="人工核验">
+        请核对门头照片、区县、详细地址和现场坐标。确认已有同一家店时，请关联原档案。
+      </el-descriptions-item>
       <el-descriptions-item label="地区">{{ areaLabel }}</el-descriptions-item>
       <el-descriptions-item label="地址">{{ lead.address }}</el-descriptions-item>
       <el-descriptions-item label="门店类型">{{ typeLabel }}</el-descriptions-item>
@@ -40,7 +44,6 @@
       >
     </el-descriptions>
     <el-descriptions v-if="readOnly" :column="1" border class="submission-facts">
-      <el-descriptions-item label="数据来源">手动提报</el-descriptions-item>
       <el-descriptions-item label="审核状态">{{
         lead.storefrontReviewAvailable ? '待补证' : (leadStatusLabels[lead.status] ?? lead.status)
       }}</el-descriptions-item>
@@ -100,8 +103,9 @@
           </p>
           <div v-for="row in matches" :key="row.id" class="match">
             <div>
-              <strong>{{ row.name }}</strong
-              ><span>{{ row.address }}</span
+              <strong>{{ row.name }}</strong>
+              <StoreSourceBadge :source="row.creationSource" />
+              <span>{{ row.address }}</span
               ><small
                 >{{ statusLabel(row.businessStatus) }} ·
                 {{ row.poolType === 'PRIVATE' ? '私海' : '无负责人' }}</small
@@ -154,6 +158,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import StoreSourceBadge from './StoreSourceBadge.vue'
 import { randomId } from '@/utils/random-id'
 import FieldPhotoThumbnail from '../sales/FieldPhotoThumbnail.vue'
 import StorefrontReviewButton from './StorefrontReviewButton.vue'

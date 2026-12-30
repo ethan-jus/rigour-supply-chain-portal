@@ -4,8 +4,10 @@ import { mapPosition } from './map-coordinates'
 
 export function storePoiQuotaReason(error: unknown) {
   if (!(error instanceof ApiError) || error.status !== 503) return
+  if (error.details.some(d => d.field === 'amap') && error.details.some(d => d.field === 'tianditu'))
+    return 'MAP_BOTH_UNAVAILABLE'
   for (const { field, reason } of error.details) {
-    if (field === 'amap' && (reason === 'AMAP_DAILY_LIMIT' || reason === 'AMAP_RATE_LIMIT'))
+    if (field === 'amap' && (reason === 'AMAP_DAILY_LIMIT' || reason === 'AMAP_BUDGET_LIMIT' || reason === 'AMAP_RATE_LIMIT'))
       return reason
   }
 }
@@ -13,7 +15,11 @@ export function storePoiQuotaReason(error: unknown) {
 /** Only known, safe reasons receive specific guidance; arbitrary 5xx messages remain hidden. */
 export function storePoiErrorMessage(error: unknown): string {
   const reason = storePoiQuotaReason(error)
-  if (reason === 'AMAP_DAILY_LIMIT') return '高德今日查询额度已用完，明日可再查。'
+  if (error instanceof ApiError && error.status === 503 && error.details.some(d => d.field === 'amap' && d.reason === 'AMAP_NO_MATCH'))
+    return '高德没有找到匹配门店，天地图暂时无法查询。'
+  if (reason === 'MAP_BOTH_UNAVAILABLE') return '高德和天地图当前均无法查询。'
+  if (reason === 'AMAP_DAILY_LIMIT') return '高德查询额度受限。'
+  if (reason === 'AMAP_BUDGET_LIMIT') return '地图查询已达系统设置的预算。'
   if (reason === 'AMAP_RATE_LIMIT') return '高德查询过于频繁，请稍后重试。'
   if (
     error instanceof ApiError &&
@@ -22,6 +28,15 @@ export function storePoiErrorMessage(error: unknown): string {
     )
   ) {
     return '高德拒绝当前服务器 IP（10005），请将 Integration 集成服务出口公网 IP 加入 Web 服务 Key 的 IP 白名单。'
+  }
+  if (error instanceof ApiError && error.status === 503) {
+    const code = error.details.find(d => d.field === 'amap')?.reason
+    if (code === 'AMAP_ACCOUNT_BLOCKED') return '高德账号访问受限，请联系管理员核查。'
+    if (code === 'AMAP_BALANCE_EXHAUSTED') return '高德服务余额不足，请联系管理员。'
+    if (code === 'AMAP_SERVICE_EXPIRED') return '高德服务已到期，请联系管理员。'
+    if (code === 'AMAP_WEB_KEY_MISSING' || code === 'AMAP_ACCESS_DENIED' || code === 'AMAP_DISABLED')
+      return '高德查询已暂停，请联系管理员检查服务授权与配置。'
+    if (code) return '地图服务暂不可用，请稍后重试。'
   }
   return error instanceof Error ? error.message : '操作失败，请稍后重试'
 }

@@ -22,7 +22,7 @@
       </p>
     </div>
     <template v-else>
-      <p class="intake-note">已有门店可查看原档案。新店核对高德位置、店名和门牌后查重入库。手动提报请附门头照，收到补证提示可在原单补拍或选择准确门店。</p>
+      <p class="intake-note">先查公司门店。高德或天地图找到的新店，确认后直接加入公海。手动新增请附门头照，提交人工审核。</p>
       <el-alert
         v-if="contextError"
         :title="contextError"
@@ -33,7 +33,7 @@
       <el-form
         label-position="top"
         :disabled="saving || loadingContext || !!contextError"
-        @submit.prevent="lookup"
+        @submit.prevent="mode === 'MANUAL' ? finishedTitle() : lookup()"
       >
         <div class="search-grid">
           <el-form-item label="门店名称" required>
@@ -42,7 +42,9 @@
               aria-label="新增门店名称"
               maxlength="200"
               placeholder="输入完整门店名称"
-              @keyup.enter="lookup"
+              @focus="nameFocused = true"
+              @blur="finishedTitle"
+              @keyup.enter="mode === 'MANUAL' ? finishedTitle() : lookup()"
             />
           </el-form-item>
           <el-form-item label="查找地区 · 省 / 市 / 区县" required>
@@ -76,8 +78,9 @@
           </div>
           <div v-for="row in existing" :key="row.id" class="candidate">
             <div class="candidate-copy">
-              <strong>{{ row.name }}</strong
-              ><span>{{ row.address }}</span
+              <strong>{{ row.name }}</strong>
+              <StoreSourceBadge :source="row.creationSource" />
+              <span>{{ row.address }}</span
               ><small
                 >{{ businessLabel(row.businessStatus) }} ·
                 {{
@@ -98,8 +101,8 @@
             当前可见范围未找到匹配门店。可手动提报缺失门店。
           </p>
           <div v-if="lookupDone" class="source-actions">
-            <el-button :loading="searching === 'AMAP'" :disabled="searchDisabled" @click="searchAmap"
-              >从高德查找</el-button
+            <el-button :loading="searching === 'AMAP'" :disabled="searchDisabled" @click="searchMap"
+              >地图找店</el-button
             >
             <el-button link type="primary" @click="manual()">手动填写</el-button>
           </div>
@@ -108,30 +111,31 @@
         <p v-else-if="lookupDone && searchQuota" class="error" role="alert">
           {{ searchQuota }}可使用已有门店，或点「手动填写」提交审核。
         </p>
-        <section v-if="poiSearched" class="intake-results" aria-label="高德候选门店">
+        <section v-if="poiSearched" class="intake-results" aria-label="地图候选门店">
           <div class="section-heading">
             <strong>{{
-              searching === 'AMAP' ? '正在查询高德…' : `高德候选 ${candidates.length} 家`
+              searching === 'AMAP' ? '正在查询地图…' : `地图候选 ${candidates.length} 家`
             }}</strong
             ><span>核对名称、地址和位置后选择</span>
           </div>
           <div
             v-for="poi in candidates"
-            :key="poi.id"
+            :key="(poi.provider ?? 'AMAP') + ':' + poi.id"
             class="candidate"
-            :class="{ selected: selectedPoi?.id === poi.id }"
+            :class="{ selected: selectedPoi === poi }"
           >
             <div class="candidate-copy">
-              <strong>{{ poi.name }}</strong
-              ><span>{{ areaLabel(poi.areaCode) }} · {{ poi.address || '地址未提供' }}</span
+              <strong>{{ poi.name }}</strong>
+              <StoreSourceBadge candidate :source="poi.provider ?? 'AMAP'" />
+              <span>{{ areaLabel(poi.areaCode) }} · {{ poi.address || '地址未提供' }}</span
               ><small>{{ poiType(poi) }} · {{ poi.publicPhone || '未提供电话' }}</small
               ><small>POI {{ poi.id }} · {{ poi.longitude }}, {{ poi.latitude }}</small>
             </div>
             <el-button
               size="small"
-              :type="selectedPoi?.id === poi.id ? 'primary' : 'default'"
+              :type="selectedPoi === poi ? 'primary' : 'default'"
               @click="selectPoi(poi)"
-              >{{ selectedPoi?.id === poi.id ? '已选择' : '选择门店' }}</el-button
+              >{{ selectedPoi === poi ? '已选择' : '选择门店' }}</el-button
             >
           </div>
           <p v-if="!searching && !candidates.length" class="hint">
@@ -139,14 +143,15 @@
           </p>
         </section>
         <div v-if="selectedPoi" class="selected-note" role="status">
-          <el-icon><CircleCheck /></el-icon><span>将核验「{{ selectedPoi.name }}」并查重入库。</span
-          ><el-button link type="primary" @click="manual(selectedPoi)"
+          <StoreSourceBadge candidate :source="selectedPoi.provider ?? 'AMAP'" />
+          <span>确认「{{ selectedPoi.name }}」后直接加入公海，无需审核。</span
+          ><el-button link type="primary" @click="restoreManual(selectedPoi)"
             >资料不符，改为手动提报</el-button
           >
         </div>
         <section v-if="mode === 'MANUAL'" class="manual-fields" aria-label="手动门店资料">
           <div class="section-heading">
-            <strong>手动提报资料</strong><span>审核通过后入公海</span>
+            <strong>手动提报资料</strong><StoreSourceBadge source="MANUAL" /><span>人工审核通过后入公海</span>
           </div>
           <el-form-item label="门店所属区县" required
             ><el-select-v2
@@ -156,6 +161,46 @@
               aria-label="新增所属区县"
               placeholder="请选择完整省市区县"
           /></el-form-item>
+          <section v-if="criteria && matchedKey === criteria" class="similar-panel" aria-label="同区相似门店" aria-live="polite">
+            <div v-if="declined" class="section-heading">
+              <span>已确认都不是，将提交人工审核</span>
+              <el-button link type="primary" @click="declined = false">重新核对</el-button>
+            </div>
+            <template v-else>
+              <div v-if="matchCount" class="section-heading">
+                <strong>同区有 {{ matchCount }} 家相似门店</strong>
+                <span>请核对分店、门牌和楼层</span>
+              </div>
+              <div v-if="matchCount" class="similar-list">
+                <div v-for="row in publicMatches" :key="row.storeId" class="candidate">
+                  <div class="candidate-copy">
+                    <strong>{{ row.name }}</strong>
+                    <StoreSourceBadge :source="row.creationSource" />
+                    <span>{{ row.address }}</span>
+                  </div>
+                  <el-button link type="primary" @click="emit('navigate', 'PUBLIC', row.storeId)">查看公海门店</el-button>
+                </div>
+                <div v-for="row in mapMatches" :key="row.poi.provider + ':' + row.poi.id" class="candidate">
+                  <div class="candidate-copy">
+                    <strong>{{ row.poi.name }}</strong>
+                    <StoreSourceBadge :candidate="!row.storeId" :source="row.storeId ? row.creationSource : row.poi.provider" />
+                    <span>{{ row.poi.address }}</span>
+                  </div>
+                  <el-button v-if="row.state === 'NEW' || row.storeId" link type="primary" @click="chooseSimilar(row)">
+                    {{ row.state === 'NEW' ? '选择并核对入公海' : '查看已有档案' }}
+                  </el-button>
+                  <span v-else class="hint">暂不可认领</span>
+                </div>
+              </div>
+              <p v-if="checking" class="hint">{{ localBusy ? '正在核对公海门店…' : '正在核对地图门店…' }}</p>
+              <p v-else-if="!matchCount && !localProblem && !mapProblem" class="hint">未发现同区相似门店，可以继续填写。</p>
+              <p v-if="localProblem || mapProblem" class="hint">
+                {{ localProblem }}{{ mapProblem }} 可继续手动提报。
+                <el-button v-if="!checking" link type="primary" @click="restartSimilar">重新查询</el-button>
+              </p>
+              <el-button v-if="!checking && matchCount" @click="declined = true; saveError = ''">都不是，继续提报</el-button>
+            </template>
+          </section>
           <el-form-item label="详细地址" required
             ><el-input
               v-model="form.address"
@@ -191,6 +236,7 @@
             ><p v-if="locationNeedsCheck" class="hint">
               所属区县已变化，请重新定位门店或在地图选点。
             </p>
+            <p v-if="context?.pendingLocationReviewEnabled" class="hint">地图不可用时，可在门店现场使用当前位置。请核对区县和详细地址。</p>
             <CrmStoreLocationPicker
               :longitude="form.longitude"
               :latitude="form.latitude"
@@ -239,9 +285,9 @@
             v-else-if="mode === 'MANUAL'"
             type="primary"
             :loading="saving"
-            :disabled="loadingContext || !!contextError"
+            :disabled="loadingContext || !!contextError || requiresReview"
             @click="submit"
-            >{{ lead ? '重新提交审核' : '提交审核' }}</el-button
+            >{{ checking ? '核对门店中…' : requiresReview ? '请先核对相似门店' : lead ? '重新提交审核' : '提交审核' }}</el-button
           >
         </div>
       </div>
@@ -249,12 +295,16 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import StoreSourceBadge from './StoreSourceBadge.vue'
 import { useStorePoiGuard } from '@/composables/useStorePoiGuard'
+import { convertGps, hasMapCoordinates } from '@/utils/map-coordinates'
 import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CircleCheck, Search, Warning } from '@element-plus/icons-vue'
 import {
   crmStoreApi,
+  type SimilarMapStore,
+  type SimilarPublicStore,
   type StoreAdmission,
   type StoreContext,
   type StoreLead,
@@ -339,7 +389,7 @@ const poiType = (poi: StorePoi) =>
   poi.typeCode
     ?.split(';')
     .map((c) => catalog.value.paths.get(`POI_${c}`))
-    .find(Boolean) ?? '分类待核实'
+    .find(Boolean) ?? '暂未分类'
 const existing = ref<StoreMatch[]>([]),
   candidates = ref<StorePoi[]>([]),
   selectedPoi = ref<StorePoi | null>(null)
@@ -392,6 +442,113 @@ watch(
   },
   { flush: 'sync' },
 )
+const nameFocused = ref(false)
+const criteria = computed(() => {
+  if (mode.value !== 'MANUAL' || completed.value || !context.value?.similarStoresEnabled || contextError.value) return ''
+  const title = form.name.trim()
+  return title.length >= 2 && countyOptions.value.some(a => a.value === form.areaCode) ? form.areaCode + '/' + title : ''
+})
+const publicMatches = ref<SimilarPublicStore[]>([])
+const externalMatches = ref<SimilarMapStore[]>([])
+const mapMatches = computed(() =>
+  externalMatches.value.filter(r => !r.storeId || !publicMatches.value.some(p => p.storeId === r.storeId)),
+)
+const matchCount = computed(() => publicMatches.value.length + mapMatches.value.length)
+const matchedKey = ref('')
+const declined = ref(false)
+const localBusy = ref(false)
+const mapBusy = ref(false)
+const localProblem = ref('')
+const mapProblem = ref('')
+const checking = computed(() => localBusy.value || mapBusy.value)
+const requiresReview = computed(() => !!criteria.value &&
+  (matchedKey.value !== criteria.value || checking.value || (matchCount.value > 0 && !declined.value)))
+const fromProposal = ref(false)
+let active: AbortController | undefined
+let deadline: ReturnType<typeof setTimeout> | undefined
+function stopChecking() {
+  clearTimeout(deadline)
+  active?.abort()
+  active = undefined
+  localBusy.value = false
+  mapBusy.value = false
+}
+function checkSimilar() {
+  if (!criteria.value || matchedKey.value === criteria.value || disposed || saving.value) return
+  stopChecking()
+  const key = criteria.value
+  matchedKey.value = key
+  const name = form.name.trim()
+  const area = form.areaCode
+  const controller = new AbortController()
+  active = controller
+  const current = () => !disposed && active === controller && key === criteria.value
+  localBusy.value = mapBusy.value = true
+  localProblem.value = mapProblem.value = ''
+  deadline = setTimeout(() => {
+    if (!current()) return
+    if (localBusy.value) localProblem.value = '公海核对超时。'
+    if (mapBusy.value) mapProblem.value = '地图核对超时。'
+    stopChecking()
+  }, 6500)
+  void crmStoreApi.similarStores(name, area, controller.signal).then(rows => {
+    if (current()) publicMatches.value = rows.filter(r => r.state === 'PUBLIC' && r.storeId && r.areaCode === area)
+  }).catch(() => {
+    if (current()) localProblem.value = '公海暂时无法核对。'
+  }).finally(() => {
+    if (current()) {
+      localBusy.value = false
+      if (!mapBusy.value) clearTimeout(deadline)
+    }
+  })
+  void crmStoreApi.similarMap(name, area, controller.signal).then(result => {
+    if (!current()) return
+    if (result.coordinateSystem !== 'GCJ02') throw new Error('地图坐标系不符合要求')
+    externalMatches.value = result.items.filter(r => r.poi.areaCode === area && (r.state !== 'NEW' || !!r.poi.ticket))
+  }).catch(() => {
+    if (current()) mapProblem.value = '地图暂时无法核对。'
+  }).finally(() => {
+    if (current()) {
+      mapBusy.value = false
+      if (!localBusy.value) clearTimeout(deadline)
+    }
+  })
+}
+function restartSimilar() {
+  if (saving.value || checking.value) return
+  matchedKey.value = ''
+  declined.value = false
+  checkSimilar()
+}
+watch(criteria, () => {
+  stopChecking()
+  publicMatches.value = []
+  externalMatches.value = []
+  localProblem.value = mapProblem.value = ''
+  matchedKey.value = ''
+  declined.value = false
+  if (!nameFocused.value) checkSimilar()
+}, { flush: 'sync' })
+function finishedTitle() {
+  nameFocused.value = false
+  checkSimilar()
+}
+function chooseSimilar(hit: SimilarMapStore) {
+  if (saving.value || declined.value || !criteria.value || !mapMatches.value.includes(hit)) return
+  if (hit.storeId && (hit.state === 'PUBLIC' || hit.state === 'MINE')) emit('navigate', hit.state, hit.storeId)
+  else if (hit.state === 'NEW' && hit.poi.ticket) {
+    selectPoi(hit.poi)
+    fromProposal.value = true
+  }
+}
+function restoreManual(poi: StorePoi) {
+  if (!fromProposal.value) { manual(poi); return }
+  fromProposal.value = false
+  selectedPoi.value = null
+  saveError.value = ''
+  mode.value = 'MANUAL'
+}
+onBeforeUnmount(stopChecking)
 function close() {
   if (!saving.value) emit('close')
 }
@@ -437,7 +594,7 @@ async function lookup() {
     if (current === generation) searching.value = null
   }
 }
-async function searchAmap() {
+async function searchMap() {
   if (searching.value || searchDisabled.value || !lookupDone.value || !searchValid()) return
   const current = ++generation
   searching.value = 'AMAP'
@@ -460,7 +617,8 @@ async function searchAmap() {
 }
 function selectPoi(poi: StorePoi) {
   if (saving.value) return
-  if (props.lead) { manual(poi); return }
+  if (props.lead && !poi.ticket) { manual(poi); return }
+  fromProposal.value = false
   selectedPoi.value = poi
   mode.value = 'SEARCH'
   saveError.value = ''
@@ -474,7 +632,7 @@ function manual(poi?: StorePoi) {
   candidates.value = []
   searchGuard.clearResult()
   queryError.value = ''
-  selectedEvidenceId.value = poi?.id
+  selectedEvidenceId.value = poi?.provider === 'TIANDITU' ? undefined : poi?.id
   if (poi) {
     form.name = poi.name
     form.areaCode = poi.areaCode
@@ -497,15 +655,23 @@ function manual(poi?: StorePoi) {
   form.requestId = randomId()
 }
 function pickPosition(longitude: number, latitude: number, coordinateSystem: string) {
+  selectedEvidenceId.value = undefined
   Object.assign(form, { longitude, latitude, coordinateSystem })
   locationNeedsCheck.value = false
 }
 async function admit() {
-  if (props.lead || !selectedPoi.value || saving.value || contextError.value || admitDisabled.value) return
+  if (!selectedPoi.value || saving.value || contextError.value || admitDisabled.value) return
+  if (props.lead && !selectedPoi.value.ticket) return
   saving.value = true
   saveError.value = ''
   try {
-    completed.value = await crmStoreApi.admit(selectedPoi.value.id, form.requestId)
+    const poi = selectedPoi.value
+    if (poi.ticket) completed.value = await crmStoreApi.admitMap(poi.ticket, form.requestId)
+    else if (!poi.provider || poi.provider === 'AMAP') completed.value = await crmStoreApi.admit(poi.id, form.requestId)
+    else {
+      saveError.value = '门店确认信息已失效，请重新搜索。'
+      return
+    }
     emit('saved')
   } catch (e) {
     if (disposed) return
@@ -516,6 +682,7 @@ async function admit() {
 }
 async function submit() {
   if (saving.value || loadingContext.value || contextError.value) return
+  if (requiresReview.value) { finishedTitle(); return }
   if (
     !form.name.trim() ||
     !form.address.trim() ||
@@ -527,6 +694,10 @@ async function submit() {
     saveError.value = '请补全名称、区县、详细地址、门店类型和门店位置'
     return
   }
+  if (!hasMapCoordinates(form) || (form.longitude === 0 && form.latitude === 0)) {
+    saveError.value = '门店定位无效，请在现场重新定位或选点'
+    return
+  }
   if (photoSelectionError.value) return
   if (!photo.value && !props.lead?.hasStorefrontPhoto) {
     saveError.value = '请上传能看清完整店名的门头照片'
@@ -534,13 +705,18 @@ async function submit() {
   }
   saving.value = true
   saveError.value = ''
+  // 可编辑表单仅作为人工提报。现场 WGS84 坐标在本地转换，已选 GCJ02 点不重复转换。
+  const manual = context.value?.pendingLocationReviewEnabled === true
+  const [longitude, latitude] = manual && form.coordinateSystem === 'WGS84'
+    ? convertGps(form.longitude, form.latitude) : [form.longitude, form.latitude]
   const command: StoreLeadCommand = {
     ...form,
-    ...(selectedEvidenceId.value ? { amapPoiId: selectedEvidenceId.value } : {}),
+    ...(manual ? { locationPending: true } : selectedEvidenceId.value ? { amapPoiId: selectedEvidenceId.value } : {}),
+    coordinateSystem: manual ? 'GCJ02' : form.coordinateSystem,
     name: form.name.trim(),
     address: form.address.trim(),
-    longitude: form.longitude,
-    latitude: form.latitude,
+    longitude,
+    latitude,
     publicPhone: form.publicPhone.trim() || null,
   }
   try {
@@ -562,6 +738,20 @@ function setDecision(result: StoreLead) {
 }
 </script>
 <style scoped>
+.similar-panel {
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  padding: 12px 14px;
+}
+.similar-list {
+  max-height: 295px;
+  overflow-y: auto;
+  margin: 8px 0;
+}
+.similar-panel .hint { margin: 0; }
+.similar-list .candidate { background: var(--el-bg-color); }
+
 .success-icon.returned { color: var(--el-color-warning); }
 .intake-note,
 .hint,
