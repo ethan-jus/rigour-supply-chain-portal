@@ -1,8 +1,7 @@
 import { loadAmapJsApi } from './amap-js-api'
-import type { StoreRow, StoreMapBounds } from '@/api/core/crm-store'
-import { storeMapUrl } from './crm-store'
+import type { StoreMapBounds } from '@/api/core/crm-store'
+import type { MapPosition } from './map-coordinates'
 
-export type MapPosition = [number, number]
 export interface StoreMarker {
   setzIndex?(value: number): void
 }
@@ -44,16 +43,6 @@ export interface StoreMapSdk {
     Country: new (options: Record<string, unknown>) => StoreMarker
     Province: new (options: Record<string, unknown>) => StoreMarker
   }
-  convertFrom(
-    points: MapPosition[],
-    type: 'gps',
-    callback: (
-      status: string,
-      result: {
-        locations?: { getLng(): number; getLat(): number }[]
-      },
-    ) => void,
-  ): void
 }
 export async function loadStoreMapSdk(): Promise<StoreMapSdk> {
   return (await loadAmapJsApi()) as unknown as StoreMapSdk
@@ -69,63 +58,6 @@ export async function loadStoreDistrictLayers(sdk: StoreMapSdk) {
       else reject(new Error('行政区边界图层不可用'))
     })
   })
-}
-
-const displayPositions = new Map<string, MapPosition>()
-const positionKey = (row: { longitude: number | null; latitude: number | null; coordinateSystem: string | null }) =>
-  `${row.coordinateSystem}:${row.longitude}:${row.latitude}`
-
-/** Convert only the display positions. Never overwrite the company's source coordinates. */
-export async function storeMapPositions(
-  sdk: StoreMapSdk,
-  rows: Pick<StoreRow, 'id' | 'name' | 'longitude' | 'latitude' | 'coordinateSystem'>[],
-) {
-  const valid = rows.filter((row) => storeMapUrl(row))
-  const positions = new Map<string, MapPosition>()
-  valid
-    .filter((row) => row.coordinateSystem === 'GCJ02')
-    .forEach((row) => {
-      positions.set(row.id, [Number(row.longitude), Number(row.latitude)])
-    })
-  const gps = valid.filter((row) => {
-    if (row.coordinateSystem !== 'WGS84') return false
-    const key = positionKey(row)
-    const cached = displayPositions.get(key)
-    if (!cached) return true
-    displayPositions.delete(key)
-    displayPositions.set(key, cached)
-    positions.set(row.id, cached)
-    return false
-  })
-  if (!gps.length) return { positions, conversionFailed: false }
-  const converted = await new Promise<MapPosition[] | null>((resolve) => {
-    const timer = setTimeout(() => resolve(null), 8000)
-    try {
-      sdk.convertFrom(
-        gps.map((row) => [Number(row.longitude), Number(row.latitude)]),
-        'gps',
-        (status, result) => {
-          clearTimeout(timer)
-          resolve(
-            status === 'complete' && result.locations?.length === gps.length
-              ? result.locations.map((p) => [p.getLng(), p.getLat()])
-              : null,
-          )
-        },
-      )
-    } catch {
-      clearTimeout(timer)
-      resolve(null)
-    }
-  })
-  converted?.forEach((point, index) => {
-    if (!point.every(Number.isFinite) || Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90) return
-    positions.set(gps[index].id, point)
-    displayPositions.set(positionKey(gps[index]), point)
-    while (displayPositions.size > 4096)
-      displayPositions.delete(displayPositions.keys().next().value!)
-  })
-  return { positions, conversionFailed: gps.some((row) => !positions.has(row.id)) }
 }
 
 export function storeMapViewport(map: StoreMapInstance): StoreMapBounds & { zoom: number } {

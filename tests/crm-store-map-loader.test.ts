@@ -110,35 +110,58 @@ it('密集区域标签错开且保留全部区域，孤立标签不移动', asyn
   )
 })
 
-it('相同GPS位置复用转换结果，坐标变化重新转换且不改原始坐标', async () => {
-  vi.resetModules()
-  const { storeMapPositions } = await import('@/utils/crm-store-map')
-  const convertFrom = vi.fn((points, _type, callback) => callback('complete', {
-    locations: points.map(([lng, lat]: number[]) => ({ getLng: () => lng + .005, getLat: () => lat + .002 })),
-  }))
-  const sdk = { convertFrom } as unknown as StoreMapSdk
-  const row = { id: '1', name: '门店', longitude: 120, latitude: 30, coordinateSystem: 'WGS84' }
-  const a = await storeMapPositions(sdk, [row])
-  const b = await storeMapPositions(sdk, [{ ...row, id: '2' }])
-  expect(a.positions.get('1')).toEqual(b.positions.get('2'))
-  expect(convertFrom).toHaveBeenCalledTimes(1)
-  await storeMapPositions(sdk, [{ ...row, longitude: 121 }])
-  expect(convertFrom).toHaveBeenCalledTimes(2)
-  expect(row.longitude).toBe(120)
+it('纯本地转换与集成服务保持一致，外链复用转换结果，无需加载地图脚本', async () => {
+  const { mapPosition } = await import('@/utils/map-coordinates')
+  const { storeMapUrl } = await import('@/utils/crm-store')
+  const row = Object.freeze({
+    name: '地图定位示例',
+    longitude: 116.397128,
+    latitude: 39.916527,
+    coordinateSystem: 'WGS84',
+  })
+  const point = mapPosition(row)!
+  expect(point).toEqual([116.403372, 39.917931])
+  point[0] = 0
+  expect(mapPosition(row)).toEqual([116.403372, 39.917931])
+  expect(mapPosition({ ...row, longitude: 117 })).not.toEqual([116.403372, 39.917931])
+  const link = new URL(storeMapUrl(row)!)
+  expect(link.searchParams.get('coordinate')).toBe('gaode')
+  expect(link.searchParams.get('position')).toBe('116.403372,39.917931')
+  expect(document.head.querySelector('script[src*="webapi.amap.com/maps"]')).toBeNull()
 })
 
-it('异常转换坐标不写入缓存，后续查询可以重新转换', async () => {
-  vi.resetModules()
-  const { storeMapPositions } = await import('@/utils/crm-store-map')
-  const convertFrom = vi.fn((_points, _type, callback) => callback('complete', {
-    locations: [{ getLng: () => NaN, getLat: () => 30 }],
-  }))
-  const sdk = { convertFrom } as unknown as StoreMapSdk
-  const row = { id: '1', name: '门店', longitude: 120, latitude: 30, coordinateSystem: 'WGS84' }
-  expect((await storeMapPositions(sdk, [row])).conversionFailed).toBe(true)
-  convertFrom.mockImplementation((_points, _type, callback) => callback('complete', {
-    locations: [{ getLng: () => 120.005, getLat: () => 30.002 }],
-  }))
-  expect((await storeMapPositions(sdk, [row])).positions.get('1')).toEqual([120.005, 30.002])
-  expect(convertFrom).toHaveBeenCalledTimes(2)
+it.each([
+  [72.004, 0.8293, 72.007709, 0.830563],
+  [137.8347, 55.8271, 137.843729, 55.829618],
+  [105, 35, 105.003286, 34.999099],
+  [121.4737, 31.2304, 121.478223, 31.228458],
+])('集成服务本地转换边界及基准点 %d,%d', async (longitude, latitude, lng, lat) => {
+  const { mapPosition } = await import('@/utils/map-coordinates')
+  expect(mapPosition({ longitude, latitude, coordinateSystem: 'WGS84' })).toEqual([lng, lat])
+})
+
+it('范围外六位四舍五入，GCJ02 位置保持原始精度', async () => {
+  const { mapPosition } = await import('@/utils/map-coordinates')
+  const gps = { longitude: -122.4194005, latitude: 37.7749005, coordinateSystem: 'WGS84' }
+  expect(mapPosition(gps)).toEqual([-122.419401, 37.774901])
+  expect(mapPosition({ ...gps, longitude: -5e-7, latitude: 4e-7 })).toEqual([-0.000001, 0])
+  expect(mapPosition({ ...gps, coordinateSystem: 'GCJ02' })).toEqual([gps.longitude, gps.latitude])
+})
+
+it('缺少坐标、超界或未知坐标系时不落点且不生成导航链接', async () => {
+  const { mapPosition } = await import('@/utils/map-coordinates')
+  const { storeMapUrl } = await import('@/utils/crm-store')
+  for (const invalid of [
+    { longitude: NaN },
+    { longitude: Infinity },
+    { longitude: -180.001 },
+    { latitude: 90.1 },
+    { latitude: null },
+    { coordinateSystem: 'BD09' },
+    { coordinateSystem: null },
+  ]) {
+    const row = { name: '门店', longitude: 120, latitude: 30, coordinateSystem: 'WGS84', ...invalid }
+    expect(mapPosition(row)).toBeNull()
+    expect(storeMapUrl(row)).toBeNull()
+  }
 })

@@ -18,9 +18,9 @@
 </template>
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { hasMapCoordinates, mapPosition } from '@/utils/map-coordinates'
 import {
   loadStoreMapSdk,
-  storeMapPositions,
   type StoreMapInstance,
   type StoreMapSdk,
 } from '@/utils/crm-store-map'
@@ -48,23 +48,12 @@ const container = ref<HTMLElement>(),
   error = ref('')
 let map: PickerMap | null = null,
   sdk: StoreMapSdk | null = null,
-  disposed = false,
-  markerGeneration = 0
-async function refreshMarker() {
-  const current = ++markerGeneration
-  if (!map || !sdk || props.longitude == null || props.latitude == null) return
-  const { positions } = await storeMapPositions(sdk, [
-    {
-      id: 'selected',
-      name: '门店位置',
-      longitude: props.longitude,
-      latitude: props.latitude,
-      coordinateSystem: props.coordinateSystem,
-    },
-  ])
-  const position = positions.get('selected')
-  if (!map || !position || current !== markerGeneration) return
+  disposed = false
+function refreshMarker() {
+  if (!map || !sdk) return
   map.clearMap()
+  const position = mapPosition(props)
+  if (!position) return
   map.add([new sdk.Marker({ position, title: '选定的门店位置' })])
   map.setZoomAndCenter(16, position)
 }
@@ -75,16 +64,16 @@ async function openMap() {
   error.value = ''
   try {
     await nextTick()
-    sdk = await loadStoreMapSdk()
+    sdk ??= await loadStoreMapSdk()
     if (disposed || !container.value) return
     if (!map) {
       map = new sdk.Map(container.value, { zoom: 10 }) as unknown as PickerMap
-      if (props.areaCode) map.setCity(props.areaCode)
+      if (props.areaCode && !hasMapCoordinates(props)) map.setCity(props.areaCode)
       map.on('click', ({ lnglat }) => {
         if (!props.disabled) emit('picked', lnglat.getLng(), lnglat.getLat(), 'GCJ02')
       })
     }
-    await refreshMarker()
+    refreshMarker()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '地图加载失败，可使用当前位置定位'
   } finally {
@@ -120,9 +109,7 @@ function locate() {
 }
 watch(
   () => [props.longitude, props.latitude, props.coordinateSystem],
-  () => {
-    void refreshMarker()
-  },
+  refreshMarker,
 )
 watch(
   () => props.areaCode,
@@ -132,7 +119,6 @@ watch(
 )
 onBeforeUnmount(() => {
   disposed = true
-  markerGeneration++
   map?.destroy()
   map = null
 })

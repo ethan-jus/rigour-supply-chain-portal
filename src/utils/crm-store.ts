@@ -1,5 +1,6 @@
 import type { AdminArea, StoreRow } from '@/api/core/crm-store'
 import { ApiError } from '@/api/core/error'
+import { mapPosition } from './map-coordinates'
 
 /** Only known, safe reasons receive specific guidance; arbitrary 5xx messages remain hidden. */
 export function storePoiErrorMessage(error: unknown): string {
@@ -89,21 +90,12 @@ export function storeAreaOptions(
 export function storeMapUrl(
   store: Pick<StoreRow, 'name' | 'longitude' | 'latitude' | 'coordinateSystem'>,
 ): string | null {
-  const { longitude, latitude, coordinateSystem } = store
-  if (
-    longitude == null ||
-    latitude == null ||
-    !Number.isFinite(Number(longitude)) ||
-    !Number.isFinite(Number(latitude)) ||
-    Math.abs(Number(longitude)) > 180 ||
-    Math.abs(Number(latitude)) > 90 ||
-    !['GCJ02', 'WGS84'].includes(coordinateSystem ?? '')
-  )
-    return null
+  const position = mapPosition(store)
+  if (!position) return null
   const params = new URLSearchParams({
-    position: `${longitude},${latitude}`,
+    position: position.join(','),
     name: store.name,
-    coordinate: coordinateSystem === 'WGS84' ? 'wgs84' : 'gaode',
+    coordinate: 'gaode',
     callnative: '0',
     src: 'rigour-crm',
   })

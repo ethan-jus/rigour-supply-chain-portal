@@ -31,12 +31,6 @@
       </div>
     </div>
     <el-alert v-if="fullscreenError" :title="fullscreenError" type="warning" :closable="false" />
-    <el-alert
-      v-if="conversionFailed"
-      title="部分门店坐标转换失败，暂未显示这些位置，请重试。"
-      type="warning"
-      :closable="false"
-    />
     <div class="map-body" v-loading="mapLoading" element-loading-text="正在加载门店位置">
       <div ref="container" class="map-canvas" aria-label="门店位置地图" />
       <div v-if="result && mapLevel !== 'STORE'" class="map-area-hint">
@@ -138,10 +132,10 @@
         <p>
           <el-icon><LocationFilled /></el-icon>{{ focused.address }}
         </p>
-        <span v-if="conversionFailed" class="position-not-shown">该门店尚未在地图落点</span>
-        <a :href="storeMapUrl(focused)!" target="_blank" rel="noopener noreferrer"
+        <a v-if="focusedMapUrl" :href="focusedMapUrl" target="_blank" rel="noopener noreferrer"
           >在高德地图打开</a
         >
+        <span v-else class="position-not-shown">该门店尚未在地图落点</span>
       </article>
     </div>
   </div>
@@ -162,16 +156,15 @@ import { storeMapUrl, storeWorkBlocked, STORE_BUSINESS_STATUS_LABELS } from '@/u
 import {
   loadStoreMapSdk,
   loadStoreDistrictLayers,
-  storeMapPositions,
   storeMapViewport,
   fitStoreMapBounds,
   layoutStoreMapLabels,
-  type MapPosition,
   type StoreMapInstance,
   type StoreMapSdk,
   type StoreMarker,
   type StoreLabelsLayer,
 } from '@/utils/crm-store-map'
+import { mapPosition, type MapPosition } from '@/utils/map-coordinates'
 
 const props = defineProps<{
   query: StoreQuery
@@ -188,11 +181,11 @@ const result = ref<StoreMapResult | null>(null)
 const mapLevel = computed(() => result.value?.level ?? 'STORE')
 const mapLoading = ref(false),
   dataLoading = ref(false),
-  error = ref(''),
-  conversionFailed = ref(false)
+  error = ref('')
 const boundaryError = ref('')
 const focused = ref<StoreRow | null>(null),
   cluster = ref<StoreMapPoint | null>(null)
+const focusedMapUrl = computed(() => focused.value && storeMapUrl(focused.value))
 const members = ref<StorePage | null>(null),
   memberLoading = ref(false),
   memberCursor = ref<string>(),
@@ -314,19 +307,19 @@ function clearSelection() {
   focused.value = null
   cluster.value = null
   selectionError.value = ''
-  void renderPoints()
+  renderPoints()
 }
-async function selectRow(row: StoreRow) {
+function selectRow(row: StoreRow) {
   focused.value = row
   cluster.value = null
-  await renderPoints()
+  return renderPoints()
 }
 async function selectStore(id: string) {
   const current = ++selectionGeneration
   selectionError.value = ''
   try {
     const row = await crmStoreApi.detail(id, props.query.view)
-    if (current === selectionGeneration && !disposed) await selectRow(row)
+    if (current === selectionGeneration && !disposed) selectRow(row)
   } catch (e) {
     if (current === selectionGeneration && !disposed)
       error.value = e instanceof Error ? e.message : '门店信息加载失败'
@@ -382,24 +375,19 @@ function openArea(point: StoreMapPoint) {
   )
   map.setZoomAndCenter(Math.max(nextZoom, Math.min(nextZoom + 2, fit.zoom)), fit.center)
 }
-async function renderPoints() {
+function renderPoints() {
   if (!sdk || !map) return
   const current = ++renderGeneration
   const points = result.value?.points ?? []
   const selected = focused.value
-  const converted = await storeMapPositions(sdk, [
-    ...points.map((point) => ({ ...point, name: point.name ?? '' })),
-    ...(selected ? [{ ...selected, id: `focus:${selected.id}` }] : []),
-  ])
-  if (current !== renderGeneration || disposed || !map) return
-  conversionFailed.value = converted.conversionFailed
   const wanted = new Set<string>()
   const overlays: StoreMarker[] = []
   const batchMarkers: StoreMarker[] = []
   const areaLabels: AreaLabel[] = []
   for (const point of points) {
-    const position = converted.positions.get(point.id)
-    if (!position || (selected && point.storeId === selected.id)) continue
+    if (selected && point.storeId === selected.id) continue
+    const position = mapPosition(point)
+    if (!position) continue
     wanted.add(point.id)
     const signature = JSON.stringify([point, position, mapLevel.value])
     const previous = rendered.get(point.id)
@@ -499,7 +487,7 @@ async function renderPoints() {
     rendered.set(point.id, { signature, marker, label })
     overlays.push(marker)
   }
-  const selectedPosition = selected ? converted.positions.get(`focus:${selected.id}`) : null
+  const selectedPosition = selected ? mapPosition(selected) : null
   if (selected && selectedPosition) {
     const id = `focus:${selected.id}`
     wanted.add(id)
@@ -560,13 +548,12 @@ async function renderPoints() {
       line.setAttribute('y2', String(offset.y))
     })
   })
+  return selectedPosition
 }
-async function centerOnStore(row: StoreRow) {
+function centerOnStore(row: StoreRow) {
   if (!sdk || !map) return
-  await selectRow(row)
-  const converted = await storeMapPositions(sdk, [row])
-  const position = converted.positions.get(row.id)
-  if (!disposed && focused.value?.id === row.id && position) map.setZoomAndCenter(16, position)
+  const position = selectRow(row)
+  if (position) map.setZoomAndCenter(16, position)
 }
 function scheduleRefresh() {
   clearTimeout(timer)
@@ -586,7 +573,7 @@ async function refresh(fit: boolean, focusRequested = false, cacheBypass = false
   const viewport = !fit && map ? storeMapViewport(map) : {}
   try {
     const [loadedSdk, data] = await Promise.all([
-      loadStoreMapSdk(),
+      sdk ?? loadStoreMapSdk(),
       crmStoreApi.map({ ...props.query, cursor: undefined, size: 20, ...viewport }, request.signal, cacheBypass),
     ])
     if (current !== generation || disposed || !container.value) return
@@ -609,10 +596,12 @@ async function refresh(fit: boolean, focusRequested = false, cacheBypass = false
     }
     result.value = data
     void updateDistrictLayer(data)
-    await renderPoints()
-    if (current !== generation || disposed) return
-    if (fit && focusRequested && props.focusRow) await centerOnStore(props.focusRow)
-    else if (fit && data.bounds) {
+    if (fit && focusRequested && props.focusRow) {
+      centerOnStore(props.focusRow)
+      return
+    }
+    renderPoints()
+    if (fit && data.bounds) {
       const b = data.bounds
       const fit = fitStoreMapBounds(
         { west: b.west - 0.02, south: b.south - 0.02, east: b.east + 0.02, north: b.north + 0.02 },
@@ -650,7 +639,7 @@ watch(
 watch(
   () => props.focusRow,
   (row) => {
-    if (row) void centerOnStore(row)
+    if (row) centerOnStore(row)
     else clearSelection()
   },
 )

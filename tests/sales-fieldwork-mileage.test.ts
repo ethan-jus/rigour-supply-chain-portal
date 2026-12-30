@@ -111,3 +111,28 @@ it('pairs each receipt with its own photo, address and both clocks, including ol
   expect(photos[0].props('source')).toEqual({profileId:employee.salesProfileId,punchId:'in-photo'})
   page.unmount()
 })
+
+it.each([
+  { latitude: null, displayed: true, expected: 0 },
+  { latitude: 39.899, displayed: false, expected: 0 },
+  { latitude: 39.899, displayed: true, expected: 1 },
+])('只为当前可见且坐标完整的打卡解析地址 %o', async ({ latitude, displayed, expected }) => {
+  get.mockClear()
+  const punch = { ...track.punches[0], punchId: 'p1', latitude }
+  get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/track')) return { ...track, punches: [punch] }
+    if (url.endsWith('/punch-addresses')) return [{ status: 'RESOLVED', key: 'p1', address: '测试地址' }]
+    return []
+  })
+  const page = mount(SalesFieldworkDay, { shallow: true, props: {
+    person: { ...employee, checkedInAt: employee.punches[0].at, checkedOutAt: null },
+    daily: displayed ? employee : { ...employee, punches: [] }, date: '2026-12-02', workbench: true,
+  } })
+  try {
+    await flushPromises()
+    expect(get.mock.calls.filter(([path]) => path.endsWith('/punch-addresses'))).toHaveLength(expected)
+    if (expected) expect(page.get('.punch-location').text()).toContain('测试地址')
+  } finally {
+    page.unmount()
+  }
+})

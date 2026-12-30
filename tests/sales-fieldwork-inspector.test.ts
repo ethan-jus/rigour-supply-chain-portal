@@ -6,7 +6,8 @@ const permissions=vi.hoisted(()=>new Set<string>())
 vi.mock('@/stores/navigation',()=>({useNavigationStore:()=>({hasPath:()=>false})}))
 vi.mock('@/api/core/client',()=>({apiClient:api}))
 vi.mock('@/stores/auth',()=>({useAuthStore:()=>({user:{tenantId:'tenant',id:'admin',permissions:[]},hasPermission:(p:string)=>permissions.has(p)})}))
-vi.mock('@/utils/amap-js-api',()=>({isAmapJsConfigured:()=>false,loadAmapJsApi:vi.fn()}))
+vi.mock('@/utils/amap-js-api',()=>({isAmapJsConfigured:vi.fn(()=>false),loadAmapJsApi:vi.fn()}))
+import { isAmapJsConfigured, loadAmapJsApi } from '@/utils/amap-js-api'
 import CasePanel from '@/views/supply-chain/sales/SalesFieldworkCasePanel.vue'
 import Inspector from '@/views/supply-chain/sales/SalesFieldworkInspector.vue'
 import Day from '@/views/supply-chain/sales/SalesFieldworkDay.vue'
@@ -89,4 +90,19 @@ it('按连续段核对设备采集、服务端接收和精度，缺口不合并�
   expect(view.find('.leg-samples tbody').text()).toContain('13 m')
   expect(view.find('.leg-samples tbody').text()).not.toContain('10:00')
   view.unmount()
+})
+
+it('缺少可靠打卡坐标时无需加载地图', async () => {
+  permissions.add('sales:risk:read')
+  permissions.add('sales:location:sensitive:read')
+  vi.mocked(isAmapJsConfigured).mockReturnValue(true)
+  const w = inspector('LOCATION')
+  try {
+    await flushPromises()
+    expect(w.text()).toContain('暂无可靠打卡位置')
+    expect(loadAmapJsApi).not.toHaveBeenCalled()
+  } finally {
+    w.unmount()
+    vi.mocked(isAmapJsConfigured).mockReturnValue(false)
+  }
 })

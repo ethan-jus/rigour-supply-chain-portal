@@ -15,6 +15,7 @@ import CrmStoreLeadReview from '@/views/supply-chain/crm/CrmStoreLeadReview.vue'
 import CrmStoreIntake from '@/views/supply-chain/crm/CrmStoreIntake.vue'
 import CrmStoreEditor from '@/views/supply-chain/crm/CrmStoreEditor.vue'
 import CrmStoreMap from '@/views/supply-chain/crm/CrmStoreMap.vue'
+import CrmStoreLocationPicker from '@/views/supply-chain/crm/CrmStoreLocationPicker.vue'
 import {
   crmStoreApi,
   type StoreRow,
@@ -22,7 +23,7 @@ import {
   type StoreLead,
   type StoreVisit,
 } from '@/api/core/crm-store'
-import { loadStoreMapSdk, storeMapPositions, type StoreMapSdk } from '@/utils/crm-store-map'
+import { loadStoreMapSdk, type StoreMapSdk } from '@/utils/crm-store-map'
 import { sampleStore, sampleStores, storeContext } from './fixtures/crm-stores'
 import { auditActorLabel } from '@/utils/audit-actor'
 
@@ -107,7 +108,6 @@ const sdk: StoreMapSdk = {
     }
     setzIndex() {}
   },
-  convertFrom: vi.fn(),
 }
 function mapResult(rows: StoreRow[], total = rows.length): StoreMapResult {
   const located = rows.filter((row) => row.longitude != null && row.latitude != null)
@@ -1381,29 +1381,56 @@ describe('地图全屏', () => {
   })
 })
 describe('地图坐标系', () => {
-  it('WGS84只转换展示坐标，GCJ02直接绘制，坐标不明和缺失不落点', async () => {
-    vi.mocked(sdk.convertFrom).mockImplementation((_points, _type, callback) =>
-      callback('complete', { locations: [{ getLng: () => 120.165, getLat: () => 30.286 }] }),
-    )
-    const gps = { ...sampleStore, id: 'GPS', coordinateSystem: 'WGS84' }
-    const result = await storeMapPositions(sdk, [
+  const gps = { ...sampleStore, id: 'GPS', longitude: 116.397128, latitude: 39.916527, coordinateSystem: 'WGS84' }
+  it('选点器按需加载底图，已知经纬度直接居中，清空位置后移除旧标记', async () => {
+    const picker = mount(CrmStoreLocationPicker, {
+      props: { longitude: gps.longitude, latitude: gps.latitude, coordinateSystem: 'WGS84', areaCode: '110000' },
+      global: { plugins: [ElementPlus] },
+    })
+    try {
+      expect(loadStoreMapSdk).not.toHaveBeenCalled()
+      await picker.findAll('button')[1].trigger('click')
+      await flushPromises()
+      expect(markerOptions[0].position).toEqual([116.403372, 39.917931])
+      expect(map.setZoomAndCenter).toHaveBeenCalledWith(16, [116.403372, 39.917931])
+      expect(picker.emitted('picked')).toBeUndefined()
+      await picker.setProps({ longitude: undefined })
+      expect(map.clearMap).toHaveBeenCalledTimes(2)
+      expect(markerOptions).toHaveLength(1)
+      expect(loadStoreMapSdk).toHaveBeenCalledOnce()
+    } finally {
+      picker.unmount()
+    }
+  })
+  it('不依赖 SDK 转换能力，直接绘制 GCJ02 和本地转换的 GPS，未知坐标系不落点', async () => {
+    vi.mocked(crmStoreApi.map).mockResolvedValue(mapResult([
       sampleStore,
       gps,
       sampleStores[3],
       { ...sampleStore, id: 'UNKNOWN', coordinateSystem: null },
+    ]))
+    wrapper = mount(CrmStoreMap, {
+      props: { query: { view: 'PUBLIC', size: 20 }, focusRow: null },
+      global: { plugins: [ElementPlus] },
+    })
+    await flushPromises()
+    expect(markerOptions.map(marker => marker.position)).toEqual([
+      [120.159, 30.289],
+      [116.403372, 39.917931],
     ])
-    expect(result.positions.size).toBe(2)
-    expect(result.positions.get('GPS')).toEqual([120.165, 30.286])
-    expect(result.positions.get(sampleStore.id)).toEqual([120.159, 30.289])
-    expect(gps.longitude).toBe(120.159)
+    expect(gps.longitude).toBe(116.397128)
   })
-  it('转换失败不把WGS84直接画到高德底图', async () => {
-    vi.mocked(sdk.convertFrom).mockImplementation((_points, _type, callback) =>
-      callback('error', {}),
-    )
-    const result = await storeMapPositions(sdk, [{ ...sampleStore, longitude: 121.159, coordinateSystem: 'WGS84' }])
-    expect(result.positions.size).toBe(0)
-    expect(result.conversionFailed).toBe(true)
+  it('定位到 GPS 门店时焦点与外链使用相同的本地转换坐标，仅绘制一次图钉', async () => {
+    vi.mocked(crmStoreApi.map).mockResolvedValue(mapResult([gps]))
+    wrapper = mount(CrmStoreMap, {
+      props: { query: { view: 'PUBLIC', size: 20 }, focusRow: gps },
+      global: { plugins: [ElementPlus] },
+    })
+    await flushPromises()
+    expect(markerOptions.map(marker => marker.position)).toEqual([[116.403372, 39.917931]])
+    expect(map.setZoomAndCenter).toHaveBeenCalledWith(16, [116.403372, 39.917931])
+    const link = new URL(wrapper.get('a[href*="uri.amap.com"]').attributes('href')!)
+    expect(link.searchParams.get('position')).toBe('116.403372,39.917931')
   })
 })
 

@@ -382,7 +382,7 @@
           >
             <template #default="{ row }">
               <button
-                v-if="storeMapUrl(row as StoreRow)"
+                v-if="hasMapCoordinates(row as StoreRow)"
                 type="button"
                 @click="locateStore(row as StoreRow)"
                 class="store-address"
@@ -915,7 +915,7 @@
               ><el-descriptions-item label="详细地址">{{ selected.address }}</el-descriptions-item
               ><el-descriptions-item label="地图位置"
                 ><button
-                  v-if="storeMapUrl(selected)"
+                  v-if="hasMapCoordinates(selected)"
                   type="button"
                   @click="locateStore(selected)"
                   class="map-link"
@@ -1213,12 +1213,12 @@ import { resolveBizDict, type DictItemView } from '@/api/core/business-settings'
 import { storeClassificationCatalog } from '@/utils/crm-store-classification'
 import { auditActorLabel } from '@/utils/audit-actor'
 import { ApiError } from '@/api/core/error'
+import { hasMapCoordinates } from '@/utils/map-coordinates'
 import {
   GEO_REGIONS,
   remainingTime,
   storeAreaOptions,
   storeLeadAreaOptions,
-  storeMapUrl,
   STORE_BUSINESS_STATUS_LABELS,
   storeWorkBlocked,
 } from '@/utils/crm-store'
@@ -1259,7 +1259,7 @@ onBeforeUnmount(() => compactMedia?.removeEventListener('change', updateViewport
 const mapFocusRow = ref<StoreRow | null>(null)
 const mapQuery = ref<StoreQuery | null>(null)
 function locateStore(row: StoreRow) {
-  if (!storeMapUrl(row)) return
+  if (!hasMapCoordinates(row)) return
   detailOpen.value = false
   mapFocusRow.value = row
   displayMode.value = 'map'

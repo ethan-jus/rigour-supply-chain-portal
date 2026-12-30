@@ -951,7 +951,7 @@ async function load() {
     const r = await fieldworkTrack(props.person.salesProfileId, props.date, signal)
     if (request !== id) return
     track.value = r
-    if (r.punches.some(p => p.punchId && p.longitude != null)) {
+    if (events.value.some(event => event.punch?.punchId && event.position)) {
       void punchAddresses(props.person.salesProfileId, props.date, signal).then(rows => {
         if (id === request) addresses.value = new Map(rows.filter(row => row.status === 'RESOLVED').map(row => [row.key, row.address]))
       }).catch(() => { /* The recorded coordinates remain available when address lookup fails. */ })
