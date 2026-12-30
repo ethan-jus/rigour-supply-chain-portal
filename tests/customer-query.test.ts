@@ -267,10 +267,15 @@ it('旧档只对已核准本店显示只读跳转，权限变化立即清除', a
     await flushPromises()
     expect(lookup).toHaveBeenCalledWith({ customerIds: ['1', '2'] })
     expect(page.findAll('.unified-links')).toHaveLength(1)
-    expect(page.get('[data-store="999"]').text()).toContain('查看统一门店')
+    expect(page.findAll('[data-store="999"]')).toHaveLength(1)
+    expect(page.get('[data-store="999"]').text()).toBe('测试门店')
+    expect(page.get('.unified-links').text()).toBe('已归店门店 999')
+    expect(page.text()).toContain('原档详情')
     auth.user = null
     await flushPromises()
-    expect(page.text()).not.toContain('查看统一门店')
+    expect(page.find('[data-store="999"]').exists()).toBe(false)
+    expect(page.text()).not.toContain('门店 999')
+    expect(page.text()).not.toContain('原档详情')
   } finally {
     page.unmount()
     lookup.mockRestore()

@@ -196,7 +196,11 @@
           >
             <template #default="{ row }">
               <div class="customer-name-cell">
-                <el-button
+                <router-link v-if="singleStore(row.id)" class="customer-name-link"
+                  :to="{ path: '/supply-chain/crm/stores/library', query: { storeId: singleStore(row.id)!.storeId } }"
+                  :title="'查看统一门店 · ' + singleStore(row.id)!.address"
+                  @click.stop>{{ singleStore(row.id)!.name }}</router-link>
+                <el-button v-else
                   link
                   type="primary"
                   class="customer-name-link"
@@ -209,17 +213,20 @@
                   class="customer-name-copy"
                   aria-label="复制客户名称"
                   title="复制客户名称"
-                  @click.stop="copyCustomerName(row.customerName)"
+                  @click.stop="copyCustomerName(singleStore(row.id)?.name || row.customerName)"
                   ><el-icon><DocumentCopy /></el-icon
                 ></el-button>
               </div>
               <div v-if="unified.get(String(row.id))?.length" class="unified-links">
                 <el-tag type="success" size="small">已归店</el-tag>
-                <router-link v-for="target in unified.get(String(row.id))" :key="target.storeId"
-                  :to="{ path: '/supply-chain/crm/stores/library', query: { storeId: target.storeId } }"
-                  :title="target.name + ' · ' + target.address" @click.stop>
-                  查看统一门店{{ unified.get(String(row.id))!.length > 1 ? ' · ' + target.name : '' }}
-                </router-link>
+                <span v-if="singleStore(row.id)">门店 {{ singleStore(row.id)!.storeId }}</span>
+                <template v-else>
+                  <router-link v-for="target in unified.get(String(row.id))" :key="target.storeId"
+                    :to="{ path: '/supply-chain/crm/stores/library', query: { storeId: target.storeId } }"
+                    :title="target.name + ' · ' + target.address" @click.stop>
+                    门店 {{ target.storeId }} · {{ target.name }}
+                  </router-link>
+                </template>
               </div>
             </template>
           </el-table-column>
@@ -311,12 +318,14 @@
           <el-table-column label="操作" width="190" fixed="right" align="center">
             <template #default="scope">
               <el-button
-                v-if="can('crm:customer:update', 'crm:customer:write')"
+                v-if="!resolvingStores && !unified.has(String(scope.row.id)) && can('crm:customer:update', 'crm:customer:write')"
                 link
                 type="primary"
                 @click.stop="openEdit(scope.row)"
                 ><SupplyActionLabel code="crm:customer:update" fallback="编辑" /></el-button
               >
+              <el-button v-if="unified.has(String(scope.row.id))" link type="primary"
+                @click.stop="openDetail(scope.row)">原档详情</el-button>
               <el-button
                 v-if="can('crm:customer:assign-owner')"
                 link
@@ -325,7 +334,7 @@
                 >归属管理</el-button
               >
               <el-button
-                v-if="can('crm:customer:delete', 'crm:customer:write')"
+                v-if="!resolvingStores && !unified.has(String(scope.row.id)) && can('crm:customer:delete', 'crm:customer:write')"
                 link
                 type="danger"
                 @click.stop="deleteCustomer(scope.row)"
@@ -865,12 +874,19 @@ const auth = useAuthStore()
 const access = useSupplyAuthorizationStore()
 const activePage = ref(true)
 const unified = ref(new Map<string, StoreTarget[]>())
+const resolvingStores = ref(false)
+function singleStore(id: string | number) {
+  const targets = unified.value.get(String(id))
+  return targets?.length === 1 ? targets[0] : undefined
+}
 watch([() => pageData.value.items, activePage, () => authorizationKey(auth.user, access.context)],
   async ([items, active], _, cleanup) => {
     unified.value = new Map()
+    resolvingStores.value = false
     if (!active || !items.length || import.meta.env.VITE_CRM_STORE_DETAIL_ENABLED !== 'true' ||
         import.meta.env.VITE_CRM_STORE_SOURCES_ENABLED !== 'true' || !auth.user || access.context?.mode !== 'ACTIVE' ||
         !['crm:customer:read', 'crm:store:source-read', 'crm:store:library-read'].every(p => can(p))) return
+    resolvingStores.value = true
     let alive = true
     cleanup(() => { alive = false })
     try {
@@ -885,7 +901,8 @@ watch([() => pageData.value.items, activePage, () => authorizationKey(auth.user,
         byCustomer.set(target.customerId, list)
       }
       unified.value = byCustomer
-    } catch { /* Keep the legacy customer page usable when the pilot service is unavailable. */ }
+    } catch { /* 旧版本未提供门店查询，保留原客户查询。 */ }
+    finally { if (alive) resolvingStores.value = false }
   }, { flush: 'sync' })
 onDeactivated(() => { activePage.value = false })
 let activatedOnce = false

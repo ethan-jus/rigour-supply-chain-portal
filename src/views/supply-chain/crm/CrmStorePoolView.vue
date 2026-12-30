@@ -877,7 +877,10 @@
             </div>
             <div>
               <dt>最近有效订单</dt>
-              <dd>{{ dateTime(selected.lastOrderAt) }}</dd>
+              <dd>
+                <StoreLinkedOrders v-if="showLinkedOrders" :key="selected.id" :store-id="selected.id" />
+                <template v-else>{{ dateTime(selected.lastOrderAt) }}</template>
+              </dd>
             </div>
           </dl>
           <p
@@ -1191,6 +1194,7 @@ import ReviewCards from './ReviewCards.vue'
 import StoreMatchPreview from './StoreMatchPreview.vue'
 import SourceLookup from './SourceLookup.vue'
 import StoreSourceList from './StoreSourceList.vue'
+import StoreLinkedOrders from './StoreLinkedOrders.vue'
 import { sourceLinks, type Pilot, type StoreSources } from '@/api/core/crm-source-link'
 import CrmWecomOverview from './CrmWecomOverview.vue'
 import type { ContactView } from '@/api/core/crm-store-contacts'
@@ -1928,6 +1932,12 @@ watch([canFindSource, context, () => authorizationKey(auth.user, access.context)
     if (alive && (result.linked || result.enabled)) pilot.value = result
   } catch { /* Older CRM versions have no pilot. Keep the existing library available. */ }
 }, { flush: 'sync', immediate: true })
+const showLinkedOrders = computed(() => !!selected.value && !!auth.user && detailOpen.value &&
+  effectiveView.value === 'ALL' && sourceData.value?.status === 'CONNECTED' &&
+  sourceData.value.storeId === selected.value.id && access.context?.mode === 'ACTIVE' &&
+  ['crm:store:library-read', 'crm:store:source-read', 'order:register-orders:read']
+    .every(permission => can(permission) && access.can(permission)) &&
+  !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.order.sales-orders', '/supply-chain/order/sales-orders'))
 const historyTab = ref('visits')
 const historyError = ref('')
 const limited = computed(() => ['PUBLIC','COOPERATED'].includes(effectiveView.value))
