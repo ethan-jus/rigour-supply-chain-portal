@@ -2,8 +2,19 @@ import type { AdminArea, StoreRow } from '@/api/core/crm-store'
 import { ApiError } from '@/api/core/error'
 import { mapPosition } from './map-coordinates'
 
+export function storePoiQuotaReason(error: unknown) {
+  if (!(error instanceof ApiError) || error.status !== 503) return
+  for (const { field, reason } of error.details) {
+    if (field === 'amap' && (reason === 'AMAP_DAILY_LIMIT' || reason === 'AMAP_RATE_LIMIT'))
+      return reason
+  }
+}
+
 /** Only known, safe reasons receive specific guidance; arbitrary 5xx messages remain hidden. */
 export function storePoiErrorMessage(error: unknown): string {
+  const reason = storePoiQuotaReason(error)
+  if (reason === 'AMAP_DAILY_LIMIT') return '高德今日查询额度已用完，明日可再查。'
+  if (reason === 'AMAP_RATE_LIMIT') return '高德查询过于频繁，请稍后重试。'
   if (
     error instanceof ApiError &&
     error.details.some(

@@ -7,6 +7,7 @@ import CrmStoreStatusEditor from '@/views/supply-chain/crm/CrmStoreStatusEditor.
 import CrmStoreLeadReview from '@/views/supply-chain/crm/CrmStoreLeadReview.vue'
 import { crmStoreApi, type StoreLead, type StorePoi } from '@/api/core/crm-store'
 import type { DictItemView } from '@/api/core/business-settings'
+import { ApiError } from '@/api/core/error'
 import { sampleStore, storeContext } from './fixtures/crm-stores'
 
 vi.mock('@/api/core/crm-store', () => ({
@@ -123,7 +124,93 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+function quota(reason = 'AMAP_DAILY_LIMIT') {
+  return new ApiError({ code: 'SERVICE_UNAVAILABLE', details: [
+    { field: 'amap', reason, message: 'upstream secret' },
+  ] }, 503)
+}
+
 describe('unified store intake', () => {
+  it('keeps local lookup and manual submission available when the daily search quota runs out', async () => {
+    vi.mocked(crmStoreApi.intakeCandidates).mockRejectedValueOnce(quota())
+    await intake()
+    await input('新增门店名称', '球馆')
+    await button('查找已有门店')
+    await button('从高德查找')
+    expect(document.body.textContent).toContain('高德今日查询额度已用完')
+    expect(document.body.textContent).not.toContain('高德候选 0 家')
+    expect(document.body.textContent).not.toContain('upstream secret')
+    await input('新增门店名称', '另一家球馆')
+    await button('查找已有门店')
+    await button('从高德查找')
+    expect(crmStoreApi.intakeLookup).toHaveBeenCalledTimes(2)
+    expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(1)
+    await button('手动填写')
+    expect(document.body.textContent).toContain('提交审核')
+  })
+  it('does not spend a second query on a repeated search, including an empty response', async () => {
+    vi.mocked(crmStoreApi.intakeCandidates).mockResolvedValueOnce([])
+    await intake()
+    await input('新增门店名称', '球馆')
+    await button('查找已有门店')
+    await button('从高德查找')
+    await button('从高德查找')
+    expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(1)
+    await input('新增门店名称', '新店名')
+    await button('查找已有门店')
+    await button('从高德查找')
+    expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(2)
+  })
+  it('does not replace manual input with a late map result or send concurrent lookups', async () => {
+    let resolve!: (rows: StorePoi[]) => void
+    vi.mocked(crmStoreApi.intakeCandidates).mockReturnValueOnce(new Promise(done => { resolve = done }))
+    await intake()
+    await input('新增门店名称', '球馆')
+    await button('查找已有门店')
+    await button('从高德查找')
+    await button('从高德查找')
+    await button('手动填写')
+    resolve([poi])
+    await flushPromises()
+    expect(crmStoreApi.intakeCandidates).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).not.toContain(poi.name)
+    expect(document.body.textContent).toContain('手动提报资料')
+  })
+  it('prevents repeated admission requests after POI quota failure without blocking a manual correction', async () => {
+    vi.mocked(crmStoreApi.admit).mockRejectedValueOnce(quota())
+    await intake()
+    await input('新增门店名称', '球馆')
+    await button('查找已有门店')
+    await button('从高德查找')
+    await button('选择门店')
+    await button('确认入公海')
+    await button('确认入公海')
+    expect(crmStoreApi.admit).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('请改为手动提报')
+    await button('资料不符，改为手动提报')
+    const photo = await attachPhoto()
+    await button('提交审核')
+    expect(crmStoreApi.submit).toHaveBeenCalledWith(expect.objectContaining({ amapPoiId: poi.id }),photo)
+  })
+  it('ignores a late GPS callback when the user selects a different district', async () => {
+    const requests: PositionCallback[] = []
+    const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+      getCurrentPosition: (cb: PositionCallback) => { requests.push(cb) },
+    } })
+    try {
+      await intake({ ...lead, hasStorefrontPhoto: true })
+      const picker = wrapper.findComponent(CrmStoreLocationPicker)
+      await button('使用当前位置')
+      wrapper.findAllComponents(ElSelectV2).at(-1)!.vm.$emit('update:modelValue', '')
+      await flushPromises()
+      requests[0]!({ coords: { accuracy: 20, longitude: 120.1, latitude: 30.2 } } as GeolocationPosition)
+      expect(picker.emitted('picked')).toBeUndefined()
+    } finally {
+      if (original) Object.defineProperty(navigator, 'geolocation', original)
+      else Reflect.deleteProperty(navigator, 'geolocation')
+    }
+  })
   it('searches the company first, submits only the selected POI identity, and does not claim', async () => {
     await intake()
     await input('新增门店名称', '核实球馆')

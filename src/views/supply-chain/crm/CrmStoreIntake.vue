@@ -95,16 +95,19 @@
             <span v-else class="hint">请联系管理员核验</span>
           </div>
           <p v-if="lookupDone && !existing.length" class="hint">
-            当前可见范围未找到匹配门店。继续从高德查找，或手动提报缺失门店。
+            当前可见范围未找到匹配门店。可手动提报缺失门店。
           </p>
           <div v-if="lookupDone" class="source-actions">
-            <el-button :loading="searching === 'AMAP'" @click="searchAmap"
+            <el-button :loading="searching === 'AMAP'" :disabled="searchDisabled" @click="searchAmap"
               >从高德查找</el-button
             >
             <el-button link type="primary" @click="manual()">手动填写</el-button>
           </div>
         </section>
         <p v-if="queryError" class="error" role="alert">{{ queryError }}</p>
+        <p v-else-if="lookupDone && searchQuota" class="error" role="alert">
+          {{ searchQuota }}可使用已有门店，或点「手动填写」提交审核。
+        </p>
         <section v-if="poiSearched" class="intake-results" aria-label="高德候选门店">
           <div class="section-heading">
             <strong>{{
@@ -199,6 +202,9 @@
         </section>
       </el-form>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+      <p v-else-if="selectedPoi && admitQuota" class="error" role="alert">
+        {{ admitQuota }}请改为手动提报，补齐门头照片后提交审核。
+      </p>
     </template>
     <template #footer>
       <div class="intake-footer">
@@ -227,7 +233,7 @@
         </div>
         <div v-else>
           <el-button :disabled="saving" @click="close">取消</el-button
-          ><el-button v-if="selectedPoi" type="primary" :loading="saving" @click="admit"
+          ><el-button v-if="selectedPoi" type="primary" :loading="saving" :disabled="admitDisabled" @click="admit"
             >确认入公海</el-button
           ><el-button
             v-else-if="mode === 'MANUAL'"
@@ -243,6 +249,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import { useStorePoiGuard } from '@/composables/useStorePoiGuard'
 import { randomId } from '@/utils/random-id'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CircleCheck, Search, Warning } from '@element-plus/icons-vue'
@@ -336,6 +343,9 @@ const poiType = (poi: StorePoi) =>
 const existing = ref<StoreMatch[]>([]),
   candidates = ref<StorePoi[]>([]),
   selectedPoi = ref<StorePoi | null>(null)
+const searchGuard = useStorePoiGuard()
+const { disabled: searchDisabled, quotaHint: searchQuota } = searchGuard
+const { disabled: admitDisabled, limited: admitLimited, quotaHint: admitQuota } = useStorePoiGuard()
 const lookupDone = ref(false),
   poiSearched = ref(false),
   searching = ref<'LOCAL' | 'AMAP' | null>(null),
@@ -370,6 +380,7 @@ watch(
   () => [form.name, searchArea.value],
   () => {
     generation++
+    searchGuard.clearResult()
     existing.value = []
     candidates.value = []
     selectedPoi.value = null
@@ -404,7 +415,8 @@ function searchValid() {
   return true
 }
 async function lookup() {
-  if (!searchValid()) return
+  if (searching.value === 'LOCAL' || !searchValid()) return
+  searchGuard.clearResult()
   const current = ++generation
   searching.value = 'LOCAL'
   queryError.value = ''
@@ -426,7 +438,7 @@ async function lookup() {
   }
 }
 async function searchAmap() {
-  if (!searchValid() || !lookupDone.value) return
+  if (searching.value || searchDisabled.value || !lookupDone.value || !searchValid()) return
   const current = ++generation
   searching.value = 'AMAP'
   queryError.value = ''
@@ -435,9 +447,13 @@ async function searchAmap() {
   candidates.value = []
   try {
     const rows = await crmStoreApi.intakeCandidates(form.name.trim(), searchArea.value)
-    if (current === generation) candidates.value = rows
+    if (current !== generation) return
+    candidates.value = rows
+    searchGuard.received()
   } catch (e) {
-    if (current === generation) queryError.value = `${storePoiErrorMessage(e)} 可手动提报。`
+    if (current !== generation) return
+    poiSearched.value = false
+    if (!searchGuard.limited(e)) queryError.value = `${storePoiErrorMessage(e)} 可手动提报。`
   } finally {
     if (current === generation) searching.value = null
   }
@@ -452,6 +468,12 @@ function selectPoi(poi: StorePoi) {
 }
 function manual(poi?: StorePoi) {
   if (saving.value) return
+  generation++
+  searching.value = null
+  poiSearched.value = false
+  candidates.value = []
+  searchGuard.clearResult()
+  queryError.value = ''
   selectedEvidenceId.value = poi?.id
   if (poi) {
     form.name = poi.name
@@ -479,14 +501,15 @@ function pickPosition(longitude: number, latitude: number, coordinateSystem: str
   locationNeedsCheck.value = false
 }
 async function admit() {
-  if (props.lead || !selectedPoi.value || saving.value || contextError.value) return
+  if (props.lead || !selectedPoi.value || saving.value || contextError.value || admitDisabled.value) return
   saving.value = true
   saveError.value = ''
   try {
     completed.value = await crmStoreApi.admit(selectedPoi.value.id, form.requestId)
     emit('saved')
   } catch (e) {
-    saveError.value = storePoiErrorMessage(e)
+    if (disposed) return
+    if (!admitLimited(e)) saveError.value = storePoiErrorMessage(e)
   } finally {
     saving.value = false
   }

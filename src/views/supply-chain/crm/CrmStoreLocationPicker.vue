@@ -46,6 +46,11 @@ const container = ref<HTMLElement>(),
   loading = ref(false),
   locating = ref(false),
   error = ref('')
+let locationGeneration = 0
+function cancelLocation() {
+  locationGeneration++
+  locating.value = false
+}
 let map: PickerMap | null = null,
   sdk: StoreMapSdk | null = null,
   disposed = false
@@ -70,7 +75,10 @@ async function openMap() {
       map = new sdk.Map(container.value, { zoom: 10 }) as unknown as PickerMap
       if (props.areaCode && !hasMapCoordinates(props)) map.setCity(props.areaCode)
       map.on('click', ({ lnglat }) => {
-        if (!props.disabled) emit('picked', lnglat.getLng(), lnglat.getLat(), 'GCJ02')
+        if (disposed || props.disabled) return
+        cancelLocation()
+        error.value = ''
+        emit('picked', lnglat.getLng(), lnglat.getLat(), 'GCJ02')
       })
     }
     refreshMarker()
@@ -81,6 +89,8 @@ async function openMap() {
   }
 }
 function locate() {
+  if (props.disabled || locating.value || disposed) return
+  const current = ++locationGeneration
   if (!navigator.geolocation) {
     error.value = '当前浏览器不支持定位，请使用地图选点'
     return
@@ -89,9 +99,15 @@ function locate() {
   error.value = ''
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
-      if (disposed) return
+      if (disposed || current !== locationGeneration) return
       locating.value = false
       if (props.disabled) return
+      if (!hasMapCoordinates({ longitude: coords.longitude, latitude: coords.latitude, coordinateSystem: 'WGS84' })
+        || (coords.longitude === 0 && coords.latitude === 0)
+        || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) {
+        error.value = '当前位置无效，请重新定位或使用地图选点'
+        return
+      }
       if (coords.accuracy > 200) {
         error.value = `当前位置误差约 ${Math.round(coords.accuracy)} 米，请在地图核对后选点`
         return
@@ -99,7 +115,7 @@ function locate() {
       emit('picked', coords.longitude, coords.latitude, 'WGS84')
     },
     () => {
-      if (!disposed) {
+      if (!disposed && current === locationGeneration) {
         locating.value = false
         error.value = '未能获取当前位置，请允许浏览器定位或使用地图选点'
       }
@@ -107,6 +123,11 @@ function locate() {
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
   )
 }
+watch(
+  () => [props.areaCode, props.disabled, props.longitude, props.latitude],
+  cancelLocation,
+  { flush: 'sync' },
+)
 watch(
   () => [props.longitude, props.latitude, props.coordinateSystem],
   refreshMarker,

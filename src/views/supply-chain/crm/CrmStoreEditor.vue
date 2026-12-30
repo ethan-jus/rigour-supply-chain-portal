@@ -40,6 +40,7 @@
               :loading="searching"
               :disabled="
                 saving ||
+                searchDisabled ||
                 loadingAreas ||
                 !!areaError ||
                 !form.name.trim() ||
@@ -53,7 +54,7 @@
           <span v-if="areaError" class="error" role="alert">{{ areaError }}</span>
         </el-form-item>
         <section
-          v-if="searched || searching"
+          v-if="searched || searching || searchQuota"
           class="poi-results"
           aria-label="高德候选门店"
           :aria-busy="searching"
@@ -71,7 +72,7 @@
           <div v-if="searchError" class="query-error" role="alert">
             <p>{{ searchError }}</p>
             <span class="hint">可继续手动完善资料并保存。</span>
-            <el-button link type="primary" @click="searchPoi">重新查询</el-button>
+            <el-button v-if="!searchDisabled" link type="primary" @click="searchPoi">重新查询</el-button>
           </div>
           <p v-else-if="!searching && !candidates.length" class="hint">
             所选地区未找到门店，可调整名称或区县后重试。
@@ -220,6 +221,9 @@
           />
         </el-form-item>
         <p v-if="saveError" class="error save-error" role="alert">{{ saveError }}</p>
+        <p v-else-if="selectedPoi && detailQuota" class="error save-error" role="alert">
+          {{ detailQuota }}可点「撤销填入」后手动完善资料并保存。
+        </p>
       </section>
     </el-form>
     <template #footer>
@@ -230,7 +234,7 @@
           ><el-button
             type="primary"
             :loading="saving"
-            :disabled="loadingAreas || !!areaError"
+            :disabled="loadingAreas || !!areaError || (!!selectedPoi && detailDisabled)"
             @click="save"
             >保存并留痕</el-button
           >
@@ -242,6 +246,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useStorePoiGuard } from '@/composables/useStorePoiGuard'
 import { toast } from '@/utils/feedback'
 import { CircleCheck, Search } from '@element-plus/icons-vue'
 import { crmStoreApi, type AdminArea, type StorePoi, type StoreRow } from '@/api/core/crm-store'
@@ -280,8 +285,12 @@ const selectedPoi = ref<StorePoi | null>(null)
 let beforePoi: StoreRow | null = null
 const searching = ref(false),
   searched = ref(false),
-  searchError = ref(''),
+  searchFailure = ref(''),
   saving = ref(false)
+const searchGuard = useStorePoiGuard()
+const { disabled: searchDisabled, quotaHint: searchQuota } = searchGuard
+const { disabled: detailDisabled, limited: detailLimited, quotaHint: detailQuota } = useStorePoiGuard()
+const searchError = computed(() => searchQuota.value || searchFailure.value)
 let generation = 0
 const errorMessage = storePoiErrorMessage
 const areaLabel = (code: string) => areaLabels.value.get(code) ?? code
@@ -314,12 +323,14 @@ watch(
     selectedPoi.value = null
     searched.value = false
     searching.value = false
-    searchError.value = ''
+    searchFailure.value = ''
+    searchGuard.clearResult()
     beforePoi = null
   },
   { flush: 'sync' },
 )
 async function searchPoi() {
+  if (searchDisabled.value || searching.value || saving.value || loadingAreas.value || areaError.value) return
   if (!form.name.trim() || !areaLabels.value.has(form.areaCode)) {
     toast.warning('请先填写门店名称，并选择所属省市区县')
     return
@@ -327,13 +338,17 @@ async function searchPoi() {
   const current = ++generation
   searching.value = true
   searched.value = true
-  searchError.value = ''
+  searchFailure.value = ''
   candidates.value = []
   try {
     const result = await crmStoreApi.poiCandidates(form.id, form.name.trim(), form.areaCode)
-    if (current === generation) candidates.value = result
+    if (current !== generation) return
+    candidates.value = result
+    searchGuard.received()
   } catch (error) {
-    if (current === generation) searchError.value = errorMessage(error)
+    if (current !== generation) return
+    if (searchGuard.limited(error)) searched.value = false
+    else searchFailure.value = errorMessage(error)
   } finally {
     if (current === generation) searching.value = false
   }
@@ -361,7 +376,7 @@ function undoPoi() {
   beforePoi = null
 }
 async function save() {
-  if (saving.value) return
+  if (saving.value || (selectedPoi.value && detailDisabled.value)) return
   if (
     !form.name.trim() ||
     !form.address.trim() ||
@@ -411,7 +426,7 @@ async function save() {
     toast.success('已保存并记录变更')
     emit('saved', form.id)
   } catch (error) {
-    saveError.value = errorMessage(error)
+    if (!selectedPoi.value || !detailLimited(error)) saveError.value = errorMessage(error)
   } finally {
     saving.value = false
   }

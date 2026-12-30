@@ -326,6 +326,7 @@ export const crmStoreApi = {
   intakeCandidates: (keyword: string, areaCode: string) =>
     apiClient.get<StorePoi[]>(`${base}/intake/poi-candidates`, {
       ...options,
+      errorFeedback: 'inline',
       params: { keyword, areaCode },
     }),
   admit: (poiId: string, requestId: string) =>
@@ -465,6 +466,7 @@ export const crmStoreApi = {
   poiCandidates: (id: string, keyword: string, areaCode: string) =>
     apiClient.get<StorePoi[]>(`${base}/${encodeURIComponent(id)}/poi-candidates`, {
       ...options,
+      errorFeedback: 'inline',
       params: { keyword, areaCode },
     }),
   update: (

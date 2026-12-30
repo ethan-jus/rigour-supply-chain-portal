@@ -69,6 +69,58 @@ afterEach(() => {
 })
 
 describe('store maintenance', () => {
+  it('limits high-frequency map retries and reopens the lookup after the cooldown', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      vi.mocked(crmStoreApi.poiCandidates).mockRejectedValueOnce(new ApiError({
+        code: 'SERVICE_UNAVAILABLE',
+        details: [{ field: 'amap', reason: 'AMAP_RATE_LIMIT', message: 'provider secret' }],
+      }, 503))
+      await click('从高德补全')
+      expect(document.body.textContent).toContain('高德查询过于频繁')
+      expect(document.body.textContent).not.toContain('provider secret')
+      await click('从高德补全')
+      expect(crmStoreApi.poiCandidates).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(3100)
+      await click('从高德补全')
+      await click('从高德补全')
+      expect(crmStoreApi.poiCandidates).toHaveBeenCalledTimes(2)
+      expect(document.body.textContent).toContain('确认填入')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('permits a fresh search after midnight in Shanghai without blocking manual maintenance', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-30T15:59:59.000Z'))
+      vi.mocked(crmStoreApi.poiCandidates).mockRejectedValueOnce(new ApiError({
+        code: 'SERVICE_UNAVAILABLE',
+        details: [{ field: 'amap', reason: 'AMAP_DAILY_LIMIT', message: 'provider secret' }],
+      }, 503))
+      await click('从高德补全')
+      await input('维护门店名称', '手工核实门店')
+      expect(document.body.textContent).toContain('可继续手动完善资料并保存')
+      await click('从高德补全')
+      expect(crmStoreApi.poiCandidates).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1100)
+      await click('从高德补全')
+      expect(crmStoreApi.poiCandidates).toHaveBeenCalledTimes(2)
+      expect(document.body.textContent).toContain('确认填入')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('does not apply a map quota pause to unrelated 503 errors', async () => {
+    vi.mocked(crmStoreApi.poiCandidates).mockRejectedValueOnce(new ApiError({
+      code: 'SERVICE_UNAVAILABLE',
+      details: [{ field: 'another', reason: 'AMAP_DAILY_LIMIT', message: 'provider secret' }],
+    }, 503))
+    await click('从高德补全')
+    expect(document.body.textContent).not.toContain('高德今日查询额度')
+    await click('重新查询')
+    expect(crmStoreApi.poiCandidates).toHaveBeenCalledTimes(2)
+  })
   it('discards an old query when the store name changes before the response', async () => {
     let resolve!: (rows: StorePoi[]) => void
     vi.mocked(crmStoreApi.poiCandidates).mockReturnValue(
