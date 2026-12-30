@@ -22,6 +22,21 @@ describe('紧凑列表分页', () => {
     wrapper.unmount()
   })
 
+  it('总数未知时保留当前页和条数选择，按服务端提示控制下一页', async () => {
+    const wrapper = mountPager(2)
+    await wrapper.setProps({ total: null, hasNext: true })
+    expect(wrapper.find('.el-pagination__total').exists()).toBe(false)
+    expect(wrapper.find('.compact-pagination__pages').exists()).toBe(false)
+    expect(wrapper.get('[aria-current="page"]').text()).toBe('第 2 页')
+    expect(wrapper.getComponent(ElPagination).props('pageSizes')).toEqual([20, 50, 100, 200])
+    await wrapper.get('.btn-next').trigger('click')
+    expect(wrapper.emitted('current-change')).toEqual([[3]])
+    await wrapper.setProps({ currentPage: 3, hasNext: false })
+    expect(wrapper.get('.btn-next').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.btn-prev').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('空数据时只有第一页，前后翻页均禁用', () => {
     const wrapper = mountPager(1, 0)
     expect(wrapper.findAll('.compact-pagination__pages button')).toHaveLength(1)

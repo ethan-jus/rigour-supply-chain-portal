@@ -7,7 +7,11 @@
           <SupplyPageHelp>按业务顺序依次同步订货宝相关数据，完成后按设定间隔自动执行下一轮。</SupplyPageHelp>
         </div>
       </div>
-      <el-button :icon="Refresh" :loading="loading" :disabled="savingDhb || savingBi" @click="load"
+      <el-button
+        :icon="Refresh"
+        :loading="loading"
+        :disabled="savingDhb || savingBi || savingWecom || triggeringWecom"
+        @click="load"
         >刷新状态</el-button
       >
     </header>
@@ -78,12 +82,52 @@
         show-icon
       />
     </section>
+    <section v-loading="loadingWecom" class="bi-plan" aria-labelledby="wecom-title">
+      <div class="bi-intro">
+        <h2 id="wecom-title">企微客户目录同步 <el-tag effect="light" type="success">独立调度</el-tag></h2>
+        <p>从企业微信同步在岗销售、其他账号及离职待分配客户，约 15 秒内写入 CRM 企微客户工作台。</p>
+      </div>
+      <div class="bi-detail"><span>数据来源</span><strong>企业微信 → CRM 企微客户</strong></div>
+      <div class="bi-detail">
+        <span>执行时机</span
+        ><strong>{{ wecom ? (wecom.managed ? frequency(wecom.settings) : '每轮完成后 5 分钟（默认）') : '暂不可用' }}</strong
+        ><small v-if="wecom">{{
+          wecom.runningJobId
+            ? '正在同步中…'
+            : wecom.managed
+              ? wecom.settings.enabled
+                ? '已启用'
+                : '已停用'
+              : '待保存接管'
+        }}</small>
+      </div>
+      <div class="wecom-actions">
+        <el-button
+          v-if="canDhb"
+          type="primary"
+          plain
+          :loading="triggeringWecom"
+          :disabled="!wecom || loadingWecom || Boolean(wecom.runningJobId)"
+          @click="triggerWecom"
+          >{{ wecom?.runningJobId ? '同步中…' : '立即同步' }}</el-button
+        >
+        <el-button :disabled="!wecom || loadingWecom" @click="wecomOpen = true">配置</el-button>
+      </div>
+      <el-alert
+        v-if="wecomError"
+        class="bi-error"
+        :title="wecomError"
+        type="error"
+        :closable="false"
+        show-icon
+      />
+    </section>
     <div class="history-note">
       <el-icon><InfoFilled /></el-icon
       ><span>9 月 4 日前历史日期保持不变 · 保留已有同步进度 · 同一任务不重复运行</span
       ><small>切换时间：2026-09-04 00:00（北京时间）</small>
     </div>
-    <section v-if="dhb || bi" class="runtime" aria-label="实际调度状态">
+    <section v-if="dhb || bi || wecom" class="runtime" aria-label="实际调度状态">
       <header>
         <h2>实际调度状态</h2>
         <span>服务运行期间执行；电脑睡眠或服务停止时不会继续调度。</span>
@@ -120,6 +164,26 @@
       />
       <el-alert v-if="biError" :title="biError" type="error" :closable="false" />
     </el-dialog>
+    <el-dialog
+      v-model="wecomOpen"
+      title="企微客户目录同步计划"
+      width="min(480px, calc(100vw - 32px))"
+      :close-on-click-modal="false"
+    >
+      <p class="bi-dialog-note">
+        支持按「完成后间隔（5~1440 分钟）」或「每天定点」自动同步企微客户与离职待分配名单；停用后后台将暂停自动采集。
+      </p>
+      <SyncScheduleForm
+        v-if="wecom"
+        :plan="wecom"
+        :editable="canDhb"
+        :saving="savingWecom"
+        inactive-label="保存并停用"
+        @save="saveWecom"
+        @cancel="wecomOpen = false"
+      />
+      <el-alert v-if="wecomError" :title="wecomError" type="error" :closable="false" />
+    </el-dialog>
   </div>
 </template>
 <script setup lang="ts">
@@ -132,8 +196,11 @@ import { getDhbSyncTasks } from '@/api/core/dhb-orchestration'
 import {
   getBiSchedule,
   getDhbSchedule,
+  getWecomDirectorySchedule,
   saveBiSchedule,
   saveDhbSchedule,
+  saveWecomDirectorySchedule,
+  triggerWecomDirectorySync,
   frequency,
   type ScheduleSettings,
   type ScheduleView,
@@ -150,19 +217,26 @@ const steps = [
 const connectors = ref<string[]>([]),
   connector = ref('')
 const dhb = ref<ScheduleView | null>(null),
-  bi = ref<ScheduleView | null>(null)
+  bi = ref<ScheduleView | null>(null),
+  wecom = ref<ScheduleView | null>(null)
 const dhbError = ref(''),
-  biError = ref('')
+  biError = ref(''),
+  wecomError = ref('')
 const loadingDhb = ref(false),
   loadingBi = ref(false),
+  loadingWecom = ref(false),
   loading = ref(false)
 const savingDhb = ref(false),
   savingBi = ref(false),
-  biOpen = ref(false)
+  savingWecom = ref(false),
+  triggeringWecom = ref(false),
+  biOpen = ref(false),
+  wecomOpen = ref(false)
 const runtimeRows = computed(() =>
   [
     { name: '订货宝业务同步', plan: dhb.value },
     { name: 'BI 经营数据刷新', plan: bi.value },
+    { name: '企微客户目录同步', plan: wecom.value },
   ].filter((row): row is { name: string; plan: ScheduleView } => row.plan !== null),
 )
 function message(error: unknown) {
@@ -190,8 +264,10 @@ async function load() {
   loading.value = true
   loadingDhb.value = true
   loadingBi.value = true
+  loadingWecom.value = true
   dhbError.value = ''
   biError.value = ''
+  wecomError.value = ''
   const results = await Promise.allSettled([
     (async () => {
       connectors.value = [...new Set((await getDhbSyncTasks()).map((task) => task.connectorId))]
@@ -205,6 +281,9 @@ async function load() {
     (async () => {
       bi.value = await getBiSchedule()
     })(),
+    (async () => {
+      wecom.value = await getWecomDirectorySchedule()
+    })(),
   ])
   if (results[0].status === 'rejected') {
     dhb.value = null
@@ -214,9 +293,14 @@ async function load() {
     bi.value = null
     biError.value = `无法读取 BI 计划：${message(results[1].reason)}`
   }
+  if (results[2].status === 'rejected') {
+    wecom.value = null
+    wecomError.value = `无法读取企微同步计划：${message(results[2].reason)}`
+  }
   loading.value = false
   loadingDhb.value = false
   loadingBi.value = false
+  loadingWecom.value = false
 }
 async function saveDhb(settings: ScheduleSettings) {
   if (!dhb.value || savingDhb.value) return
@@ -243,6 +327,33 @@ async function saveBi(settings: ScheduleSettings) {
     biError.value = message(error)
   } finally {
     savingBi.value = false
+  }
+}
+async function saveWecom(settings: ScheduleSettings) {
+  if (!wecom.value || savingWecom.value) return
+  savingWecom.value = true
+  wecomError.value = ''
+  try {
+    wecom.value = await saveWecomDirectorySchedule(settings, wecom.value.version)
+    wecomOpen.value = false
+    toast.success(settings.enabled ? '企微客户同步计划已保存' : '企微客户自动同步已停用')
+  } catch (error) {
+    wecomError.value = message(error)
+  } finally {
+    savingWecom.value = false
+  }
+}
+async function triggerWecom() {
+  if (!wecom.value || triggeringWecom.value) return
+  triggeringWecom.value = true
+  wecomError.value = ''
+  try {
+    wecom.value = await triggerWecomDirectorySync()
+    toast.success('已触发立即同步，采集器将在 30 秒内开始同步企微客户')
+  } catch (error) {
+    wecomError.value = message(error)
+  } finally {
+    triggeringWecom.value = false
   }
 }
 function resultLabel(status: string | null) {
@@ -436,6 +547,11 @@ p {
 }
 .bi-plan .el-button {
   min-width: 88px;
+}
+.wecom-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .bi-error {
   width: 100%;

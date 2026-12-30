@@ -73,10 +73,12 @@ export function setupPermissionGuard(router: Router): void {
     if (!authStore.isAuthenticated) {
       devInfo('路由守卫发现未登录身份，跳转登录页', { path: to.fullPath })
       authStore.clearLocalSession()
+      const redirect = to.path.startsWith('/wecom/group-launch/') ? { redirect: to.fullPath } : {}
       next({
         path: '/login',
         query: {
           ...(wasAuthenticated ? { reason: 'session_expired' } : {}),
+          ...redirect,
         },
       })
       return

@@ -3,16 +3,18 @@
     class="compact-pagination"
     :current-page="currentPage"
     :page-size="pageSize"
-    :total="total"
+    :total="total ?? undefined"
+    :page-count="total == null ? currentPage + (hasNext ? 1 : 0) : undefined"
     :page-sizes="pageSizes"
-    layout="total, prev, slot, next, sizes"
+    :layout="total == null ? 'prev, slot, next, sizes' : 'total, prev, slot, next, sizes'"
     background
     @update:current-page="emit('update:currentPage', $event)"
     @update:page-size="emit('update:pageSize', $event)"
     @current-change="emit('current-change', $event)"
     @size-change="emit('size-change', $event)"
   >
-    <div class="compact-pagination__pages">
+    <span v-if="total == null" aria-current="page">第 {{ currentPage }} 页</span>
+    <div v-else class="compact-pagination__pages">
       <template v-for="(page, index) in pages" :key="page">
         <span v-if="index && page > pages[index - 1] + 1" class="compact-pagination__ellipsis">…</span>
         <button
@@ -33,10 +35,10 @@ import { computed } from 'vue'
 const props = withDefaults(defineProps<{
   currentPage: number
   pageSize: number
-  total: number
+  total: number | null | undefined
   pageSizes?: number[]
-  /** Cursor lists only know the pages already reached and the next token. */
-  reachablePage?: number
+  /** Only used when the server cannot report an accurate total. */
+  hasNext?: boolean
 }>(), { pageSizes: () => [20, 50, 100, 200] })
 const emit = defineEmits<{
   'update:currentPage': [page: number]
@@ -46,11 +48,10 @@ const emit = defineEmits<{
 }>()
 
 const pages = computed(() => {
-  const last = Math.max(1, Math.ceil(props.total / props.pageSize))
+  const last = Math.max(1, Math.ceil((props.total ?? 0) / props.pageSize))
   const current = Math.min(last, Math.max(1, props.currentPage))
   const start = current <= 3 ? 1 : Math.min(current - 1, last - 2)
   return [...new Set([1, ...Array.from({ length: Math.min(3, last) }, (_, i) => start + i), last])]
-    .filter((page) => props.reachablePage == null || page <= props.reachablePage)
     .sort((a, b) => a - b)
 })
 

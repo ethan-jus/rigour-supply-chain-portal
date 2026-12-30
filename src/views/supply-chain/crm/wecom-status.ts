@@ -39,6 +39,7 @@ const channels = new Map<number, string>([
   [14, '智慧硬件专属客服'], [15, '上门服务客服'], [201, '内部成员共享'], [202, '管理员或负责人分配'],
 ])
 export const channelLabel = (way: number) => channels.get(way) ?? '其他渠道'
+export const channelOptions = Array.from(channels.entries()).map(([value, label]) => ({ value, label }))
 const labels = new Map([
   ['SELF', '我已添加'], ['COLLEAGUE', '同事已添加'], ['UNLINKED', '待关联'],
   ['ENDED', '已失效'], ['NONE', '未添加'],

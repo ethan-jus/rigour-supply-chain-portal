@@ -142,6 +142,16 @@ export const constantRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/wecom/group-launch/:token',
+    name: 'WecomGroupLaunch',
+    component: () => import('@/views/supply-chain/crm/WecomGroupLaunchView.vue'),
+    meta: {
+      title: '企微一键建群',
+      hidden: true,
+      requiresAuth: false,
+    },
+  },
+  {
     path: '/supply-chain',
     name: 'SupplyChainConsole',
     component: () => import('@/layouts/ConsoleShell.vue'),

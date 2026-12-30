@@ -39,6 +39,18 @@ export function saveBiSchedule(settings: ScheduleSettings, expectedVersion: numb
     expectedVersion,
   })
 }
+export function getWecomDirectorySchedule() {
+  return apiClient.get<ScheduleView>('/integration/sync-schedules/wecom-directory')
+}
+export function saveWecomDirectorySchedule(settings: ScheduleSettings, expectedVersion: number) {
+  return apiClient.put<ScheduleView>('/integration/sync-schedules/wecom-directory', {
+    settings,
+    expectedVersion,
+  })
+}
+export function triggerWecomDirectorySync() {
+  return apiClient.post<ScheduleView>('/integration/sync-schedules/wecom-directory/trigger', {})
+}
 export function frequency(settings: ScheduleSettings) {
   return settings.mode === 'DAILY'
     ? `每天 ${settings.dailyTime}`

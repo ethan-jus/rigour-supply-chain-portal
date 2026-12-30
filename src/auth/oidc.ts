@@ -94,8 +94,10 @@ export async function createPkcePair(): Promise<{ verifier: string; challenge: s
 }
 
 export function safeReturnPath(value: string | null | undefined): string {
-  return value && /^\/supply-chain(?:[/?#]|$)/.test(value) && !value.includes('\\')
-    ? value : '/supply-chain'
+  if (!value || value.includes('\\')) return '/supply-chain'
+  if (/^\/supply-chain(?:[/?#]|$)/.test(value)) return value
+  if (/^\/wecom\/group-launch\/[A-Za-z0-9_-]{16,64}$/.test(value)) return value
+  return '/supply-chain'
 }
 
 /** 只由启动阶段恢复既有会话时传入站内地址；主动登录默认进入首页。 */

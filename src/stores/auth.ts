@@ -34,8 +34,8 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(getToken())
   const isAuthenticated = ref(!!getToken() || hasRefreshToken())
 
-  async function login() {
-    await beginOidcLogin()
+  async function login(restorePath?: string) {
+    await beginOidcLogin(restorePath)
   }
 
   function synchronizeTokenState() {

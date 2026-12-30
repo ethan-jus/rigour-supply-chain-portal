@@ -1443,7 +1443,7 @@ it('新页预检失败不回落或并列展示旧私域弹窗', async () => {
     const page = await mountPage('mine', pinia)
     await page.findAll('button').find(b => b.text() === '企微客户')!.trigger('click')
     await flushPromises()
-    expect(probe).toHaveBeenCalledWith({ view: 'MINE' }, 1, undefined, expect.any(AbortSignal))
+    expect(probe).toHaveBeenCalledWith({ view: 'MINE' }, 1, 1, expect.any(AbortSignal))
     expect(page.text()).not.toContain('企微私域')
     expect(document.querySelector('.wecom-overview')).toBeNull()
     access.$patch({ context: { version: 2, permissions: [] } })

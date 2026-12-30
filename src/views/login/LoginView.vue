@@ -61,6 +61,11 @@ const checking = ref(true)
 let active = true
 onBeforeUnmount(() => { active = false; credentials.password = '' })
 
+function wecomLaunchRedirect(): string | undefined {
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return /^\/wecom\/group-launch\/[A-Za-z0-9_-]{16,64}$/.test(raw) ? raw : undefined
+}
+
 onMounted(async () => {
   const loggedOut = route.query.reason === 'logout'
   const manualLogin = loggedOut || Boolean(route.query.reason)
@@ -68,16 +73,20 @@ onMounted(async () => {
   if (route.query.reason === 'password_changed') notice.value = '密码修改成功，请使用新密码重新登录。'
   if (route.query.reason === 'oidc_callback_failed') errorMsg.value = '登录验证未完成，请重新登录。'
   if (['reauthenticate', 'session_expired'].includes(String(route.query.reason))) notice.value = '登录状态已过期，请重新登录。'
+  const launchTarget = wecomLaunchRedirect()
   try {
     browserOidcConfig()
     if (authStore.isAuthenticated && !manualLogin) {
-      await router.replace('/supply-chain')
+      await router.replace(launchTarget || '/supply-chain')
       return
     }
     const session = await readBrowserSession()
     if (active) tenantName.value = session.tenantName || ''
     // 初次访问留在前端表单；只有仍然有效的既有会话才自动续期。
-    if (active && session.authenticated && !manualLogin) await authStore.login()
+    if (active && session.authenticated && !manualLogin) {
+      if (launchTarget) await authStore.login(launchTarget)
+      else await authStore.login()
+    }
   } catch (error) {
     if (active) errorMsg.value = error instanceof Error ? error.message : '登录服务暂时不可用。'
   } finally { checking.value = false }
@@ -88,11 +97,15 @@ async function submit() {
   pending.value = true
   errorMsg.value = ''
   notice.value = ''
+  const launchTarget = wecomLaunchRedirect()
   try {
     browserOidcConfig()
     await submitBrowserLogin({ ...credentials })
     credentials.password = ''
-    if (active) await authStore.login()
+    if (active) {
+      if (launchTarget) await authStore.login(launchTarget)
+      else await authStore.login()
+    }
   } catch (error) {
     if (active) errorMsg.value = error instanceof Error ? error.message : '登录失败，请重试。'
   } finally {

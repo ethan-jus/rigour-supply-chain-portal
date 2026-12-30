@@ -1529,7 +1529,7 @@ async function openWecom() {
   checking.value = true
   const start = Date.now()
   try {
-    const page = await wecomCustomers.search({ view }, 1, undefined, request.signal)
+    const page = await wecomCustomers.search({ view }, 1, 1, request.signal)
     if (request.signal.aborted || overview.value !== 'directory') return
     const until = start + Math.min(30000, page.expiresAt - page.asOf)
     const actor = auth.user

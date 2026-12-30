@@ -9,6 +9,9 @@ export interface DirectoryFilter {
   role?: string
   channel?: string
   wecomStatus?: string
+  ownershipState?: string
+  cooperationStatus?: string
+  primaryOnly?: boolean
 }
 export interface StoreLink {
   ownershipState?: string
@@ -19,6 +22,8 @@ export interface StoreLink {
   primary: boolean
   ownerDisplayName?: string
   wecomState: string
+  cooperationStatus?: string
+  lastVisitAt?: string
   changes: { operation: string; occurredAt: string }[]
 }
 export interface Person {
@@ -37,6 +42,15 @@ interface Option {
   id: string
   label: string
 }
+export interface PeopleStats {
+  totalPeople: number
+  withPhone: number
+  wecomConnected?: number | null
+  visibleStores: number
+  cooperatedPeople: number
+  multiStorePeople: number
+  primaryPeople: number
+}
 export interface PeoplePage {
   items: Person[]
   total: number
@@ -48,6 +62,8 @@ export interface PeoplePage {
   capabilities: { email: boolean; wecom: boolean }
   cities: Option[]
   owners: Option[]
+  roles?: string[]
+  stats?: PeopleStats | null
 }
 const path = '/crm/people'
 const options = {
@@ -60,12 +76,12 @@ export const directoryApi = {
   search: (
     filter: DirectoryFilter,
     size: number,
-    cursor: string | undefined,
+    page: number,
     signal: AbortSignal,
   ) =>
     apiClient.post<PeoplePage>(
       path + '/query',
-      { ...filter, size, cursor },
+      { ...filter, size, page },
       { ...options, signal },
     ),
   detail: (id: string, view: DirectoryView, cursor: string | undefined, signal: AbortSignal) => {

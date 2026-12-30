@@ -1,9 +1,9 @@
 import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 
-type Response<Row> = { items: Row[]; asOf: number; expiresAt: number; nextCursor?: string }
+type Response<Row> = { items: Row[]; total?: number | null; asOf: number; expiresAt: number; nextCursor?: string }
 type Source<Row, Page> = {
   allowed: () => boolean
-  search: (cursor: string | undefined, signal: AbortSignal) => Promise<Page>
+  search: (size: number, page: number, signal: AbortSignal) => Promise<Page>
   detail: (id: string, cursor: string | undefined, signal: AbortSignal) => Promise<Page>
   id: (row: Row) => string
   append: (previous: Row, row: Row) => Row
@@ -19,7 +19,7 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
   const busy = ref(false), error = ref(''), drawer = ref(false), page = ref(1)
   const table = useTemplateRef<{ setScrollTop: (n: number) => void }>('table')
   const top = ref(0)
-  let cursors: (string | undefined)[] = [undefined]
+  const size = ref(20)
   let controller: AbortController | undefined
   let renew: ReturnType<typeof setTimeout> | undefined, expiry: ReturnType<typeof setTimeout> | undefined
   let deadline = 0, inactive = false, waiting = false, listing = false
@@ -46,7 +46,6 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
     forget()
     waiting = listing = drawer.value = false
     selected = link = undefined
-    cursors = [undefined]
     page.value = 1
     error.value = message
   }
@@ -107,18 +106,17 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
       }
       let list: Page | undefined
       if (listNeeded) {
-        const cursor = cursors[page.value - 1]
-        try {
-          list = await source.search(cursor, signal)
-        } catch (e) {
-          // An older paging cursor may no longer describe the current snapshot.
-          if (signal.aborted || !cursor || statusOf(e) !== 409) throw e
-          page.value = 1
-          cursors = [undefined]
-          restoreTop = 0
-          list = await source.search(undefined, signal)
-        }
+        list = await source.search(size.value, page.value, signal)
         if (signal.aborted) return
+        // The authorized result set may shrink between a page click and its response.
+        if (list.total != null && page.value > 1 && (page.value - 1) * size.value >= list.total) {
+          page.value = Math.max(1, Math.ceil(list.total / size.value))
+          restoreTop = 0
+          if (list.total > 0) {
+            list = await source.search(size.value, page.value, signal)
+            if (signal.aborted) return
+          }
+        }
         until = started + (list.expiresAt - list.asOf)
       }
       const result = id ? await source.detail(id, append ? more.value : undefined, signal) : undefined
@@ -134,11 +132,7 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
         more.value = result.nextCursor
         drawer.value = true
       }
-      if (list) {
-        data.value = list
-        cursors = cursors.slice(0, page.value)
-        if (list.nextCursor) cursors.push(list.nextCursor)
-      }
+      if (list) data.value = list
       schedule(until)
       if (list) {
         await nextTick()
@@ -161,7 +155,7 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
       if (Date.now() >= deadline) return expire()
       selected = source.id(row)
     } else {
-      if (number > 1 && !cursors[number - 1]) return
+      if (!Number.isSafeInteger(number) || number < 1) return
       forget()
       drawer.value = false
       selected = link = undefined
@@ -218,9 +212,12 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
     document.removeEventListener('visibilitychange', visibility)
     clear()
   })
-  return { data, detail, more, busy, error, drawer, top, page, closeDetail, load, openLinked, clear,
-    until: () => deadline, saveCursors: () => [...cursors],
-    restore: (saved: (string | undefined)[]) => { cursors = saved } }
+  function resize(value: number) {
+    size.value = value
+    return load(1)
+  }
+  return { data, detail, more, busy, error, drawer, top, page, size, resize, closeDetail, load, openLinked, clear,
+    until: () => deadline }
 }
 
 function statusOf(e: unknown) {

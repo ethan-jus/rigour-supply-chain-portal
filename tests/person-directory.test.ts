@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElPagination, ElSelect } from 'element-plus'
 import { createPinia } from 'pinia'
 import Directory from '@/views/supply-chain/crm/PersonDirectoryView.vue'
 import { directoryApi } from '@/api/core/person-directory'
@@ -83,15 +83,54 @@ it('registers an independent guarded route', () => {
 })
 it('keeps the keyword out of URLs and uses exact decimal keys', async () => {
   const signal = new AbortController().signal
-  await directoryApi.search({ view: 'MINE', keyword: '合成姓名不记录' }, 20, undefined, signal)
+  await directoryApi.search({ view: 'MINE', keyword: '合成姓名不记录' }, 20, 3, signal)
   expect(api.post).toHaveBeenCalledWith(
     '/crm/people/query',
-    expect.objectContaining({ keyword: '合成姓名不记录' }),
+    { view: 'MINE', keyword: '合成姓名不记录', size: 20, page: 3 },
     expect.objectContaining({ cacheBypass: true, signal }),
   )
-  await directoryApi.detail(person.contactId, 'MINE', undefined, signal)
+  await directoryApi.detail(person.contactId, 'MINE', 'detail-token', signal)
   expect(api.get.mock.calls[0][0]).toBe('/crm/people/9180234456789012346')
+  expect(api.get.mock.calls[0][1].params).toEqual({ view: 'MINE', cursor: 'detail-token' })
   expect(() => directoryApi.detail('1/2', 'MINE', undefined, signal)).toThrow()
+})
+it('联系人可从首页直达第 298 页，切换每页条数后保留筛选并回到首页', async () => {
+  api.post.mockResolvedValue({ ...page, total: 5943 })
+  wrapper = show()
+  await flushPromises()
+  await wrapper.get('input[placeholder="称呼或门店名"]').setValue('西安')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.getComponent(ElPagination).props('pageSizes')).toEqual([20, 50, 100, 200])
+  expect(wrapper.findAll('.compact-pagination__pages button').map((b) => b.text())).toEqual([
+    '1', '2', '3', '298',
+  ])
+  api.post.mockClear()
+  await wrapper.get('[aria-label="第 298 页"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('.compact-pagination [aria-current="page"]').text()).toBe('298')
+  expect(wrapper.get('.compact-pagination .btn-next').attributes('disabled')).toBeDefined()
+  await wrapper.get('input[placeholder="称呼或门店名"]').setValue('未提交的新条件')
+  wrapper.getComponent(ElPagination).getComponent(ElSelect).vm.$emit('change', 200)
+  await flushPromises()
+  expect(api.post.mock.calls.map(([, query]) => query)).toEqual([
+    { view: 'MINE', keyword: '西安', page: 298, size: 20 },
+    { view: 'MINE', keyword: '西安', page: 1, size: 200 },
+  ])
+  expect(wrapper.get('.compact-pagination [aria-current="page"]').text()).toBe('1')
+  expect(wrapper.get('.compact-pagination__pages button:last-child').text()).toBe('30')
+})
+it('联系人总数减少导致目标页越界时，重新请求当前末页', async () => {
+  api.post.mockResolvedValueOnce({ ...page, total: 5943 })
+    .mockResolvedValueOnce({ ...page, items: [], total: 41 })
+    .mockResolvedValueOnce({ ...page, total: 41 })
+  wrapper = show()
+  await flushPromises()
+  await wrapper.get('[aria-label="第 298 页"]').trigger('click')
+  await flushPromises()
+  expect(api.post.mock.calls.map(([, query]) => query.page)).toEqual([1, 298, 3])
+  expect(wrapper.get('.compact-pagination [aria-current="page"]').text()).toBe('3')
+  expect(wrapper.text()).toContain(person.name)
 })
 it('allows people without phones and opens a fresh detail response', async () => {
   wrapper = show()
@@ -157,8 +196,7 @@ it.each([false, true])('团队门店跳转同时需要私海页权 %s', async pr
   wrapper = show()
   await flushPromises()
   if (privateRead) {
-    const select = wrapper.findComponent({name: 'ElSelect'})
-    select.vm.$emit('change', 'TEAM')
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text() === '团队门店')!.trigger('click')
     await flushPromises()
   }
   await wrapper.findAll('button').find(b => b.text() === '详情')!.trigger('click')
@@ -259,4 +297,49 @@ it('续查尚未返回时遵守硬期限，换账号后迟到结果不会重新�
   await flushPromises()
   expect(api.post.mock.calls[1][2].signal.aborted).toBe(true)
   expect(wrapper.text()).not.toContain(person.name)
+})
+
+it('展示多维KPI概览、城市与合作拜访维度，支持KPI快捷筛选与收起', async () => {
+  api.post.mockResolvedValue({
+    ...page,
+    roles: ['店长', '采购', '老板'],
+    stats: {
+      totalPeople: 12,
+      withPhone: 9,
+      wecomConnected: 6,
+      visibleStores: 15,
+      cooperatedPeople: 5,
+      multiStorePeople: 3,
+      primaryPeople: 8,
+    },
+    items: [
+      {
+        ...person,
+        stores: [
+          {
+            ...shop,
+            city: '西安市',
+            cooperationStatus: 'COOPERATED',
+            lastVisitAt: '2026-12-20T04:30:00Z',
+          },
+        ],
+      },
+    ],
+  })
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.text()).toContain('西安市')
+  expect(wrapper.text()).toContain('已合作')
+  expect(wrapper.text()).toContain('拜访 2026-12-20')
+  expect(wrapper.text()).toContain('主联系人 8 · 多店 3')
+  const phoneKpi = wrapper.findAll('.crm-kpi__cell').find((b) => b.text().includes('可电话联系'))!
+  await phoneKpi.trigger('click')
+  await flushPromises()
+  expect(api.post.mock.calls.at(-1)?.[1].channel).toBe('PHONE')
+  const coopKpi = wrapper.findAll('.crm-kpi__cell').find((b) => b.text().includes('合作门店联系人'))!
+  await coopKpi.trigger('click')
+  await flushPromises()
+  expect(api.post.mock.calls.at(-1)?.[1].cooperationStatus).toBe('COOPERATED')
+  await wrapper.find('.crm-kpi__toggle').trigger('click')
+  expect(wrapper.text()).toContain('展开统计')
 })
