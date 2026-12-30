@@ -14,6 +14,7 @@ import {
   linkedAllowanceVersion,
 } from '@/utils/payroll-component-versions'
 import { prorationOptions } from '@/utils/payroll-scheme'
+import { payrollSettlementRule } from '@/utils/payroll-settlement'
 import { commissionProductRows } from '@/utils/payroll-commission-rows'
 import { displayAmount, displayCell, displayValue } from '@/utils/business-display'
 import {
@@ -395,6 +396,7 @@ watch(() => commission.value?.rules, loadCommissionProducts, { immediate: true }
         </p>
       </section>
       <template v-if="performance.mode === 'SALES'">
+        <p class="parameter-hint">{{ payrollSettlementRule }}</p>
         <dl class="parameter-fields">
           <div v-for="[name, content] in salesFields" :key="String(name)">
             <dt>{{ name }}</dt>
@@ -534,6 +536,7 @@ watch(() => commission.value?.rules, loadCommissionProducts, { immediate: true }
       </template>
     </template>
     <template v-if="commission">
+      <p class="parameter-hint">{{ payrollSettlementRule }}城市总提成按管辖规则另行核算。</p>
       <dl class="parameter-fields">
         <div>
           <dt>城市总归属时点</dt>

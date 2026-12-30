@@ -111,7 +111,7 @@ export function payrollSalaryItems(record: PayrollRecord): PayrollSalaryItem[] {
       amount: c.commission,
       basis: ['CONFIRMED', 'PAID'].includes(record.statusCode)
         ? '按已确认的提成明细汇总，保留原核算依据'
-        : '按订单业绩所属月份计提，销售与城市总分别核算',
+        : '按业绩所属月份计提。个人提成整单归首次结清时的最后一位有效回款人，城市总提成另计',
     },
     {
       name: '补发补扣',

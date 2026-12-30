@@ -7,7 +7,7 @@ import {
 } from './payroll-commission-detail'
 import { loadPayrollProductUnits, payrollUnitName } from './payroll-dictionaries'
 import { payrollStatusLabel } from './payroll-workflow'
-import { payrollPerformanceMonth } from './payroll-settlement'
+import { payrollPerformanceMonth, payrollSettlementRule } from './payroll-settlement'
 
 export async function buildCommissionReviewWorkbook(
   records: PayrollRecord[],
@@ -47,6 +47,7 @@ export async function buildCommissionReviewWorkbook(
     '核对状态',
     '核对原因',
   ])
+  summary.getCell('F1').note = payrollSettlementRule + '只读试算不会改写已确认或已发放的工资。'
   for (const record of records) {
     const r = byId.get(record.id)!
     const hasIssues = r.issues.length > 0 || !!r.orderIssues?.length

@@ -124,24 +124,59 @@ describe('人员月度达成', () => {
 })
 
 describe('销售薪酬看板整单结清汇总', () => {
-  it('多人回款按人累加，同单不重复计算人数副本和管理岗整单', async () => {
-    const share = (code: string, basis: number) => ({
-      code, name: code, role: 'SALES', status: 'READY', basis, basisSource: 'SETTLEMENT_PAYMENT',
-      orders: [{ id: 'FULL:1', orderNo: 'SO-1', basis, paymentOwnerCode: code, state: 'ELIGIBLE' }],
-      issues: [],
-    })
+  const settlement = (code: string, basis: number) => ({
+    code, name: code, role: 'SALES', status: 'READY', basis, basisSource: 'SETTLEMENT_PAYMENT',
+    orders: [{ id: 'FULL:1', orderNo: 'SO-1', basis, paymentOwnerCode: code, state: 'ELIGIBLE' }],
+    issues: [],
+  })
+  it('多人回款按 HR 返回的结清回款人列示整单金额，前序回款人不分摊', async () => {
     api.hr.mockResolvedValue({
       month: '2026-12',
       employees: [
-        share('A', 123.45),
-        { ...share('B', 76.55), basisSource: 'SNAPSHOT', status: 'CONFIRMED' },
-        { ...share('A', 123.45), code: 'C' },
-        { ...share('D', 200), basisSource: 'ORDER', orders: [{ id: '1', orderNo: 'SO-1', basis: 200 }] },
+        { ...settlement('A', 0), orders: [], commission: 0 },
+        { ...settlement('B', 200), commission: 8 },
       ],
     })
     const page = render(SalesPayrollBoard)
     await flushPromises()
     expect(page.text()).toContain('提成、回款和订单相关绩效按业绩所属月份核算')
+    expect(page.text()).toContain('全部归首次整单结清时的最后一位有效回款人，前序回款人不分摊')
+    expect(page.text()).not.toContain('按已核销贡献分摊')
+    expect(page.getComponent(table).props('data')).toMatchObject([
+      { code: 'A', basis: 0, commission: 0 },
+      { code: 'B', basis: 200, commission: 8 },
+    ])
+    expect(page.findAll('.stat-grid strong').slice(0, 2).map((stat) => stat.text()))
+      .toEqual(['200.00', '1'])
+    page.unmount()
+  })
+  it('同单出现多个未锁定回款人时提示核对，禁止直接合计或按列表顺序选人', async () => {
+    api.hr.mockResolvedValue({
+      month: '2026-12', employees: [settlement('A', 200), settlement('B', 200)],
+    })
+    const page = render(SalesPayrollBoard)
+    await flushPromises()
+    expect(page.text()).toContain('1 笔订单的回款归属或金额不一致')
+    expect(page.findAll('.stat-grid strong').map((stat) => stat.text()))
+      .toEqual(['待核', '1', '0.00', '1'])
+    page.unmount()
+  })
+  it('已锁定的多人分摊仍按原快照汇总，重复行和管理岗整单不重复计入', async () => {
+    const archived = (code: string, basis: number) => ({
+      ...settlement(code, basis), basisSource: 'SNAPSHOT', status: 'CONFIRMED',
+    })
+    api.hr.mockResolvedValue({
+      month: '2026-12',
+      employees: [
+        archived('A', 123.45),
+        { ...archived('B', 76.55), status: 'PAID' },
+        { ...archived('A', 123.45), code: 'C' },
+        { ...settlement('D', 200), basisSource: 'ORDER', orders: [{ id: '1', orderNo: 'SO-1', basis: 200 }] },
+      ],
+    })
+    const page = render(SalesPayrollBoard)
+    await flushPromises()
+    expect(page.text()).toContain('已确认、已发放工资沿用原快照')
     expect(page.findAll('.stat-grid strong').slice(0, 2).map((stat) => stat.text()))
       .toEqual(['200.00', '1'])
     page.unmount()

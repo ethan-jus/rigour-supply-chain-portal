@@ -3,7 +3,7 @@
     <div class="page-heading">
       <div class="list-heading-title">
         <SupplyPageTitle>月度薪酬</SupplyPageTitle>
-        <SupplyPageHelp>按所选月份的档案与规则核算。提成、回款和订单相关绩效按订单的业绩所属月份计入，未结清订单暂不计入。</SupplyPageHelp>
+        <SupplyPageHelp>{{ payrollSettlementRule }}未结清订单暂不计入，已确认、已发放工资保留原快照。</SupplyPageHelp>
       </div>
     </div>
     <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" />
@@ -747,6 +747,11 @@
             </template>
             <template v-if="detail.calculation.performanceDetail || collectionEvidence.length">
               <h3>当月个人回款依据</h3>
+              <p class="field-hint">
+                {{ ['CONFIRMED', 'PAID'].includes(detail.statusCode)
+                  ? '以下回款人和金额取自已确认的工资快照。'
+                  : '整单回款归首次整单结清时的最后一位有效回款人。所列回款单到账日仅用于核对凭据。' }}
+              </p>
               <el-table :data="collectionEvidence" border max-height="360"
                 ><el-table-column
                   prop="orderNo"
@@ -1061,7 +1066,12 @@ import {
 } from '@/api/core/payroll'
 
 import { payrollUnitName } from '@/utils/payroll-dictionaries'
-import { hasSettlementEvidence, payrollCollectionEvidence, payrollPerformanceMonth } from '@/utils/payroll-settlement'
+import {
+  hasSettlementEvidence,
+  payrollCollectionEvidence,
+  payrollPerformanceMonth,
+  payrollSettlementRule,
+} from '@/utils/payroll-settlement'
 import { exportPayrollRecords, exportPayrollDetails } from '@/utils/payroll-detail-export'
 import { exportCommissionReviewWorkbook } from '@/utils/payroll-commission-review-export'
 import { matchPayrollReport, retryPayrollReportRead } from '@/utils/payroll-report-batch'

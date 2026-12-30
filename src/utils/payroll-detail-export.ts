@@ -21,7 +21,12 @@ import { payrollSalaryItems } from '@/utils/payroll-salary-items'
 import { loadPayrollProductUnits, payrollUnitName } from '@/utils/payroll-dictionaries'
 import { appendPayrollPaymentEvidence } from '@/utils/payroll-payment-export'
 import { businessDateTime } from '@/utils/business-date'
-import { payrollCollectionEvidence, payrollPerformanceMonth, commissionSettlementDate } from './payroll-settlement'
+import {
+  commissionSettlementDate,
+  payrollCollectionEvidence,
+  payrollPerformanceMonth,
+  payrollSettlementRule,
+} from './payroll-settlement'
 
 function exportReviewIssues(row: PayrollRecord): string[] {
   const issues = [...row.calculation.issues]
@@ -427,7 +432,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
   )
   sheet(
     '结清业绩明细',
-    ['订单号', '结清日期', '结清方式', '结清业绩（元）', '回款人', '结清回款单', '关联退货单', '已核销红冲单', '关联退款单', '业绩所属月份', '所列回款单到账日'],
+    ['订单号', '结清日期', '结清方式', '结清业绩（元）', '个人回款归属人', '结清回款单', '关联退货单', '已核销红冲单', '关联退款单', '业绩所属月份', '所列回款单到账日'],
     records.flatMap((row) =>
       payrollCollectionEvidence(row.calculation)
         .filter((source) => source.kind === 'FULLY_PAID')
@@ -447,6 +452,8 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
         ]),
     ),
   )
+  workbook.getWorksheet('结清业绩明细')!.getCell('H1').note =
+    payrollSettlementRule + '已确认、已发放工资按原快照列示。'
   sheet(
     '每日过程明细',
     ['日期', '打卡', '有效拜访', '缺卡', '缺拜访', '原始扣减（封顶前）（元）', '核算状态'],

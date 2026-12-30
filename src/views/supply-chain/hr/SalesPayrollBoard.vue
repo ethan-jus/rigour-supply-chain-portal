@@ -36,8 +36,11 @@
       <section class="finance-panel">
         <header>
           <h2>月度核算</h2>
-          <small>提成、回款和订单相关绩效按业绩所属月份核算，以北京时间的结清日为准。多人按已核销贡献分摊，已确认工资沿用原快照。</small>
+          <small>{{ payrollSettlementRule }}已确认、已发放工资沿用原快照。</small>
         </header>
+        <p v-if="orderSummary.conflicts" class="field-hint">
+          {{ orderSummary.conflicts }} 笔订单的回款归属或金额不一致，请核对结清凭据和已确认的工资快照。
+        </p>
         <el-table :data="rows" row-key="code" @row-click="show">
           <el-table-column label="员工" min-width="115"
             ><template #default="{ row }"
@@ -203,7 +206,12 @@ import {useNavigationStore} from '@/stores/navigation'
 import { useRoute } from 'vue-router'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { businessMonth, businessDateTime } from '@/utils/business-date'
-import { hasSettlementEvidence, payrollPerformanceMonth } from '@/utils/payroll-settlement'
+import {
+  hasSettlementEvidence,
+  payrollPerformanceMonth,
+  payrollSettlementRule,
+  summarizePayrollOrders,
+} from '@/utils/payroll-settlement'
 import { getSalesPayrollBoard, type PayBoardEmployee } from '@/api/core/sales-payroll-board'
 import { toast, feedbackDialog } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
@@ -290,43 +298,24 @@ const status = (r: PayBoardEmployee) =>
         CONFIRMED: '待发放',
         PAID: '已发放',
       }[r.status] || r.status
+const orderSummary = computed(() => summarizePayrollOrders(rows.value))
 const cards = computed(() => {
   const data = rows.value
   const locked = data.filter((r) => ['CONFIRMED', 'PAID'].includes(r.status))
-  // 同单可能同时出现在管理岗整单记录和多个销售的分摊明细中。
-  const orders = new Map<string, { whole: number; shares: Map<string, number> }>()
-  for (const person of data) {
-    for (const order of person.orders) {
-      if (order.basis == null) continue
-      const key = order.id?.replace(/^FULL:/, '') || order.orderNo
-      const item = orders.get(key) ?? { whole: 0, shares: new Map<string, number>() }
-      if (order.paymentOwnerCode || person.basisSource === 'SETTLEMENT_PAYMENT') {
-        item.shares.set(order.paymentOwnerCode || person.code, order.basis)
-      } else {
-        item.whole = order.basis
-      }
-      orders.set(key, item)
-    }
-  }
-  const total = [...orders.values()].reduce((sum, item) => {
-    const shares = [...item.shares.values()].reduce((a, b) => a + b, 0)
-    return sum + (item.shares.size ? shares : item.whole)
-  }, 0)
+  const { count, total, conflicts } = orderSummary.value
   return [
     {
       label: '当月结清业绩（元）',
-      value: data.some((r) => r.basis === null)
-        ? '待核'
-        : money(total),
+      value: total === null ? '待核' : money(total),
     },
-    { label: '结清单数', value: orders.size },
+    { label: '结清单数', value: count },
     {
       label: '核定提成（元）',
       value: locked.some((r) => r.commission == null)
         ? '待核'
         : money(locked.reduce((a, r) => a + (r.commission || 0), 0)),
     },
-    { label: '待核项', value: data.reduce((a, r) => a + r.issues.length, 0) },
+    { label: '待核项', value: data.reduce((a, r) => a + r.issues.length, conflicts) },
   ]
 })
 const amounts = computed<[string, number | null][]>(() => {

@@ -11,7 +11,7 @@
     >
   </div>
   <p class="field-hint">
-    提成按订单的业绩所属月份计入。展开商品可核对结清日期和计提依据。回款按商品金额占比分摊，同一订单商品只累计一次。历史工资以核算快照为准。
+    {{ payrollSettlementRule }}订单内按商品金额占比列示回款，同一商品行只累计一次。历史工资以核算快照为准。
     <span v-if="mode === 'category'">{{ commissionCountExplanation }}</span>
   </p>
   <el-table
@@ -121,6 +121,7 @@
 import { displayCell, displayAmount as payrollMoney } from '@/utils/business-display'
 import { onMounted, computed, ref } from 'vue'
 import type { PayrollDetail } from '@/api/core/payroll'
+import { payrollSettlementRule } from '@/utils/payroll-settlement'
 import {
   commissionCategories,
   commissionCollections,

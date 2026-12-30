@@ -6,6 +6,7 @@ import type {
 } from '@/api/core/payroll'
 import { payrollUnitName } from './payroll-dictionaries'
 import { payrollExpenseAttribution } from './payroll-workflow'
+import { payrollSettlementRule } from './payroll-settlement'
 
 const moneyFormat = '#,##0.00;[Red]-#,##0.00;0.00'
 const numeric = (value: number | null | undefined): CellValue => (value == null ? '-' : value)
@@ -266,8 +267,9 @@ export function appendPayrollPerformance(
   for (const [label, text] of [
     ['城市', '以订单生效归属城市列示各项金额。缺少归属依据时列为城市待核对。'],
     ['业绩所属月份', '按订单结清时间（北京时间）确定，含跨月下单和退货结清。未结清订单暂不计入。'],
-    ['销售', '按业绩所属月份和订单销售归属统计销售额。即使工资已锁定，销售列也查询当前订单的结清业绩。整单优惠按商品金额比例分摊。'],
-    ['回款', '按业绩所属月份汇总。启用回款人规则后，个人按已核销贡献分摊。已确认、已发放工资的回款沿用原核算快照。'],
+    ['销售', '销售额单独列示，按业绩所属月份计入订单原销售名下。即使工资已锁定，销售列也查询当前订单的结清业绩。'],
+    ['个人归属', payrollSettlementRule],
+    ['回款', '整单回款按商品金额占比列入对应品类。已确认、已发放工资的回款沿用原核算快照。'],
     ['管理岗', '本表销售额、回款额列示个人金额。城市总和见习城市总的管辖指标见“业绩指标依据”，自动统计时同一订单只计一次。'],
     ['台呢数量', '按业绩所属月份统计三组型号，按订单原单位分别汇总，不换算、不跨单位相加。'],
     ['提成', '按业绩所属月份计提。主表沿用已保存工资，历史补算可另行导出提成试算差异。'],

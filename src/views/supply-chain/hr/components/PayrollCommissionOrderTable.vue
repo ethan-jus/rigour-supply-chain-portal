@@ -40,12 +40,12 @@
         commissionRole(row.recipientRoleCode)
       }}</template></el-table-column
     >
-    <el-table-column
-      prop="sourceEmployeeCode"
-      label="销售员工编号"
-      width="165"
-      :formatter="displayCell"
-    />
+    <el-table-column label="原销售员工编号" width="165">
+      <template #default="{ row }">{{ row.trace?.diagnostic?.originalSellerCode || row.sourceEmployeeCode || '—' }}</template>
+    </el-table-column>
+    <el-table-column label="结清回款人编号" width="165">
+      <template #default="{ row }">{{ row.trace?.diagnostic?.closingPayerCode || '—' }}</template>
+    </el-table-column>
     <el-table-column label="已结清商品数量" width="100" align="right"
       ><template #default="{ row }">{{ row.quantity }}</template></el-table-column
     >

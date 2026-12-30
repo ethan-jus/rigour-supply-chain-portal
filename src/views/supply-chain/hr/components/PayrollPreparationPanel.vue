@@ -10,8 +10,7 @@
   >
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <p class="hint">
-      先检查档案和规则，再试算核对。试算不保存工资；生成后由 HR
-      逐人核定、确认。已确认和已发放记录支持试算对比。
+      {{ payrollSettlementRule }}试算不保存工资，已确认和已发放记录保留原快照。
     </p>
     <div class="preparation-summary">
       <el-date-picker
@@ -232,6 +231,7 @@
 import { displayBusinessLabel as costLabel } from '@/utils/business-display'
 import { displayCell } from '@/utils/business-display'
 import { departmentScopeTree } from '@/utils/hr-department-tree'
+import { payrollSettlementRule } from '@/utils/payroll-settlement'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { errorMessage } from '@/api/core/error'
 import {

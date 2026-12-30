@@ -241,7 +241,9 @@ const basisRows = computed(() => {
       {
         name: '当月结清业绩',
         value: payrollMoney(p.collections),
-        basis: '按订单的业绩所属月份汇总个人回款，已确认工资以保存的快照为准',
+        basis: !props.readonly && ['CONFIRMED', 'PAID'].includes(props.row.statusCode)
+          ? '沿用已确认工资快照中的回款和归属'
+          : '按业绩所属月份汇总，整单回款归首次整单结清时的最后一位有效回款人',
       },
       {
         name: '回款达标绩效',

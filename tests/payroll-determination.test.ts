@@ -405,6 +405,7 @@ describe('工资列表汇总', () => {
     await button('明细').trigger('click')
     await flushPromises()
     const payer = wrapper.get('[label="回款人"]')
+    expect(wrapper.text()).toContain('整单回款归首次整单结清时的最后一位有效回款人')
     expect(payer.text()).toBe('结清人员乙')
     expect(wrapper.get('[label="结清回款单号"]').text()).toBe('RC-2')
     expect(wrapper.get('[label="业绩所属月份"]').text()).toBe('2026-09')
@@ -412,6 +413,7 @@ describe('工资列表汇总', () => {
   })
   it('退货结清仅有订单快照也展示业绩所属月份和凭据，区分所列回款单到账日', async () => {
     row.month = '2026-12'
+    row.statusCode = 'CONFIRMED'
     row.calculation.settledOrders = [{
       sourceId: 'FULL:1', orderNo: 'SO-1', kind: 'FULLY_PAID', amount: 41,
       date: '2026-12-01', actualCashDate: '2026-09-21', settlementMethod: '退货结清',
@@ -421,6 +423,7 @@ describe('工资列表汇总', () => {
     await button('明细').trigger('click')
     await flushPromises()
     expect(wrapper.get('[label="业绩所属月份"]').text()).toBe('2026-12')
+    expect(wrapper.text()).toContain('以下回款人和金额取自已确认的工资快照')
     const cashDate = wrapper.get('[label="所列回款单到账日"]')
     expect(cashDate.attributes('prop')).toBe('actualCashDate')
     expect(Number(cashDate.attributes('min-width'))).toBeGreaterThanOrEqual(160)

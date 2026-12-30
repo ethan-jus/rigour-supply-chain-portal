@@ -108,7 +108,7 @@
       <p class="field-hint">
         比例用于拆分当月档位的绩效基数。打卡与有效拜访按考核日扣减，以该项额度为限。有效拜访按同一客户同日去重，可计入打卡目标。
         回款目标按入职自然月阶段匹配，人工核定目标优先。入职首月如需按天折算，计算至月末。后续月份采用整月目标，离职当月也按此口径。
-        回款按订单的业绩所属月份统计，多人按已核销贡献分摊。达标最高按 100% 发放。升档采用该档位的底薪和绩效基数。
+        {{ payrollSettlementRule }}回款达标绩效最高按 100% 发放。升档采用该档位的底薪和绩效基数。
       </p>
     </template>
     <template v-if="form.performanceMode === 'MANAGER'">
@@ -231,6 +231,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
+import { payrollSettlementRule } from '@/utils/payroll-settlement'
 import {
   performanceModeOptions,
   checkinCountOptions,

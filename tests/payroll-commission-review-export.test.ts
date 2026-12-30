@@ -14,6 +14,8 @@ describe('历史提成只读试算导出', () => {
     const sheet = book.worksheets[0]!
     expect(sheet.getCell('E2').value).toBe('-')
     expect(sheet.getCell('F2').value).toBe(40)
+    expect(sheet.getCell('F1').note).toContain('前序回款人不分摊')
+    expect(sheet.getCell('F1').note).toContain('只读试算不会改写已确认或已发放的工资')
     expect(sheet.getCell('G2').value).toBe('-')
     expect(sheet.getCell('I2').value).toContain('未保存工资')
     expect(book.getWorksheet('逐订单商品差异')!.columnCount).toBe(13)
