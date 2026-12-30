@@ -182,7 +182,7 @@
           <strong class="order-summary__value">{{ moneyText(pageData.totals.receivedAmount) }}</strong>
         </div>
         <div class="order-summary__metric order-summary__metric--paid">
-          <el-tooltip content="当前筛选订单的累计回款÷订单金额；按收款日期筛选时取整单最近一次有效收款日期，订单金额为零时不计算。" placement="top">
+          <el-tooltip content="订单累计回款 ÷ 订单金额。收款日期和回款人必须匹配同一笔回款，订单金额为零时不计算。" placement="top">
             <span class="order-summary__label">回款率</span>
           </el-tooltip>
           <strong class="order-summary__value">{{ repaymentRateText(pageData.totals.receivedAmount, pageData.totals.orderAmount) }}</strong>
@@ -318,7 +318,7 @@
           </el-table-column>
           <el-table-column v-if="lineColumns.isVisible('paymentTime')" label="收款日期" width="170">
             <template #header>
-              <el-tooltip content="最近一次有效收款日期；查当月结清订单，请选“已结清”。"><span>收款日期</span></el-tooltip>
+              <el-tooltip content="按收款日期或回款人筛选时显示符合条件的最近一次到账日期。"><span>收款日期</span></el-tooltip>
             </template>
             <template #default="{ row }">{{ row.paymentTime ? displayDateTime(row.paymentTime) : '' }}</template>
           </el-table-column>

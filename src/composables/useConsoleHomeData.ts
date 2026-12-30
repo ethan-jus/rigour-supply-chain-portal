@@ -88,7 +88,7 @@ export function useConsoleHomeData(entries: Ref<ConsoleEntry[]>) {
       scopeLabel.value = scope.accessLevel === 'TENANT' ? '企业经营数据' : '授权数据范围'
       const city = summaryBoard.value === 'city'
       const [data, retention] = await Promise.allSettled([
-        getSupplyDashboardOverview(query.value, inlineFeedback, city ? 'CITY' : undefined),
+        getSupplyDashboardOverview(query.value, inlineFeedback, city ? 'CITY' : 'OPERATING'),
         getSupplyDashboardOperatingAnalysis(query.value, inlineFeedback, city),
       ])
       if (version !== generation) return

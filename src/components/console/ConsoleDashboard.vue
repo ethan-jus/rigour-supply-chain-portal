@@ -111,12 +111,16 @@
               <small class="metric-description">按实际到账日期</small>
             </div>
             <strong :title="currency(receipts)">{{ summaryCurrency(receipts) }}</strong>
+            <small class="metric-description">
+              已确认 {{ currency(meetingMetric(overview, 'receipt_confirmed_amount')) }}
+              · 待确认 {{ currency(meetingMetric(overview, 'receipt_pending_amount')) }}
+            </small>
             <div
               class="metric-target"
-              title="目标完成率按已配置目标的城市汇总；未配置目标的城市不计入此进度"
+              title="按结清日期计算绩效回款，目标完成率为绩效回款除以回款目标"
             >
               <span>
-                {{ receiptTarget?.target ? '目标完成' : missingTargetLabel }}
+                {{ receiptTarget?.target ? '绩效回款达成' : missingTargetLabel }}
                 <b>{{ percentage(receiptTarget?.rate ?? null) }}</b>
               </span>
               <small v-if="receiptTarget?.target">

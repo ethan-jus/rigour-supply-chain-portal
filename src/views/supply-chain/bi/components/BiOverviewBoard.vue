@@ -108,7 +108,7 @@
                 达成 {{ percentage(settledGoalRate) }}
               </span>
             </div>
-            <p :class="['kpi-value', { blue: index === 0, cyan: kpi.code === 'settledPerformance' }]">
+            <p :title="index < 3 ? moneyYuan(kpi.value) + ' 元' : undefined" :class="['kpi-value', { blue: index === 0, cyan: kpi.code === 'settledPerformance' }]">
               {{ index < 3 ? moneyWan(kpi.value) : count(kpi.value)
               }}<small>{{ index < 3 ? '万元' : index === 3 ? '家' : '单' }}</small>
             </p>
@@ -134,7 +134,10 @@
                 {{ index < 3 ? `${moneyWan(kpi.previous)} 万` : count(kpi.previous) }}
               </b>
             </p>
-            <p v-if="index === 1" class="metric-note">按到账日期，包含历史订单本期到账</p>
+            <p v-if="index === 1" class="metric-note" title="按实际到账日期，含历史订单本期到账">
+              已确认 {{ moneyYuan(metric('receipt_confirmed_amount')) }} 元
+              · 待确认 {{ moneyYuan(metric('receipt_pending_amount')) }} 元
+            </p>
             <p v-if="kpi.code === 'settledPerformance'" class="metric-note">按结清日期计入，含以前月份到账的贡献</p>
           </article>
         </section>
@@ -645,7 +648,6 @@ import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vu
 import { ArrowRight, FullScreen, Refresh } from '@element-plus/icons-vue'
 import { getOperatingOverviewRanking, type OverviewRankingKind, type SupplyDashboardProductSalesItem } from '@/api/core/bi'
 import BiDepartmentFilters from './BiDepartmentFilters.vue'
-import { settledTotal } from '../sales-dashboard-model'
 import { departmentTree, useDashboardFilters } from '../department-filters'
 import { businessDate, businessDateTime } from '@/utils/business-date'
 import {
@@ -879,9 +881,13 @@ function departmentActual(metricCode: string) {
     ? rows.reduce((sum, item) => sum + Number(item.actualValue), 0)
     : null
 }
-const settledPerformance = computed(() => props.cityContext
-  ? settledTotal(props.snapshot?.personalGoals?.people)
-  : departmentActual('RECEIPT_AMOUNT'))
+const settledPerformance = computed(() => {
+  const current = props.snapshot?.current
+  if (current?.metrics?.some((card) => card.metricCode === 'settled_performance_amount')) {
+    return metric('settled_performance_amount')
+  }
+  return metric('receipt_amount') == null ? null : departmentActual('RECEIPT_AMOUNT')
+})
 const goalCards = computed(() => {
   const actuals = {
     sales: metric('sales_amount'),

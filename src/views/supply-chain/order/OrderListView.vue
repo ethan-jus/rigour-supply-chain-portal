@@ -96,6 +96,7 @@
           <RegisterEmployeeSelect
             v-model="filters.ownerEmployeeCode"
             label="业务员"
+            title="按下单业务员筛选，个人到账请选右侧回款人"
             :options="employeeOptions"
             :search="searchEmployees"
             :loading="employeeLoading"
@@ -105,6 +106,7 @@
           <RegisterEmployeeSelect
             v-model="pageFilters.paymentOwnerEmployeeCode"
             label="回款人"
+            title="按每笔回款的业绩归属人筛选"
             :options="collectorOptions"
             :search="searchCollectors"
             :loading="employeeLoading"
@@ -224,6 +226,12 @@
       :columns="8"
       :brief="`订单金额 ${moneyText(totals.payableAmount)}`"
     >
+      <div v-if="totals.periodReceiptAmount != null" class="receipt-summary" aria-label="期间到账统计">
+        <span>本期到账 <strong>{{ moneyText(totals.periodReceiptAmount) }}</strong></span>
+        <span>已确认 {{ moneyText(totals.periodConfirmedAmount) }}</span>
+        <span>待确认 {{ moneyText(totals.periodPendingAmount) }}</span>
+        <small>按实际到账日统计。核对个人到账请选“回款人”，清空“业务员”和下单日期。</small>
+      </div>
       <div class="order-summary order-summary--orders" aria-label="金额统计">
         <div class="order-summary__metric order-summary__metric--payable">
           <span class="order-summary__label">订单金额</span>
@@ -231,16 +239,16 @@
         </div>
         <div class="order-summary__metric order-summary__metric--paid">
           <el-tooltip
-            content="所选订单累计回款，包含订货宝待财务确认和已确认金额；已取消回款不计入。"
+            content="所选整单的全部有效回款，含其他月份、其他回款人的金额。"
             placement="top"
           >
-            <span class="order-summary__label">回款金额</span>
+            <span class="order-summary__label">订单累计已收</span>
           </el-tooltip>
           <strong class="order-summary__value">{{ moneyText(totals.paidAmount) }}</strong>
         </div>
         <div class="order-summary__metric order-summary__metric--paid">
           <el-tooltip
-            content="当前筛选订单的累计回款÷订单金额；按收款日期筛选时取整单最近一次有效收款日期，订单金额为零时不计算。"
+            content="订单累计已收 ÷ 订单金额。收款日期和回款人必须匹配同一笔回款，订单金额为零时不计算。"
             placement="top"
           >
             <span class="order-summary__label">回款率</span>
@@ -366,7 +374,7 @@
           </el-table-column>
           <el-table-column
             v-if="orderColumns.isVisible('paidAmount')"
-            label="收款金额"
+            label="订单累计已收"
             width="120"
             align="right"
             prop="paidAmount"
@@ -414,7 +422,7 @@
             prop="paymentTime"
           >
             <template #header>
-              <el-tooltip content="最近一次有效收款日期。查当月结清订单，请按结清日期筛选。"
+              <el-tooltip content="筛选收款日期或回款人时显示符合条件的最近一次到账日期。查结清订单请按结清日期筛选。"
                 ><span class="column-header-hint">收款日期</span></el-tooltip
               >
             </template>
@@ -860,7 +868,7 @@ const orderColumns = useColumnSettings('order-list', [
   { key: 'ownerEmployee', label: '业务员' },
   { key: 'paymentOwner', label: '回款人' },
   { key: 'payableAmount', label: '订单金额' },
-  { key: 'paidAmount', label: '收款金额' },
+  { key: 'paidAmount', label: '订单累计已收' },
   { key: 'unpaidAmount', label: '待收金额' },
   { key: 'paymentStatus', label: '收款状态' },
   { key: 'paymentTime', label: '收款日期' },
@@ -1288,6 +1296,26 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.receipt-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border-inline: 1px solid var(--supply-border);
+  background: var(--supply-surface);
+}
+.receipt-summary strong {
+  color: #047857;
+  font-size: 19px;
+}
+.receipt-summary small {
+  color: var(--supply-text-muted);
+  font-size: 12px;
+}
+
 .monthly-export-note {
   color: #64748b;
   font-size: var(--app-font-size-base);

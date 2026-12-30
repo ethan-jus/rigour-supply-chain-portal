@@ -139,7 +139,7 @@ describe('供应链工作台', () => {
         to: expect.stringMatching(/T23:59:59\.999999\+08:00$/),
       }),
       { errorFeedback: 'inline' },
-      undefined,
+      'OPERATING',
     )
     expect(mocks.orders).toHaveBeenCalledWith(
       expect.objectContaining({ orderStatusCode: 'SUBMITTED', step: 5 }),
@@ -175,7 +175,7 @@ describe('供应链工作台', () => {
     expect(wrapper.find('[aria-label="打开经营总览大屏"]').exists()).toBe(false)
     navigation.navigationByApplication.SUPPLY_CHAIN = [home, bi]
     await flushPromises()
-    expect(mocks.overview.mock.lastCall).toEqual([dateRange, { errorFeedback: 'inline' }, undefined])
+    expect(mocks.overview.mock.lastCall).toEqual([dateRange, { errorFeedback: 'inline' }, 'OPERATING'])
   })
   it('shows a denied city response without falling back to enterprise data', async () => {
     mocks.overview.mockRejectedValueOnce(new ApiError({ code: 'FORBIDDEN' }, 403))
