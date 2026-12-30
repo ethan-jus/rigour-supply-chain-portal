@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PayrollDetail } from '@/api/core/payroll'
+import { payrollPerformanceMonth, commissionSettlementDate } from '@/utils/payroll-settlement'
 import {
   commissionCategories,
   commissionCollections,
@@ -44,6 +45,17 @@ const line = (overrides: Partial<PayrollDetail> = {}): PayrollDetail => ({
   ...overrides,
 })
 describe('提成分类与订单证据', () => {
+  it('按北京时间结清日展示业绩所属月份，缺少结清日不向下单日或规则日回退', () => {
+    expect(payrollPerformanceMonth('2026-11-30T15:59:59Z')).toBe('2026-11')
+    expect(payrollPerformanceMonth('2026-11-30T16:00:00Z')).toBe('2026-12')
+    expect(payrollPerformanceMonth('2026-12-31T16:00:00Z')).toBe('2027-01')
+    expect(payrollPerformanceMonth('2026-02-30')).toBe('—')
+    const trace = { ...line().trace!, fullyPaidDate: '', orderDate: '2026-09-02' }
+    const detail = line({ trace: { ...trace, diagnostic: { ruleDate: '2026-10-05' } } })
+    expect(payrollPerformanceMonth(commissionSettlementDate(detail.trace))).toBe('—')
+    detail.trace!.diagnostic!.fullyPaidDate = '2026-12-23'
+    expect(payrollPerformanceMonth(commissionSettlementDate(detail.trace))).toBe('2026-12')
+  })
   it('区分下单时任职、核实历史名册以及缺少城市证据', () => {
     expect(commissionDiagnosticValue({ departmentSource: 'ORDER_TIME_ASSIGNMENT' }, 'departmentSource'))
       .toBe('原销售下单时任职')

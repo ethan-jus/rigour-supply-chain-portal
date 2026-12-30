@@ -92,18 +92,28 @@ const performanceFor = (row: PayrollRecord): PayrollPerformanceExport => ({
 describe('薪酬 Excel', () => {
   it('结清业绩按整单快照导出，红冲和退货仅显示为依据', async () => {
     const wage = record('E1')
+    wage.statusCode = 'CONFIRMED'
     wage.calculation.settledOrders = [{
       sourceId: 'FULL:1', orderNo: 'DH1', date: '2026-12-21', amount: 41, kind: 'FULLY_PAID',
-      settlementMethod: '退货结清', returnNos: 'TH1', reversalNos: 'FR1', refundNos: 'FP1',
+      actualCashDate: '2026-09-09', settlementMethod: '退货结清', returnNos: 'TH1', reversalNos: 'FR1', refundNos: 'FP1',
     }]
     const book = await buildPayrollWorkbook([wage])
     const sheet = book.getWorksheet('结清业绩明细')!
     expect(sheet.rowCount).toBe(2)
     expect(sheet.getCell('F2').value).toBe('退货结清')
     expect(sheet.getCell('G2').value).toBe(41)
+    expect(sheet.getCell('H1').value).toBe('个人回款归属人')
+    expect(sheet.getCell('H1').note).toContain('全部归首次整单结清时的最后一位有效回款人')
+    expect(sheet.getCell('H1').note).toContain('已确认、已发放工资按原快照列示')
     expect(sheet.getCell('J2').value).toBe('TH1')
     expect(sheet.getCell('K2').value).toBe('FR1')
     expect(sheet.getCell('L2').value).toBe('FP1')
+    expect(sheet.getCell('A2').value).toBe('2026-09')
+    expect(sheet.getCell('M1').value).toBe('业绩所属月份')
+    expect(sheet.getCell('M2').value).toBe('2026-12')
+    expect(sheet.getCell('N1').value).toBe('所列回款单到账日')
+    expect(sheet.getColumn('N').width).toBeGreaterThanOrEqual(24)
+    expect(sheet.getCell('N2').value).toBe('2026-09-09')
   })
 
   it('完整工作簿逐页回读，订单城市、绩效指标和工资费用归属互不串用', async () => {
@@ -223,6 +233,9 @@ describe('薪酬 Excel', () => {
     expect(detail.getCell('AK1').value).toBe('下单时间（北京时间）')
     expect(detail.getCell('AK2').value).toBe('2026-09-01 09:02:03')
     expect(detail.getCell('AK3').value).toBe('-')
+    expect(detail.getCell('AL1').value).toBe('业绩所属月份')
+    expect(detail.getCell('AL2').value).toBe('2026-09')
+    expect(detail.getCell('AL3').value).toBe('—')
     expect(detail.getCell('AB3').value).toBe('-')
     expect(detail.getCell('Q3').value).toBe(0.2)
   })

@@ -1,7 +1,7 @@
 <template>
   <el-form label-position="top" :disabled="disabled">
     <el-alert
-      title="整单付清后计提；销售与城市总分别计算，合计仅用于核对，不重复计入工资。"
+      title="个人提成按业绩所属月份计入，全部归首次整单结清时的最后一位有效回款人。城市总提成另行核算，以下时点分别决定城市总归属和提成标准。"
       type="info"
       :closable="false"
     />

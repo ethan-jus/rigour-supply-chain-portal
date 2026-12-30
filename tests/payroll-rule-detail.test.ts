@@ -339,7 +339,7 @@ describe('规则详情按保存配置展示', () => {
         .findAll('td')
         .map((item) => item.text())
       expect(cells).toEqual(['80', '是', '150', '否', '直接采用固定系数', '1.2'])
-      expect(wrapper.text()).toContain('管辖城市全部有效回款（实际到账）')
+      expect(wrapper.text()).toContain('管辖城市回款额（业绩所属月份）')
       expect(wrapper.text()).toContain('从入职日起顺延日历月')
       expect(form.manager.metrics[0]!.steps).toEqual(steps)
     } finally {

@@ -31,7 +31,7 @@
           <el-input v-model="filters.orderNo" aria-label="订单号" clearable placeholder="订单号" @keyup.enter="search" />
         </div>
         <div class="list-filter-field">
-          <el-input v-model="filters.customerName" aria-label="客户名称" clearable placeholder="客户名称" @keyup.enter="search" />
+          <el-input v-model="filters.customerName" aria-label="客户名称" clearable placeholder="门店名称、编号或原客户名" @keyup.enter="search" />
         </div>
         <div class="list-filter-field list-filter-field--select">
           <el-tree-select
@@ -255,7 +255,7 @@
             </template>
           </el-table-column>
           <el-table-column v-if="lineColumns.isVisible('customerName')" prop="customerName" label="客户名称" width="190" fixed="left" show-overflow-tooltip>
-            <template #default="{ row }"><strong class="order-party-name">{{ row.customerName || '-' }}</strong></template>
+            <template #default="{ row }"><OrderStoreName :store="pageData.stores?.[String(row.orderId)]" :original="row.customerName" /></template>
           </el-table-column>
           <el-table-column v-if="lineColumns.isVisible('ownerEmployee')" label="业务员" width="120">
             <template #default="{ row }"><strong class="order-party-name">{{ employeeLabel(row.ownerEmployeeCode, row.ownerEmployeeName) }}</strong></template>
@@ -431,6 +431,7 @@
 
 <script setup lang="ts">
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
+import OrderStoreName from './components/OrderStoreName.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { loadPaymentDictionaries, paymentDictionaryOptions } from '@/utils/order-register-status'
 import { computed, onMounted, reactive, ref, watch } from 'vue'

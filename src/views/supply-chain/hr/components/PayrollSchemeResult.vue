@@ -239,9 +239,11 @@ const basisRows = computed(() => {
         basis: '显示本次核算采用的阶段目标或人工核定值。首月免考时目标为 0',
       },
       {
-        name: '当月整单付清业绩',
+        name: '当月结清业绩',
         value: payrollMoney(p.collections),
-        basis: '本月整单付清订单的回款基数，不含未付清订单',
+        basis: !props.readonly && ['CONFIRMED', 'PAID'].includes(props.row.statusCode)
+          ? '沿用已确认工资快照中的回款和归属'
+          : '按业绩所属月份汇总，整单回款归首次整单结清时的最后一位有效回款人',
       },
       {
         name: '回款达标绩效',

@@ -7,6 +7,7 @@ import {
 } from './payroll-commission-detail'
 import { loadPayrollProductUnits, payrollUnitName } from './payroll-dictionaries'
 import { payrollStatusLabel } from './payroll-workflow'
+import { payrollPerformanceMonth, payrollSettlementRule } from './payroll-settlement'
 
 export async function buildCommissionReviewWorkbook(
   records: PayrollRecord[],
@@ -46,6 +47,7 @@ export async function buildCommissionReviewWorkbook(
     '核对状态',
     '核对原因',
   ])
+  summary.getCell('F1').note = payrollSettlementRule + '只读试算不会改写已确认或已发放的工资。'
   for (const record of records) {
     const r = byId.get(record.id)!
     const hasIssues = r.issues.length > 0 || !!r.orderIssues?.length
@@ -84,6 +86,7 @@ export async function buildCommissionReviewWorkbook(
     '试算依据',
     ...detailFields.map(({ label }) => label),
     ...(lineTimes ? [commissionOrderTimeField.label] : []),
+    ...(detailFields.length ? ['业绩所属月份'] : []),
   ])
   for (const r of reviews)
     for (const line of r.lines)
@@ -103,6 +106,7 @@ export async function buildCommissionReviewWorkbook(
         line.basis || '-',
         ...detailFields.map(({ key }) => commissionDiagnosticValue(line.diagnostic, key)),
         ...(lineTimes ? [commissionDiagnosticValue(line.diagnostic, commissionOrderTimeField.key)] : []),
+        ...(detailFields.length ? [payrollPerformanceMonth(line.diagnostic?.fullyPaidDate)] : []),
       ])
   if (reviews.some((r) => r.orderIssues?.length)) {
     const orderTimes = reviews.some((r) => r.orderIssues?.some((issue) => issue.diagnostic.orderAtUtc))
@@ -115,6 +119,7 @@ export async function buildCommissionReviewWorkbook(
       ...commissionDiagnosticFields.map(({ label }) => label),
       '试算依据',
       ...(orderTimes ? [commissionOrderTimeField.label] : []),
+      '业绩所属月份',
     ])
     for (const r of reviews)
       for (const issue of r.orderIssues ?? [])
@@ -128,6 +133,7 @@ export async function buildCommissionReviewWorkbook(
           ),
           issue.basis,
           ...(orderTimes ? [commissionDiagnosticValue(issue.diagnostic, commissionOrderTimeField.key)] : []),
+          payrollPerformanceMonth(issue.diagnostic.fullyPaidDate),
         ])
   }
   for (const sheet of book.worksheets) {

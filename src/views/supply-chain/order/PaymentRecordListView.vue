@@ -37,7 +37,7 @@
             v-model="filters.customerName"
             aria-label="客户名称"
             clearable
-            placeholder="客户名称"
+            placeholder="门店名称、编号或原客户名"
             @keyup.enter="search"
           />
         </div>
@@ -329,7 +329,7 @@
             width="220"
             show-overflow-tooltip
           >
-            <template #default="{ row }"><strong class="order-party-name">{{ row.customerName || '-' }}</strong></template>
+            <template #default="{ row }"><OrderStoreName :store="pageData.stores?.[String(row.orderId)]" :original="row.customerName" /></template>
           </el-table-column>
           <el-table-column label="回款人" width="100">
             <template #default="{ row }"><el-tooltip v-if="row.paymentOwner?.status === 'CONFIRMED'" :content="row.paymentOwner.evidence"><strong>{{ row.paymentOwner.employeeName || row.paymentOwner.employeeCode }}</strong></el-tooltip><el-tag v-else type="warning" size="small" effect="plain">待补齐</el-tag></template>
@@ -572,6 +572,7 @@ import OrderStatisticsPanel from '@/components/supply/OrderStatisticsPanel.vue'
 import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnails.vue'
 import { displayDateTime } from '@/utils/business-date'
 import { CircleCheck } from '@element-plus/icons-vue'
+import OrderStoreName from './components/OrderStoreName.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
   settlementMethodHint,

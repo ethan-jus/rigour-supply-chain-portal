@@ -1,4 +1,7 @@
 import { createPinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
+import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
+import { sourceLinks } from '@/api/core/crm-source-link'
 import { mount, flushPromises } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import ElementPlus from 'element-plus'
@@ -58,12 +61,13 @@ beforeEach(() => {
   mocks.list.mockResolvedValue({ total: 1, items: [row] })
   mocks.detail.mockResolvedValue(row)
 })
-function mountView() {
+function mountView(pinia = createPinia()) {
   return mount(View, {
     attachTo: document.body,
     global: {
-      plugins: [createPinia(), ElementPlus],
+      plugins: [pinia, ElementPlus],
       stubs: {
+        RouterLink: { props: ['to'], template: '<a :data-store="to.query.storeId"><slot /></a>' },
         DhbPageSyncButton: { template: '<button>同步客户</button>' },
         CustomerResponsibilityDrawer: true,
         CustomerShippingAddresses: true,
@@ -243,4 +247,39 @@ it('删除确认显示客户名称，取消不会删除客户', async () => {
   await flushPromises()
   expect(mocks.remove).not.toHaveBeenCalled()
   w.unmount()
+})
+
+it('旧档只对已核准本店显示只读跳转，权限变化立即清除', async () => {
+  vi.stubEnv('VITE_CRM_STORE_DETAIL_ENABLED','true')
+  vi.stubEnv('VITE_CRM_STORE_SOURCES_ENABLED','true')
+  const pinia = createPinia()
+  const permissions = ['crm:store:source-read', 'crm:store:library-read', 'crm:customer:read']
+  const auth = useAuthStore(pinia)
+  auth.user = { id: 'admin', tenantId: 'sample', permissions } as NonNullable<typeof auth.user>
+  useSupplyAuthorizationStore(pinia).$patch({ context: { mode: 'ACTIVE', version: 1, permissions } })
+  const capabilities = vi.spyOn(sourceLinks, 'capabilities').mockResolvedValue({ enabled: true, generate: false })
+  const lookup = vi.spyOn(sourceLinks, 'lookup').mockResolvedValue([
+    { customerId: '1', storeId: '999', name: '测试门店', address: '测试街道' },
+  ])
+  mocks.list.mockResolvedValue({ total: 2, items: [row, { ...row, id: 2, customerName: '未核样本' }] })
+  const page = mountView(pinia)
+  try {
+    await flushPromises()
+    expect(lookup).toHaveBeenCalledWith({ customerIds: ['1', '2'] })
+    expect(page.findAll('.unified-links')).toHaveLength(1)
+    expect(page.findAll('[data-store="999"]')).toHaveLength(1)
+    expect(page.get('[data-store="999"]').text()).toBe('测试门店')
+    expect(page.get('.unified-links').text()).toBe('已归店门店 999')
+    expect(page.text()).toContain('原档详情')
+    auth.user = null
+    await flushPromises()
+    expect(page.find('[data-store="999"]').exists()).toBe(false)
+    expect(page.text()).not.toContain('门店 999')
+    expect(page.text()).not.toContain('原档详情')
+  } finally {
+    page.unmount()
+    lookup.mockRestore()
+    capabilities.mockRestore()
+    vi.unstubAllEnvs()
+  }
 })

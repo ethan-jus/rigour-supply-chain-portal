@@ -11,7 +11,7 @@
     >
   </div>
   <p class="field-hint">
-    整单付清后计提。展开分类查看商品，再展开商品查看订单；金额取自本次核算快照。回款按整单应收金额和商品金额占比分摊，同一订单商品只累计一次；历史快照缺少依据时显示“待核定”。
+    {{ payrollSettlementRule }}订单内按商品金额占比列示回款，同一商品行只累计一次。历史工资以核算快照为准。
     <span v-if="mode === 'category'">{{ commissionCountExplanation }}</span>
   </p>
   <el-table
@@ -121,6 +121,7 @@
 import { displayCell, displayAmount as payrollMoney } from '@/utils/business-display'
 import { onMounted, computed, ref } from 'vue'
 import type { PayrollDetail } from '@/api/core/payroll'
+import { payrollSettlementRule } from '@/utils/payroll-settlement'
 import {
   commissionCategories,
   commissionCollections,

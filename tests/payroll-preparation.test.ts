@@ -348,6 +348,8 @@ describe('选择核算人员', () => {
     try {
       await flushPromises()
       expect(wrapper.text()).toContain('规则待完善 1 人')
+      expect(wrapper.text()).toContain('全部归首次整单结清时的最后一位有效回款人')
+      expect(wrapper.text()).toContain('前序回款人不分摊')
       await wrapper
         .findAll('button')
         .find((b) => b.text() === '只读试算')!
@@ -358,6 +360,8 @@ describe('选择核算人员', () => {
       expect(wrapper.text()).toContain('应付 - 元')
       await wrapper.findAll('button').find((b) => b.text() === '查看订单提成明细')!.trigger('click')
       await flushPromises()
+      expect(wrapper.text()).toContain('原销售员工编号')
+      expect(wrapper.text()).toContain('结清回款人编号')
       await wrapper.findAll('button').find((b) => b.text() === '查看依据')!.trigger('click')
       expect(wrapper.text()).toContain('SELLER')
       expect(wrapper.text()).toContain('原销售离职后沿用下单部门')

@@ -412,7 +412,7 @@ export const crmStoreApi = {
       ...options, signal, cacheBypass: true, params: { view },
     }),
   sources: (id: string, signal: AbortSignal) =>
-    apiClient.get<{storeId: string; status: 'NOT_CONNECTED'}>(`${base}/${encodeURIComponent(id)}/sources`, {
+    apiClient.get<import('./crm-source-link').StoreSources>(`${base}/${encodeURIComponent(id)}/sources`, {
       ...options, signal, cacheBypass: true, params: { view: 'ALL' }, errorFeedback: 'inline',
     }),
   detail: (id: string, view: StoreView, signal?: AbortSignal) =>

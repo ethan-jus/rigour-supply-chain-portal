@@ -71,7 +71,7 @@
             v-model="filters.customerName"
             aria-label="客户名称"
             clearable
-            placeholder="客户名称"
+            placeholder="门店名称、编号或原客户名"
             @keyup.enter="search"
           />
         </div>
@@ -324,7 +324,7 @@
             show-overflow-tooltip
           >
             <template #default="{ row }"
-              ><strong class="order-party-name">{{ row.customerName || '-' }}</strong></template
+              ><OrderStoreName :store="pageData.stores?.[String(row.id)]" :original="row.customerName" /></template
             >
           </el-table-column>
           <el-table-column
@@ -842,6 +842,7 @@ import {
   type OrderRegisterOrderPage,
 } from '@/api/core/order-register'
 import { deleteSalesOrder } from '@/api/core/order-sales'
+import OrderStoreName from './components/OrderStoreName.vue'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { vClearFilterOnEmptyInput } from '@/utils/filter-select-clear'
 import { useOrderRegisterCommonFilters } from '@/composables/useOrderRegisterQuery'
@@ -1082,17 +1083,22 @@ function buildQuery() {
   }
 }
 
+let orderRequest = 0
 async function loadOrders() {
+  const request = ++orderRequest
   loading.value = true
   loadFailed.value = false
   try {
-    pageData.value = await getOrderRegisterOrders(buildQuery())
+    const page = await getOrderRegisterOrders(buildQuery())
+    if (request !== orderRequest) return
+    pageData.value = page
     void refreshLogisticsCounts()
   } catch (reason) {
+    if (request !== orderRequest) return
     loadFailed.value = true
     toast.error(reason, '订单列表加载失败，请稍后重试')
   } finally {
-    loading.value = false
+    if (request === orderRequest) loading.value = false
   }
 }
 
@@ -1231,9 +1237,20 @@ async function exportCsv() {
   }
 }
 
+const linkedStoreFilter = computed(() => {
+  const id = route.query.storeId
+  return route.path === '/supply-chain/order/sales-orders' && typeof id === 'string' && /^[1-9][0-9]{0,18}$/.test(id)
+    ? id : undefined
+})
 watch(
-  () => [route.query.homeTask,route.query.orderNo,route.query.ownerStaffCode,route.query.month],
-  ([task,orderNo,owner,month]) => {
+  () => [route.query.homeTask,route.query.orderNo,route.query.ownerStaffCode,route.query.month,linkedStoreFilter.value],
+  ([task,orderNo,owner,month,storeId]) => {
+    if (typeof storeId === 'string') {
+      clearFilters()
+      filters.customerName = storeId
+      search()
+      return
+    }
     if (typeof owner==='string' && owner && typeof month==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       clearFilters()
       filters.ownerEmployeeCode=owner
@@ -1260,7 +1277,7 @@ onMounted(() => {
   void loadOrderDictionaries()
   void loadOptions()
   if (
-    !route.query.orderNo &&
+    !linkedStoreFilter.value && !route.query.orderNo &&
     !route.query.ownerStaffCode &&
     !(typeof route.query.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(route.query.month)) &&
     !['shipment', 'unpaid'].includes(String(route.query.homeTask))

@@ -54,7 +54,7 @@ vi.mock('vue-router', async (importOriginal) => {
   return {
     ...actual,
     useRouter: () => ({ push: mocks.push }),
-    useRoute: () => ({ query: mocks.routeQuery }),
+    useRoute: () => ({ path: '/supply-chain/order/sales-orders', query: mocks.routeQuery }),
   }
 })
 
@@ -174,6 +174,15 @@ describe('订单列表页', () => {
     expect(mocks.monthlyBlob).toHaveBeenCalledWith(report)
     expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob),'月业绩汇总_2026-04_2026-05.xlsx')
     wrapper.unmount(); document.body.innerHTML = ''
+  })
+
+  it('从门店进入时首屏只请求该门店，编号不丢精度', async () => {
+    mocks.routeQuery = { storeId: '2477251496037863552' }
+    const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
+    await flushPromises()
+    expect(mocks.getOrders).toHaveBeenCalledTimes(1)
+    expect(mocks.getOrders.mock.calls[0][0]).toMatchObject({ begin: 0, customerName: mocks.routeQuery.storeId })
+    wrapper.unmount()
   })
 
   it('默认按下单时间倒序加载，汇总来自服务端 totals', async () => {

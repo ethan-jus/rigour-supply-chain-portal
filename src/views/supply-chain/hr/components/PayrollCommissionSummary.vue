@@ -12,11 +12,11 @@
       </div>
     </div>
     <p v-if="calculation.scheme">
-      城市总提成覆盖任期内所辖城市的适用订单，包含本人订单；本人销售提成按销售标准另计。
+      城市总提成覆盖任期内所辖城市的适用订单，每单只计一次。若本人是首次整单结清时的最后一位有效回款人，另计个人销售提成。
     </p>
     <p v-else>团队提成按所辖城市配置的比例计入；销售人员自身的提成照常发放。</p>
     <p class="commission-summary__hint">
-      <template v-if="calculation.scheme">未整单付清的订单尚未计提。</template>
+      <template v-if="calculation.scheme">订单结清后按业绩所属月份计提。</template>
       <template v-else
         >待回款提成 {{ costMoney(calculation.heldCommission) }} 元，不计入本期。</template
       >

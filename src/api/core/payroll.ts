@@ -73,7 +73,9 @@ export interface PerformancePolicy {
 export interface PayrollCollectionEvidence {
   sourceId: string
   orderNo: string
+  /** FULLY_PAID 记录为北京时间结清日，其余历史来源保留原依据日期。 */
   date: string
+  actualCashDate?: string | null
   amount: number
   kind: string
   settlementMethod?: string | null
@@ -272,7 +274,7 @@ export interface PayrollPerformanceExport {
     code: string
     name: string
     salesAmount: number
-    /** 当月首次整单付清订单的台呢数量，按订单原单位分别汇总。 */
+    /** 业绩所属月份内结清订单的台呢数量，按订单原单位分别汇总。 */
     quantities: { unitCode: string; quantity: number }[]
   }[]
   salesAmount: number

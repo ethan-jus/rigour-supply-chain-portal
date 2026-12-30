@@ -29,6 +29,7 @@
       </div>
       <div class="heading-actions">
         <el-button v-if="canReview" @click="reviewOpen = true">例外核实</el-button>
+        <SourceLookup v-if="pilot?.linked || pilot?.enabled" @select="openDetail" />
         <el-button v-if="canPreview" @click="previewOpen = true">门店匹配预览</el-button>
         <el-button v-if="overview" :loading="checking" @click="openWecom">{{ overview === 'directory' ? '企微客户' : '企微私域' }}</el-button>
         <el-radio-group
@@ -877,7 +878,10 @@
             </div>
             <div>
               <dt>最近有效订单</dt>
-              <dd>{{ dateTime(selected.lastOrderAt) }}</dd>
+              <dd>
+                <StoreLinkedOrders v-if="showLinkedOrders" :key="selected.id" :store-id="selected.id" />
+                <template v-else>{{ dateTime(selected.lastOrderAt) }}</template>
+              </dd>
             </div>
           </dl>
           <p
@@ -985,10 +989,11 @@
               <el-tab-pane label="资料变更" name="audit" />
             </template>
           </template>
-          <el-tab-pane v-if="sourcesReady" label="来源信息" name="sources">
+          <el-tab-pane v-if="sourceData" label="来源信息" name="sources">
             <p>本系统门店主档 · {{ selected.name }}</p>
             <p>建档来源 <StoreSourceBadge :source="selected.creationSource" /></p>
             <p class="muted">建档来源记录首次入库方式，后续认领、转移或修改定位不会改变此标识。</p>
+            <StoreSourceList :data="sourceData" />
           </el-tab-pane>
         </el-tabs>
         <template v-if="can('crm:store:history-read')">
@@ -1138,7 +1143,7 @@
     <ReviewCards v-if="reviewOpen" :employee-bound="!!context?.employeeId" auto-open :view="effectiveView === 'TEAM' ? 'TEAM' : effectiveView === 'MINE' ? 'MINE' : 'ALL'" />
   </el-dialog>
   <el-dialog v-if="canPreview && context" v-model="previewOpen" title="订货宝 · 门店匹配预览" width="min(1120px, 96vw)" destroy-on-close>
-    <StoreMatchPreview v-if="previewOpen" :employee-bound="!!context.employeeId" :areas="context.areas" />
+    <StoreMatchPreview v-if="previewOpen" :employee-bound="!!context.employeeId" :areas="context.areas" :pilot="pilot" />
   </el-dialog>
   <el-dialog v-if="overview === 'legacy'" v-model="wecomOpen" :title="view === 'MINE' ? '我的企微客户' : '企微私域概览'" width="1000px" destroy-on-close><CrmWecomOverview v-if="wecomOpen" :employee-bound="!!context?.employeeId" :view="view === 'MINE' ? 'MINE' : 'ALL'" /></el-dialog>
   <el-dialog v-model="poolPolicyOpen" title="客户保护规则" width="900px" destroy-on-close :close-on-click-modal="false"><CrmPoolPolicyEditor /></el-dialog>
@@ -1192,6 +1197,10 @@ import CrmStoreEditor from './CrmStoreEditor.vue'
 import CrmStoreContacts from './CrmStoreContacts.vue'
 import ReviewCards from './ReviewCards.vue'
 import StoreMatchPreview from './StoreMatchPreview.vue'
+import SourceLookup from './SourceLookup.vue'
+import StoreSourceList from './StoreSourceList.vue'
+import StoreLinkedOrders from './StoreLinkedOrders.vue'
+import { sourceLinks, type Pilot, type StoreSources } from '@/api/core/crm-source-link'
 import CrmWecomOverview from './CrmWecomOverview.vue'
 import type { ContactView } from '@/api/core/crm-store-contacts'
 import CrmStoreIntake from './CrmStoreIntake.vue'
@@ -1797,7 +1806,7 @@ function clearStoreDetail() {
   detailRequest?.abort()
   historyRequest?.abort()
   profile.value = undefined
-  sourcesReady.value = false
+  sourceData.value = null
   historyError.value = ''
   detailGeneration++
   selected.value = null
@@ -1914,7 +1923,27 @@ const selected = ref<StoreRow | null>(null),
 const integrated = import.meta.env.VITE_CRM_STORE_DETAIL_ENABLED === 'true'
 const sourcesEnabled = import.meta.env.VITE_CRM_STORE_SOURCES_ENABLED === 'true'
 const profile = ref<StoreProfile>()
-const sourcesReady = ref(false)
+const sourceData = ref<StoreSources | null>(null)
+const pilot = ref<Pilot>()
+const canFindSource = computed(() => integrated && sourcesEnabled && effectiveView.value === 'ALL' &&
+  !!auth.user && access.context?.mode === 'ACTIVE' && !!context.value?.areas.length &&
+  ['crm:store:library-read','crm:store:source-read'].every(p => can(p) && access.can(p)))
+watch([canFindSource, context, () => authorizationKey(auth.user, access.context)], async (_, __, cleanup) => {
+  pilot.value = undefined
+  if (!canFindSource.value) return
+  let alive = true
+  cleanup(() => { alive = false })
+  try {
+    const result = await sourceLinks.capabilities()
+    if (alive && (result.linked || result.enabled)) pilot.value = result
+  } catch { /* Older CRM versions have no pilot. Keep the existing library available. */ }
+}, { flush: 'sync', immediate: true })
+const showLinkedOrders = computed(() => !!selected.value && !!auth.user && detailOpen.value &&
+  effectiveView.value === 'ALL' && sourceData.value?.status === 'CONNECTED' &&
+  sourceData.value.storeId === selected.value.id && access.context?.mode === 'ACTIVE' &&
+  ['crm:store:library-read', 'crm:store:source-read', 'order:register-orders:read']
+    .every(permission => can(permission) && access.can(permission)) &&
+  !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.order.sales-orders', '/supply-chain/order/sales-orders'))
 const historyTab = ref('visits')
 const historyError = ref('')
 const limited = computed(() => ['PUBLIC','COOPERATED'].includes(effectiveView.value))
@@ -2023,7 +2052,9 @@ async function openDetail(row: StoreRow | string) {
           .every(action => can(action) && access.can(action))) {
         try {
           const data = await crmStoreApi.sources(id, request.signal)
-          if (alive()) sourcesReady.value = data.storeId === id && data.status === 'NOT_CONNECTED'
+          if (alive() && data.storeId === id && ['CONNECTED','NOT_CONNECTED','CONFIRMED_EMPTY'].includes(data.status)) {
+            sourceData.value = data
+          }
         } catch (e) {
           if (alive() && (e as { response?: {status: number} }).response?.status !== 403) toast.warning('来源信息读取失败')
         }

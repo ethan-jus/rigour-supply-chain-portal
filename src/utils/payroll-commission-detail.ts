@@ -22,7 +22,7 @@ export const commissionDiagnosticFields = [
   { key: 'departmentId', label: '规则匹配部门 ID' },
   { key: 'departmentSource', label: '部门取值依据' },
   { key: 'orderDate', label: '订单日期' },
-  { key: 'fullyPaidDate', label: '整单付清日期' },
+  { key: 'fullyPaidDate', label: '整单结清日期' },
   { key: 'ruleDate', label: '提成标准取值日期' },
   { key: 'ruleVersion', label: '提成规则版本' },
   { key: 'ruleVersionId', label: '提成规则版本 ID' },

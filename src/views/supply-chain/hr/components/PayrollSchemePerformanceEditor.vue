@@ -108,7 +108,7 @@
       <p class="field-hint">
         比例用于拆分当月档位的绩效基数。打卡与有效拜访按考核日扣减，以该项额度为限。有效拜访按同一客户同日去重，可计入打卡目标。
         回款目标按入职自然月阶段匹配，人工核定目标优先。入职首月如需按天折算，计算至月末。后续月份采用整月目标，离职当月也按此口径。
-        回款按当月整单付清订单基数统计，达标最高按 100% 发放。升档采用该档位的底薪和绩效基数。
+        {{ payrollSettlementRule }}回款达标绩效最高按 100% 发放。升档采用该档位的底薪和绩效基数。
       </p>
     </template>
     <template v-if="form.performanceMode === 'MANAGER'">
@@ -195,8 +195,8 @@
           <p class="field-hint">
             {{
               legacyManager
-                ? '历史规则：目标和实际值按本版本保存的配置核算，来源以本行选项为准；不自动改用城市月度指标或全部有效到账。'
-                : '目标读取所辖城市同月指标，按任期和保护期归集；明细保留各城市目标与修订依据。实际值按所选来源计算，门店数及品牌销售额可由HR核定并填写依据；回款额使用实际到账口径。'
+                ? '历史规则的目标和实际值来源以本版本保存的配置为准。已确认工资保留原核算依据。'
+                : '目标取所辖城市同月指标，考虑任期和保护期。自动统计的回款额、销售总额按业绩所属月份汇总，同一订单只计一次。人工核定指标由 HR 填写依据。'
             }}
           </p>
           <el-form-item label="权重（%）"
@@ -231,6 +231,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
+import { payrollSettlementRule } from '@/utils/payroll-settlement'
 import {
   performanceModeOptions,
   checkinCountOptions,

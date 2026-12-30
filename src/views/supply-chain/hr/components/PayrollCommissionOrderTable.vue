@@ -29,24 +29,24 @@
       :formatter="displayCell"
     />
     <el-table-column prop="trace.orderDate" label="订单日期" width="115" :formatter="displayCell" />
-    <el-table-column
-      prop="trace.fullyPaidDate"
-      label="整单付清日期"
-      width="120"
-      :formatter="displayCell"
-    />
+    <el-table-column label="结清日期" width="120">
+      <template #default="{ row }">{{ commissionSettlementDate(row.trace) || '—' }}</template>
+    </el-table-column>
+    <el-table-column label="业绩所属月份" width="124">
+      <template #default="{ row }">{{ payrollPerformanceMonth(commissionSettlementDate(row.trace)) }}</template>
+    </el-table-column>
     <el-table-column label="提成角色" width="110"
       ><template #default="{ row }">{{
         commissionRole(row.recipientRoleCode)
       }}</template></el-table-column
     >
-    <el-table-column
-      prop="sourceEmployeeCode"
-      label="销售员工编号"
-      width="165"
-      :formatter="displayCell"
-    />
-    <el-table-column label="已付清商品数量" width="100" align="right"
+    <el-table-column label="原销售员工编号" width="165">
+      <template #default="{ row }">{{ row.trace?.diagnostic?.originalSellerCode || row.sourceEmployeeCode || '—' }}</template>
+    </el-table-column>
+    <el-table-column label="结清回款人编号" width="165">
+      <template #default="{ row }">{{ row.trace?.diagnostic?.closingPayerCode || '—' }}</template>
+    </el-table-column>
+    <el-table-column label="已结清商品数量" width="100" align="right"
       ><template #default="{ row }">{{ row.quantity }}</template></el-table-column
     >
     <el-table-column label="商品单位" width="100"
@@ -121,10 +121,11 @@
         <el-descriptions-item label="累计退款（元）">{{
           payrollMoney(selected.trace?.settlement?.refundedAmount)
         }}</el-descriptions-item>
-        <el-descriptions-item label="首次整单付清日期">{{
-          selected.trace?.fullyPaidDate ||
-          selected.trace?.diagnostic?.fullyPaidDate ||
-          (selected.trace?.diagnostic ? '待核对' : '尚未付清')
+        <el-descriptions-item label="结清日期">{{
+          commissionSettlementDate(selected.trace) || '待核对'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="业绩所属月份">{{
+          payrollPerformanceMonth(commissionSettlementDate(selected.trace))
         }}</el-descriptions-item>
       </el-descriptions>
       <template v-if="diagnosticRows.length">
@@ -166,6 +167,7 @@ import type { PayrollDetail } from '@/api/core/payroll'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 
 import { loadPayrollProductUnits, payrollUnitName } from '@/utils/payroll-dictionaries'
+import { payrollPerformanceMonth, commissionSettlementDate } from '@/utils/payroll-settlement'
 defineProps<{ lines: PayrollDetail[] }>()
 const selected = ref<PayrollDetail | null>(null)
 const diagnosticRows = computed(() =>

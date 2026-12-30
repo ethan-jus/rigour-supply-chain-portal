@@ -3,7 +3,7 @@
     <div class="page-heading">
       <div class="list-heading-title">
         <SupplyPageTitle>月度薪酬</SupplyPageTitle>
-        <SupplyPageHelp>选择月份和人员，按当月生效的档案与规则计算工资。</SupplyPageHelp>
+        <SupplyPageHelp>{{ payrollSettlementRule }}未结清订单暂不计入，已确认、已发放工资保留原快照。</SupplyPageHelp>
       </div>
     </div>
     <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" />
@@ -130,7 +130,7 @@
             v-if="can('hr:payroll:calculate')"
             :loading="reviewExporting"
             :disabled="loading || saving || batchBusy || exporting || reviewExporting"
-            title="按现行付清日规则试算缺少历史政策的销售订单，仅导出差异，不保存工资"
+            title="按业绩所属月份试算销售提成。缺少历史政策的订单按现行结清日规则核对，仅导出差异，不保存工资。"
             @click="exportReport('commission')"
             >提成试算差异</el-button
           >
@@ -701,7 +701,7 @@
             <el-empty v-else description="当前快照没有具体原因，请重新核算获取最新结果" />
           </el-tab-pane>
           <el-tab-pane
-            v-if="detail.calculation.performanceDetail || detail.calculation.scheme"
+            v-if="detail.calculation.performanceDetail || detail.calculation.scheme || collectionEvidence.length"
             label="绩效明细"
             name="performance"
           >
@@ -744,23 +744,38 @@
                   }}</template></el-table-column
                 ></el-table
               >
-              <h3>当月回款依据</h3>
-              <el-table :data="detail.calculation.performanceDetail.sources" border max-height="360"
+            </template>
+            <template v-if="detail.calculation.performanceDetail || collectionEvidence.length">
+              <h3>当月个人回款依据</h3>
+              <p class="field-hint">
+                {{ ['CONFIRMED', 'PAID'].includes(detail.statusCode)
+                  ? '以下回款人和金额取自已确认的工资快照。'
+                  : '整单回款归首次整单结清时的最后一位有效回款人。所列回款单到账日仅用于核对凭据。' }}
+              </p>
+              <el-table :data="collectionEvidence" border max-height="360"
                 ><el-table-column
                   prop="orderNo"
                   label="订单号"
                   min-width="180"
                   :formatter="displayCell"
-                /><el-table-column
+                />
+                <el-table-column label="业绩所属月份" min-width="124">
+                  <template #default="{ row }">{{ row.kind === 'FULLY_PAID' ? payrollPerformanceMonth(row.date) : '—' }}</template>
+                </el-table-column>
+                <el-table-column
                   prop="date"
-                  label="依据日期"
+                  :label="collectionEvidence.every((row) => row.kind === 'FULLY_PAID') ? '结清日期' : '依据日期'"
+                  min-width="116"
                   :formatter="displayCell"
                 />
-                <template
-                  v-if="detail.calculation.performanceDetail.sources?.some(
-                    (source) => source.settlementPaymentNo || source.paymentOwnerCode
-                  )"
-                >
+                <el-table-column
+                  v-if="collectionEvidence.some((row) => row.actualCashDate)"
+                  prop="actualCashDate"
+                  label="所列回款单到账日"
+                  min-width="168"
+                  :formatter="displayCell"
+                />
+                <template v-if="collectionEvidence.some(hasSettlementEvidence)">
                   <el-table-column label="结清方式" min-width="162">
                     <template #default="{ row }">{{ row.settlementMethod || '历史未记录' }}</template>
                   </el-table-column>
@@ -1051,6 +1066,12 @@ import {
 } from '@/api/core/payroll'
 
 import { payrollUnitName } from '@/utils/payroll-dictionaries'
+import {
+  hasSettlementEvidence,
+  payrollCollectionEvidence,
+  payrollPerformanceMonth,
+  payrollSettlementRule,
+} from '@/utils/payroll-settlement'
 import { exportPayrollRecords, exportPayrollDetails } from '@/utils/payroll-detail-export'
 import { exportCommissionReviewWorkbook } from '@/utils/payroll-commission-review-export'
 import { matchPayrollReport, retryPayrollReportRead } from '@/utils/payroll-report-batch'
@@ -1273,6 +1294,9 @@ const detailVisible = ref(false),
   history = ref<CostAudit[]>([]),
   historyLoading = ref(false),
   historyError = ref('')
+const collectionEvidence = computed(() =>
+  detail.value ? payrollCollectionEvidence(detail.value.calculation) : [],
+)
 let loadVersion = 0
 let loadController: AbortController | undefined
 let detailLoadVersion = 0

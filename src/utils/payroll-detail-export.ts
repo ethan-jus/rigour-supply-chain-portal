@@ -21,6 +21,12 @@ import { payrollSalaryItems } from '@/utils/payroll-salary-items'
 import { loadPayrollProductUnits, payrollUnitName } from '@/utils/payroll-dictionaries'
 import { appendPayrollPaymentEvidence } from '@/utils/payroll-payment-export'
 import { businessDateTime } from '@/utils/business-date'
+import {
+  commissionSettlementDate,
+  payrollCollectionEvidence,
+  payrollPerformanceMonth,
+  payrollSettlementRule,
+} from './payroll-settlement'
 
 function exportReviewIssues(row: PayrollRecord): string[] {
   const issues = [...row.calculation.issues]
@@ -94,7 +100,8 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
     })
     page.views = [{ state: 'frozen', ySplit: 1 }]
     page.columns.forEach((column, index) => {
-      column.width = [...headers, ...columns][index] === '核对说明' ? 64 : 22
+      const label = [...headers, ...columns][index]
+      column.width = label === '核对说明' ? 64 : label === '所列回款单到账日' ? 26 : 22
     })
     page.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' }
     page.autoFilter = {
@@ -187,7 +194,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
       '标准',
       '标准单位',
       '方法',
-      '付清日期',
+      '结清日期',
       '计提金额（元）',
       '本期发放（元）',
       '规则',
@@ -202,6 +209,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
       '回款依据截止日期',
       ...snapshotDiagnosticFields.map(({ label }) => label),
       ...(snapshotOrderTimes ? [commissionOrderTimeField.label] : []),
+      '业绩所属月份',
     ],
     records.flatMap((row) =>
       row.calculation.details.map((d) => [
@@ -217,7 +225,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
         d.trace?.rate,
         d.trace?.method === 'PERCENT' ? '%' : `元/${payrollUnitName(d.unitCode)}`,
         payrollOptionLabel(d.trace?.method, commissionMethodOptions),
-        d.trace?.fullyPaidDate ?? d.trace?.diagnostic?.fullyPaidDate,
+        commissionSettlementDate(d.trace),
         d.accrued,
         d.released,
         d.ruleName,
@@ -236,6 +244,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
         ...(snapshotOrderTimes
           ? [commissionDiagnosticValue(d.trace?.diagnostic, commissionOrderTimeField.key)]
           : []),
+        payrollPerformanceMonth(commissionSettlementDate(d.trace)),
       ]),
     ),
   )
@@ -386,7 +395,7 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
       '打卡与有效拜访绩效（折算前）（元）',
       '回款达标绩效额度（元）',
       '回款目标（元）',
-      '整单付清业绩（元）',
+      '整单结清业绩（元）',
       '回款达标绩效（折算前）（元）',
       '核定应打卡次数',
       '核定实打卡次数',
@@ -423,9 +432,9 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
   )
   sheet(
     '结清业绩明细',
-    ['订单号', '结清日期', '结清方式', '结清业绩（元）', '回款人', '结清回款单', '关联退货单', '已核销红冲单', '关联退款单'],
+    ['订单号', '结清日期', '结清方式', '结清业绩（元）', '个人回款归属人', '结清回款单', '关联退货单', '已核销红冲单', '关联退款单', '业绩所属月份', '所列回款单到账日'],
     records.flatMap((row) =>
-      (row.calculation.settledOrders ?? row.calculation.performanceDetail?.sources ?? [])
+      payrollCollectionEvidence(row.calculation)
         .filter((source) => source.kind === 'FULLY_PAID')
         .map((source) => [
           ...identity(row),
@@ -438,9 +447,13 @@ export async function buildPayrollWorkbook(savedRecords: PayrollRecord[], perfor
           source.returnNos,
           source.reversalNos,
           source.refundNos,
+          payrollPerformanceMonth(source.date),
+          source.actualCashDate ?? '—',
         ]),
     ),
   )
+  workbook.getWorksheet('结清业绩明细')!.getCell('H1').note =
+    payrollSettlementRule + '已确认、已发放工资按原快照列示。'
   sheet(
     '每日过程明细',
     ['日期', '打卡', '有效拜访', '缺卡', '缺拜访', '原始扣减（封顶前）（元）', '核算状态'],

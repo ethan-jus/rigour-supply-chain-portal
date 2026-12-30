@@ -98,9 +98,9 @@ describe('项目业绩汇总主表', () => {
     expect(page.getCell('B2').value).toBe('薪酬费用归属')
     expect(page.getCell('J2').value).toBe('过程绩效扣款')
     expect(page.getCell('K2').value).toBe('回款绩效扣款')
-    expect(page.getCell('R3').value).toBe('A300/500B\n付清数量（按单位）')
-    expect(page.getCell('S3').value).toBe('A600/700/800\n付清数量（按单位）')
-    expect(page.getCell('T3').value).toBe('澳洋斯诺克\n付清数量（按单位）')
+    expect(page.getCell('R3').value).toBe('A300/500B\n结清数量（按单位）')
+    expect(page.getCell('S3').value).toBe('A600/700/800\n结清数量（按单位）')
+    expect(page.getCell('T3').value).toBe('澳洋斯诺克\n结清数量（按单位）')
     expect(page.getCell('D4').value).toBe(22)
     expect(page.getCell('E4').value).toBe(21)
     expect(page.getCell('J4').value).toBe(120)
@@ -130,29 +130,46 @@ describe('项目业绩汇总主表', () => {
     expect(restored.worksheets[0]!.getCell('Z4').numFmt).toBe('0.00%')
     expect(restored.worksheets[0]!.getCell('J4').value).toBe(120)
     expect(restored.worksheets[0]!.getCell('K4').value).toBe(35)
-    expect(restored.worksheets[0]!.getCell('M3').value).toBe('付清回款额')
-    expect(restored.worksheets[0]!.getCell('Y3').value).toBe('整单付清业绩')
+    expect(restored.worksheets[0]!.getCell('M3').value).toBe('结清回款额')
+    expect(restored.worksheets[0]!.getCell('Y3').value).toBe('整单结清业绩')
+    const notes = restored.getWorksheet('品类业绩明细')!.getSheetValues().flat().join(' ')
+    expect(notes).toContain('按订单结清时间（北京时间）确定')
+    expect(notes).toContain('销售额单独列示，按业绩所属月份计入订单原销售名下')
+    expect(notes).toContain('即使工资已锁定，销售列也查询当前订单的结清业绩')
+    expect(notes).toContain('个人提成、回款和订单相关绩效按业绩所属月份核算')
+    expect(notes).toContain('全部归首次整单结清时的最后一位有效回款人，前序回款人不分摊')
+    expect(notes).not.toContain('按已核销贡献分摊')
+    expect(notes).toContain('已确认、已发放工资的回款沿用原核算快照')
+    expect(notes).toContain('本表销售额、回款额列示个人金额')
+    expect(notes).toContain('城市总和见习城市总的管辖指标见“业绩指标依据”')
+    expect(notes).not.toContain('按下单月')
   })
 
-  it('Excel 将下单销售与结清回款和销售提成按各自员工写入', async () => {
+  it('同单原销售单列销售额，前序回款人不计业绩，结清回款人取得整单回款和个人提成', async () => {
     const seller = { ...record, employeeName: '订单销售' }
     const payer = { ...record, id: 'P2', employeeCode: 'E2', employeeName: '结清回款人' }
+    const earlier = { ...record, id: 'P3', employeeCode: 'E3', employeeName: '前序回款人' }
     const noodle = { code: 'NOODLES', name: '方便面' }
     const book = new Workbook()
-    appendPayrollPerformance(book, [seller, payer], [report({
+    appendPayrollPerformance(book, [seller, payer, earlier], [report({
       employeeName: seller.employeeName, salesAmount: 936, collectionAmount: 0, commission: 0,
       categories: [{ ...noodle, salesAmount: 936, collectionAmount: 0, commission: 0 }],
     }), report({
       payrollId: payer.id, employeeCode: payer.employeeCode, employeeName: payer.employeeName,
       salesAmount: 0, collectionAmount: 936, commission: 37.44,
       categories: [{ ...noodle, salesAmount: 0, collectionAmount: 936, commission: 37.44 }],
+    }), report({
+      payrollId: earlier.id, employeeCode: earlier.employeeCode, employeeName: earlier.employeeName,
+      salesAmount: 0, collectionAmount: 0, commission: 0,
+      categories: [{ ...noodle, salesAmount: 0, collectionAmount: 0, commission: 0 }],
     })])
     const restored = new Workbook()
     await restored.xlsx.load(await book.xlsx.writeBuffer())
     const data = restored.getWorksheet('项目业绩汇总')!
-    const values = new Map([4, 5].map((row) => [data.getCell(`C${row}`).value,
+    const values = new Map([4, 5, 6].map((row) => [data.getCell(`C${row}`).value,
       ['L', 'M', 'N', 'Y'].map((column) => data.getCell(`${column}${row}`).value)]))
     expect(values.get(seller.employeeName)).toEqual([936, 0, 0, 0])
+    expect(values.get(earlier.employeeName)).toEqual([0, 0, 0, 0])
     expect(values.get(payer.employeeName)).toEqual([0, 936, 37.44, 936])
   })
   it('两种扣款独立展示，区分旧快照缺值和实际零元', () => {
@@ -212,18 +229,19 @@ describe('项目业绩汇总主表', () => {
     expect(values(2)).toEqual(['-', '销售总额', '员工月度汇总', 500, '-', 2000, '-'])
     expect(values(3)).toEqual(['-', '整单付清业绩', '员工月度汇总', 400, '-', 1000, '-'])
     expect(values(4)).toEqual(['金华市', '销售总额', '订单城市明细', '-', 200, '-', '-'])
-    expect(values(5)).toEqual(['金华市', '整单付清业绩', '订单城市明细', '-', 310, '-', '-'])
+    expect(values(5)).toEqual(['金华市', '整单结清业绩', '订单城市明细', '-', 310, '-', '-'])
     expect(values(6)).toEqual(['宁波市', '销售总额', '订单城市明细', '-', 300, '-', '-'])
-    expect(values(7)).toEqual(['宁波市', '整单付清业绩', '订单城市明细', '-', 190, '-', '-'])
+    expect(values(7)).toEqual(['宁波市', '整单结清业绩', '订单城市明细', '-', 190, '-', '-'])
     expect(values(8)).toEqual(['城市待核对', '销售总额', '订单城市明细', '-', 0, '-', '-'])
-    expect(values(9)).toEqual(['城市待核对', '整单付清业绩', '订单城市明细', '-', '-', '-', '-'])
+    expect(values(9)).toEqual(['城市待核对', '整单结清业绩', '订单城市明细', '-', '-', '-', '-'])
     expect(evidence.getCell('K3').value).toBe('工资快照')
-    expect(evidence.getCell('K5').value).toContain('首次整单付清')
+    expect(evidence.getCell('K4').value).toContain('业绩所属月份')
+    expect(evidence.getCell('K5').value).toContain('业绩所属月份')
     expect(evidence.autoFilter).toBe('A1:K9')
   })
-  it('城市总指标保留管辖汇总与核定依据，不以个人订单充当管辖业绩', () => {
+  it.each(['CITY_MANAGER', 'TRAINEE_MANAGER', 'TRAINEE_CITY_MANAGER'])('%s 保留管辖汇总与核定依据，不以个人订单充当管辖业绩', (role) => {
     const data = report({
-      role: 'CITY_MANAGER',
+      role,
       metrics: [
         { code: 'SALES_AMOUNT', name: '销售总额', actual: 120_000, target: 150_000, weight: 60, evidence: '两地管辖任期汇总' },
       ],
@@ -253,7 +271,7 @@ describe('项目业绩汇总主表', () => {
     expect(book.getWorksheet('城市业绩汇总')!.getCell('I3').value).toBe('-')
     const missing = report()
     delete (missing.clothSales[0] as Partial<PayrollPerformanceExport['clothSales'][number]>).quantities
-    expect(() => appendPayrollPerformance(new Workbook(), [record], [missing])).toThrow('按单位付清数量')
+    expect(() => appendPayrollPerformance(new Workbook(), [record], [missing])).toThrow('按单位结清数量')
   })
   it('待核回款不以零金额或零完成率导出', () => {
     const book = new Workbook()

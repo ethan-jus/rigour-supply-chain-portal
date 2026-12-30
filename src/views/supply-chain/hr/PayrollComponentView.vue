@@ -1067,7 +1067,7 @@ function standardSummary(row: PayrollComponentVersionView) {
         d.performance.manager?.calculationMode !== 'ACTUAL_COMPLETION',
       ),
     )
-  if (d.commission) return `${d.commission.rules.length} 条商品标准 · 整单付清后计提`
+  if (d.commission) return `${d.commission.rules.length} 条商品标准 · 按业绩所属月份计提`
   return '部门工作日历与跨日归属'
 }
 const grades = ref<PayrollGradeBand[]>([])
