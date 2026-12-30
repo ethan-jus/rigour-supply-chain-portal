@@ -28,6 +28,13 @@ export interface FieldPunch {
   photoRequired?: boolean | null
   hasPhoto?: boolean
 }
+export interface FieldPunchAddress {
+  key: string
+  address: string | null
+  status: string
+  source?: 'STORE_NEARBY' | 'HISTORY' | 'AMAP' | null
+  distanceMeters?: number | null
+}
 export interface FieldTrack {
   heartbeat?: { observedAt: string; receivedAt: string; sampledAt: string | null; pendingPoints: number | null } | null
   heartbeatOverdue?: boolean
@@ -45,7 +52,7 @@ export function fieldworkTrack(profile: string, date: string, signal?: AbortSign
   return apiClient.get(`/sales/management/profiles/${encodeURIComponent(profile)}/track`, { params: { date }, signal, errorFeedback: 'inline', cacheBypass: true }) as Promise<FieldTrack>
 }
 export function punchAddresses(profile: string, date: string, signal: AbortSignal) {
-  return apiClient.get<{ key: string; address: string; status: string }[]>(`/sales/management/profiles/${encodeURIComponent(profile)}/punch-addresses`,
+  return apiClient.get<FieldPunchAddress[]>(`/sales/management/profiles/${encodeURIComponent(profile)}/punch-addresses`,
     { params: { date }, signal, errorFeedback: 'inline' })
 }
 export function punchPhotoBlob(profile: string, punchId: string, signal: AbortSignal) {

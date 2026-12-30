@@ -224,7 +224,8 @@
               :label="person.employeeName + '的' + event.title + '照片'" />
             <div>
               <button v-if="event.position" type="button" class="day-link punch-location" @click="selectEvent(event)">
-                {{ event.address || event.position.map(n => n.toFixed(5)).join('，') }}
+                <span v-if="event.address" class="punch-address">{{ event.address }}</span>
+                {{ event.position.map(n => n.toFixed(5)).join('，') }}
                 <span v-if="event.punch.accuracyMeters != null"> · 精度约 {{ Math.round(event.punch.accuracyMeters) }} 米</span>
               </button>
               <small v-else>未取得打卡位置</small>
@@ -409,6 +410,7 @@ import {
   fieldworkTrack,
   punchAddresses,
   type FieldPunch,
+  type FieldPunchAddress,
   type FieldPersonDay,
   type FieldTrack,
   type TrackPoint,
@@ -488,6 +490,17 @@ function updateCase(item: FieldworkCase) {
 }
 type Coord = [number, number]
 const addresses = ref(new Map<string, string>())
+const addressSources = { STORE_NEARBY: '门店参考', HISTORY: '历史打卡地址', AMAP: '高德解析' }
+function punchAddressLabels(rows: FieldPunchAddress[]) {
+  const labels = new Map<string, string>()
+  for (const row of rows) {
+    const address = row.address?.trim()
+    if (row.status !== 'RESOLVED' || !address) continue
+    const label = row.source && addressSources[row.source]
+    labels.set(row.key, label ? `${label} · ${address}` : address)
+  }
+  return labels
+}
 const punchDateFormat = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 function punchTime(value: string | null) { return value && Number.isFinite(Date.parse(value)) ? punchDateFormat.format(new Date(value)) : '—' }
 interface DisplayEvent {
@@ -525,17 +538,19 @@ const mileageSummary = computed(() => {
   return fieldDistance(storeSegments.value.reduce((sum, s) => sum + s.straightDistanceMeters!, 0), true)
 })
 const events = computed<DisplayEvent[]>(() => {
-  const data = track.value,
-    positions = new Map<string, Coord | null>()
-  const punches = new Map<string, FieldPunch>()
+  const data = track.value
+  const punches = new Map<string, Pick<DisplayEvent, 'position' | 'punch' | 'address'>>()
   data?.punches.forEach(p => {
     const legacyKey = p.eventType + '@' + String(Date.parse(p.serverReceivedAt))
-    for (const key of p.punchId ? [p.punchId, legacyKey] : [legacyKey]) {
-      positions.set(key, coord(p.longitude, p.latitude))
-      punches.set(key, p)
+    const evidence = {
+      position: coord(p.longitude, p.latitude),
+      punch: p,
+      address: addresses.value.get(p.punchId || legacyKey),
     }
+    if (p.punchId) punches.set(p.punchId, evidence)
+    punches.set(legacyKey, evidence)
   })
-  data?.visits.forEach((v) => positions.set(v.visitId, coord(v.longitude, v.latitude)))
+  const visitPositions = new Map(data?.visits.map(v => [v.visitId, coord(v.longitude, v.latitude)]))
   const origins = new Map(
     data?.segments.filter((s) => s.fromSequence > 0).map((s) => [
       s.toVisitId,
@@ -564,9 +579,9 @@ const events = computed<DisplayEvent[]>(() => {
           : !data ? (loading.value ? '读取中' : '暂无数据') : '门店坐标不足',
         subtitle: e.tail,
         reason: e.visit && e.visit.assessment !== 'VALID' ? visitAssessmentReason(e.visit) : '',
-        position: positions.get(e.id) ?? null,
-        punch: punches.get(e.id),
-        address: addresses.value.get(punches.get(e.id)?.punchId || e.id),
+        ...(e.kind === 'punch'
+          ? punches.get(e.id) ?? { position: null }
+          : { position: visitPositions.get(e.id) ?? null }),
       }))
     : []
 })
@@ -953,7 +968,7 @@ async function load() {
     track.value = r
     if (events.value.some(event => event.punch?.punchId && event.position)) {
       void punchAddresses(props.person.salesProfileId, props.date, signal).then(rows => {
-        if (id === request) addresses.value = new Map(rows.filter(row => row.status === 'RESOLVED').map(row => [row.key, row.address]))
+        if (id === request) addresses.value = punchAddressLabels(rows)
       }).catch(() => { /* The recorded coordinates remain available when address lookup fails. */ })
     }
     await nextTick()
@@ -1613,7 +1628,8 @@ onBeforeUnmount(() => {
 }
 .punch-evidence { display: flex; gap: 10px; align-items: center; padding: 0 12px 10px; }
 .punch-evidence small { display: block; color: var(--el-text-color-secondary); font-size: 12px; }
-.punch-location { text-align: left; white-space: normal; }
+.punch-location { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.punch-address { display: block; color: var(--map-muted); font-weight: 400; }
 .workbench-day .punch-row:not(.leg) {
   grid-template-columns: 26px auto 1fr;
   min-height: 40px;

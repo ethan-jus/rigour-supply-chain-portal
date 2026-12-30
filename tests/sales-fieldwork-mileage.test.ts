@@ -100,7 +100,8 @@ it('pairs each receipt with its own photo, address and both clocks, including ol
   await flushPromises()
   const evidence = page.findAll('.punch-evidence')
   expect(evidence).toHaveLength(2)
-  expect(evidence[0].text()).toContain('西门现场')
+  expect(evidence[0].get('.punch-address').text()).toBe('西门现场')
+  expect(evidence[0].text()).toContain('116.40000，39.90000')
   expect(evidence[0].text()).toContain('精度约 7 米')
   expect(evidence[0].text()).toContain('09:02:03')
   expect(evidence[0].text()).toContain('09:03:04')
@@ -110,6 +111,70 @@ it('pairs each receipt with its own photo, address and both clocks, including ol
   expect(photos).toHaveLength(1)
   expect(photos[0].props('source')).toEqual({profileId:employee.salesProfileId,punchId:'in-photo'})
   page.unmount()
+})
+
+it('门店只作位置参考，保留实测打卡坐标和精度，点击仍定位打卡点', async () => {
+  mapFixture.enabled = true
+  get.mockClear()
+  const punch = { ...track.punches[0], punchId: track.visits[0].visitId, accuracyMeters: 8 }
+  const address = '验收第一家门店附近，距门店约 12 米'
+  get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/track')) return { ...track, punches: [punch] }
+    if (url.endsWith('/punch-addresses')) return [
+      { status: 'RESOLVED', key: punch.punchId, source: 'STORE_NEARBY', address, distanceMeters: 12 },
+    ]
+    return []
+  })
+  const page = mount(SalesFieldworkDay, { shallow: true, props: {
+    person: { ...employee, checkedInAt: employee.punches[0].at, checkedOutAt: null },
+    daily: employee, date: '2026-12-02', workbench: true,
+  } })
+  try {
+    await flushPromises()
+    expect(page.findAll('.punch-evidence')).toHaveLength(1)
+    const location = page.get('.punch-location')
+    expect(location.get('.punch-address').text()).toBe('门店参考 · ' + address)
+    expect(location.text().replace(/\s+/g, ' ')).toContain('116.39900，39.89900 · 精度约 8 米')
+    await location.trigger('click')
+    expect(mapFixture.center).toHaveBeenLastCalledWith(16, [punch.longitude, punch.latitude])
+    await page.get('[data-event-id="visit-0"]').trigger('click')
+    expect(mapFixture.center).toHaveBeenLastCalledWith(16, [track.visits[0].longitude, track.visits[0].latitude])
+    expect(get.mock.calls.filter(([path]) => path.endsWith('/punch-addresses'))).toHaveLength(1)
+  } finally {
+    page.unmount()
+    mapFixture.enabled = false
+  }
+})
+
+it.each([
+  { source: 'HISTORY', status: 'RESOLVED', address: '西门', expected: '历史打卡地址 · 西门' },
+  { source: 'AMAP', status: 'RESOLVED', address: '东门', expected: '高德解析 · 东门' },
+  { source: 'HISTORY', status: 'RESOLVED', address: '  ', expected: '' },
+  { source: null, status: 'UNAVAILABLE', address: '不可用', expected: '' },
+  { source: null, status: 'NO_LOCATION', address: null, expected: '' },
+])('打卡位置来源和缺失地址降级 %o', async ({ source, status, address, expected }) => {
+  const punch = { ...track.punches[0], punchId: 'p1' }
+  get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/track')) return { ...track, punches: [punch] }
+    if (url.endsWith('/punch-addresses')) return [
+      { key: 'p1', status, source, address },
+      { key: 'p2', status: 'RESOLVED', source: 'STORE_NEARBY', address: '其他打卡的门店' },
+    ]
+    return []
+  })
+  const page = mount(SalesFieldworkDay, { shallow: true, props: {
+    person: { ...employee, checkedInAt: employee.punches[0].at, checkedOutAt: null },
+    daily: employee, date: '2026-12-02', workbench: true,
+  } })
+  try {
+    await flushPromises()
+    const location = page.get('.punch-location')
+    expect(location.text()).toContain('116.39900，39.89900')
+    if (expected) expect(location.get('.punch-address').text()).toBe(expected)
+    else expect(location.find('.punch-address').exists()).toBe(false)
+  } finally {
+    page.unmount()
+  }
 })
 
 it.each([
