@@ -141,6 +141,7 @@ describe('销售薪酬看板整单结清汇总', () => {
     })
     const page = render(SalesPayrollBoard)
     await flushPromises()
+    expect(page.text()).toContain('提成、回款和订单相关绩效按业绩所属月份核算')
     expect(page.findAll('.stat-grid strong').slice(0, 2).map((stat) => stat.text()))
       .toEqual(['200.00', '1'])
     page.unmount()

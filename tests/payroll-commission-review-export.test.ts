@@ -82,6 +82,9 @@ describe('历史提成只读试算导出', () => {
     expect(detail.rowCount).toBe(319)
     expect(orderIssues.rowCount).toBe(2)
     expect(detail.getCell('AA1').value).toBe('下单时间（北京时间）')
+    expect(detail.getCell('AB1').value).toBe('业绩所属月份')
+    expect(detail.getCell('AB2').value).toBe('2026-10')
+    expect(orderIssues.getCell('T2').value).toBe('—')
     for (const [index, line] of lines.entries()) {
       const row = detail.getRow(index + 2)
       expect(row.getCell(6).value).toBe(line.orderNo)

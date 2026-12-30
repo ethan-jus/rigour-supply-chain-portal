@@ -41,7 +41,7 @@ export function payrollSalaryItems(record: PayrollRecord): PayrollSalaryItem[] {
         standard: p.collectionBudget,
         change: difference(p.collectionPay, p.collectionBudget),
         amount: p.collectionPay,
-        basis: `整单付清业绩 ${payrollMoney(p.collections)} / 目标 ${payrollMoney(p.collectionTarget)}；达标封顶，保护期免考`,
+        basis: `整单结清业绩 ${payrollMoney(p.collections)} / 目标 ${payrollMoney(p.collectionTarget)}；达标封顶，保护期免考`,
       },
     )
     const adjustment = difference(c.performance, p.processPay + p.collectionPay)
@@ -109,7 +109,9 @@ export function payrollSalaryItems(record: PayrollRecord): PayrollSalaryItem[] {
     {
       name: '商品提成',
       amount: c.commission,
-      basis: '分类 → 商品规格 → 订单行，分别保留销售 / 城市总受益角色',
+      basis: ['CONFIRMED', 'PAID'].includes(record.statusCode)
+        ? '按已确认的提成明细汇总，保留原核算依据'
+        : '按订单业绩所属月份计提，销售与城市总分别核算',
     },
     {
       name: '补发补扣',

@@ -16,7 +16,7 @@
     </p>
     <p v-else>团队提成按所辖城市配置的比例计入；销售人员自身的提成照常发放。</p>
     <p class="commission-summary__hint">
-      <template v-if="calculation.scheme">未整单付清的订单尚未计提。</template>
+      <template v-if="calculation.scheme">订单结清后按业绩所属月份计提。</template>
       <template v-else
         >待回款提成 {{ costMoney(calculation.heldCommission) }} 元，不计入本期。</template
       >

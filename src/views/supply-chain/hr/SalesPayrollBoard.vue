@@ -36,7 +36,7 @@
       <section class="finance-panel">
         <header>
           <h2>月度核算</h2>
-          <small>按已核销回款首次结清的月份计业绩，多人按实际贡献拆分。待确认款只计到账。已确认工资沿用原快照。</small>
+          <small>提成、回款和订单相关绩效按业绩所属月份核算，以北京时间的结清日为准。多人按已核销贡献分摊，已确认工资沿用原快照。</small>
         </header>
         <el-table :data="rows" row-key="code" @row-click="show">
           <el-table-column label="员工" min-width="115"
@@ -124,12 +124,14 @@
             ><el-table :data="active.orders" empty-text="本月没有结清订单">
               <el-table-column prop="orderNo" label="订单"><template #default="{row}"><router-link v-if="row.orderNo && canOrders" :to="{path:'/supply-chain/order/sales-orders',query:{orderNo:row.orderNo}}">{{row.orderNo}}</router-link><span v-else>{{row.orderNo||'—'}}</span></template></el-table-column><el-table-column
                 prop="settledOn"
-                label="首次结清日"
+                label="结清日期"
+                min-width="116"
               />
+              <el-table-column label="业绩所属月份" min-width="124">
+                <template #default="{ row }">{{ payrollPerformanceMonth(row.settledOn) }}</template>
+              </el-table-column>
               <template
-                v-if="active.basisSource === 'SETTLEMENT_PAYMENT' || active.orders?.some(
-                  (order) => order.settlementPaymentNo || order.paymentOwnerCode
-                )"
+                v-if="active.basisSource === 'SETTLEMENT_PAYMENT' || active.orders?.some(hasSettlementEvidence)"
               >
                 <el-table-column label="结清方式" min-width="162">
                   <template #default="{ row }">{{ row.settlementMethod || '历史未记录' }}</template>
@@ -201,6 +203,7 @@ import {useNavigationStore} from '@/stores/navigation'
 import { useRoute } from 'vue-router'
 import SupplyPageTitle from '@/components/supply/SupplyPageTitle.vue'
 import { businessMonth, businessDateTime } from '@/utils/business-date'
+import { hasSettlementEvidence, payrollPerformanceMonth } from '@/utils/payroll-settlement'
 import { getSalesPayrollBoard, type PayBoardEmployee } from '@/api/core/sales-payroll-board'
 import { toast, feedbackDialog } from '@/utils/feedback'
 import { useAuthStore } from '@/stores/auth'
@@ -311,7 +314,7 @@ const cards = computed(() => {
   }, 0)
   return [
     {
-      label: '首次整单结清业绩（元）',
+      label: '当月结清业绩（元）',
       value: data.some((r) => r.basis === null)
         ? '待核'
         : money(total),

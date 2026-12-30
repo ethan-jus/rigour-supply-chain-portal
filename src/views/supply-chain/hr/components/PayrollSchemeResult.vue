@@ -239,9 +239,9 @@ const basisRows = computed(() => {
         basis: '显示本次核算采用的阶段目标或人工核定值。首月免考时目标为 0',
       },
       {
-        name: '当月整单付清业绩',
+        name: '当月结清业绩',
         value: payrollMoney(p.collections),
-        basis: '本月整单付清订单的回款基数，不含未付清订单',
+        basis: '按订单的业绩所属月份汇总个人回款，已确认工资以保存的快照为准',
       },
       {
         name: '回款达标绩效',

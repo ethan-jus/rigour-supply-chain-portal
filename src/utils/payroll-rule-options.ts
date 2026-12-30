@@ -20,9 +20,9 @@ export const managerProtectionUnitOptions = [
 ]
 export const managerSourceOptions = [
   { value: 'MANUAL_CONFIRMED', label: '业务核定并填写依据' },
-  { value: 'CITY_RECEIPTS', label: '管辖城市全部有效回款（实际到账）' },
+  { value: 'CITY_RECEIPTS', label: '管辖城市回款额（业绩所属月份）' },
   { value: 'FULLY_PAID_RECEIPTS', label: '管辖城市整单付清业绩' },
-  { value: 'ORDER_SALES', label: '管辖城市订单销售额' },
+  { value: 'ORDER_SALES', label: '管辖城市销售总额（业绩所属月份）' },
 ]
 export const metricScoringOptions = [
   { value: 'ACTUAL', label: '按实际完成率' },

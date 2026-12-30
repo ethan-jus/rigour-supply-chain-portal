@@ -434,8 +434,8 @@ watch(() => commission.value?.rules, loadCommissionProducts, { immediate: true }
         <p class="parameter-hint">
           {{
             performance.manager.calculationMode === 'ACTUAL_COMPLETION'
-              ? '目标读取所辖城市同月指标，按任期和保护期归集；实际值按该规则所选来源计算。各指标计分后乘以各自权重，不自动归一。'
-              : '历史规则：目标和实际值按该规则保存的配置核算，来源以本行选项为准；不自动改用城市月度指标或全部有效到账。'
+              ? '目标取所辖城市同月指标，考虑任期和保护期。自动统计的回款额、销售总额按业绩所属月份汇总，同一订单只计一次。各指标独立计分后乘以各自权重，不自动归一。'
+              : '历史规则的目标和实际值按该规则保存的配置核算，已确认工资保留原核算依据。'
           }}
         </p>
         <dl class="parameter-fields">

@@ -9,6 +9,8 @@ import { payrollExpenseAttribution } from './payroll-workflow'
 
 const moneyFormat = '#,##0.00;[Red]-#,##0.00;0.00'
 const numeric = (value: number | null | undefined): CellValue => (value == null ? '-' : value)
+const isManager = (role: string | null) =>
+  ['CITY_MANAGER', 'TRAINEE_MANAGER', 'TRAINEE_CITY_MANAGER'].includes(role || '')
 
 function orderCities(row: PayrollPerformanceExport): PayrollPerformanceCityBreakdown[] {
   return row.cityBreakdown ?? [
@@ -28,7 +30,7 @@ function orderCityLabel(city: PayrollPerformanceCityBreakdown): string {
 }
 const quantity = (item: PayrollPerformanceExport['clothSales'][number] | undefined): CellValue => {
   if (!item || !Array.isArray(item.quantities))
-    throw new Error('业绩服务尚未提供按单位付清数量，请更新HR服务后重新导出')
+    throw new Error('业绩服务尚未提供按单位结清数量，请更新HR服务后重新导出')
   return item.quantities.length
     ? item.quantities.map((q) => {
       const name = payrollUnitName(q.unitCode)
@@ -150,19 +152,19 @@ export function appendPayrollPerformance(
     '',
     '',
     '销售额',
-    '付清回款额',
+    '结清回款额',
     '提成',
     '销售额',
-    '付清回款额',
+    '结清回款额',
     '提成',
-    'A300/500B\n付清数量（按单位）',
-    'A600/700/800\n付清数量（按单位）',
-    '澳洋斯诺克\n付清数量（按单位）',
+    'A300/500B\n结清数量（按单位）',
+    'A600/700/800\n结清数量（按单位）',
+    '澳洋斯诺克\n结清数量（按单位）',
     '销售总额',
-    '付清回款额',
+    '结清回款额',
     '提成',
     '回款指标',
-    '整单付清业绩',
+    '整单结清业绩',
     '完成率',
     '销售指标',
     '总销售额',
@@ -223,14 +225,14 @@ export function appendPayrollPerformance(
     for (let c = 18; c <= 20; c++) page.getCell(r, c).numFmt = '0'
     page.getCell(r, lastColumn).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true }
     page.getRow(r).height = 48
-    if (['CITY_MANAGER', 'TRAINEE_CITY_MANAGER'].includes(ordered[r - 4]!.role || ''))
+    if (isManager(ordered[r - 4]!.role))
       page.getRow(r).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9F1EF' } }
   }
   for (const c of [25, 28])
     page.getCell(3, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8CBAD' } }
   page.autoFilter = `A3:${lastColumnLetter}${ordered.length + 3}`
   page.headerFooter.oddFooter =
-    '金额单位：元；台呢数量按本月首次整单付清订单及原单位汇总。 第 &P 页 / 共 &N 页'
+    '金额单位：元。销售、回款与台呢数量按业绩所属月份汇总。 第 &P 页 / 共 &N 页'
   appendCitySummary(workbook, ordered, months[0]!)
   const source = workbook.addWorksheet('品类业绩明细')
   source.addRow([
@@ -240,7 +242,7 @@ export function appendPayrollPerformance(
     '姓名',
     '商品品类',
     '当月销售额（元）',
-    '整单付清业绩（元）',
+    '整单结清业绩（元）',
     '工资快照提成（元）',
   ])
   for (const row of ordered) {
@@ -263,10 +265,12 @@ export function appendPayrollPerformance(
   source.addRow([])
   for (const [label, text] of [
     ['城市', '以订单生效归属城市列示各项金额。缺少归属依据时列为城市待核对。'],
-    ['销售', '按下单月份和订单销售归属统计销售额，草稿、取消和删除的订单不计入。整单优惠按商品金额比例分摊。'],
-    ['回款', '按当月首次整单付清业绩（含跨月订单）汇总。启用回款人规则的月份以结清回款人归属，已确认工资使用保存的快照。'],
-    ['台呢数量', '三组型号按本月首次整单付清订单中的台呢数量统计，包含跨月订单；按订单原单位分别汇总，不换算、不跨单位相加。'],
-    ['提成', '主表沿用已保存工资；历史补算先导出提成试算差异，不在导出时保存工资。'],
+    ['业绩所属月份', '按订单结清时间（北京时间）确定，含跨月下单和退货结清。未结清订单暂不计入。'],
+    ['销售', '按业绩所属月份和订单销售归属统计销售额。即使工资已锁定，销售列也查询当前订单的结清业绩。整单优惠按商品金额比例分摊。'],
+    ['回款', '按业绩所属月份汇总。启用回款人规则后，个人按已核销贡献分摊。已确认、已发放工资的回款沿用原核算快照。'],
+    ['管理岗', '本表销售额、回款额列示个人金额。城市总和见习城市总的管辖指标见“业绩指标依据”，自动统计时同一订单只计一次。'],
+    ['台呢数量', '按业绩所属月份统计三组型号，按订单原单位分别汇总，不换算、不跨单位相加。'],
+    ['提成', '按业绩所属月份计提。主表沿用已保存工资，历史补算可另行导出提成试算差异。'],
     ['过程', '应/实打卡和拜访来自保存的日明细。'],
     ['绩效扣款', '过程扣款取工资快照，回款扣款按快照的回款绩效额度减实际所得，最低为零。两项均为出勤折算前金额，缺少依据显示“-”。'],
     [
@@ -302,7 +306,7 @@ export function appendPayrollPerformance(
     '核定/规则依据',
   ])
   for (const row of ordered) {
-    const manager = row.role === 'CITY_MANAGER' || row.role === 'TRAINEE_CITY_MANAGER'
+    const manager = isManager(row.role)
     for (const m of row.metrics || [])
       if (!['CONTACTED_STORE_COUNT', 'ORDERED_STORE_COUNT'].includes(m.code))
         evidence.addRow([
@@ -322,8 +326,8 @@ export function appendPayrollPerformance(
     // Per-city actuals do not carry the employee's monthly target or weight.
     for (const city of orderCities(row)) {
       for (const [metric, amount, basis] of [
-        ['销售总额', city.salesAmount, '按下单月及订单生效归属城市汇总'],
-        ['整单付清业绩', city.collectionAmount, '按首次整单付清月及订单生效归属城市汇总'],
+        ['销售总额', city.salesAmount, '按业绩所属月份及订单生效归属城市汇总'],
+        ['整单结清业绩', city.collectionAmount, '按业绩所属月份及订单生效归属城市汇总'],
       ] as const)
         evidence.addRow([
           row.month,
@@ -360,7 +364,7 @@ function appendCitySummary(workbook: Workbook, data: PayrollPerformanceExport[],
     '台球周边销售额',
     '台呢销售额',
     '销售总额',
-    '整单付清业绩',
+    '整单结清业绩',
     '提成合计',
     '核对状态',
   ])

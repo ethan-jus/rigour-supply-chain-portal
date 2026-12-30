@@ -1,7 +1,7 @@
 <template>
   <el-form label-position="top" :disabled="disabled">
     <el-alert
-      title="整单付清后计提；销售与城市总分别计算，合计仅用于核对，不重复计入工资。"
+      title="订单结清后按业绩所属月份计提。以下时点分别决定城市总归属和提成标准。销售与城市总分别计算，合计仅用于核对。"
       type="info"
       :closable="false"
     />

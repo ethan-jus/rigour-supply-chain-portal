@@ -1,7 +1,7 @@
 <template>
   <el-divider content-position="left">金银铜牌业绩区间</el-divider>
   <p class="field-hint">
-    按当月整单付清订单回款基数确定等级；各档位底薪金额在员工档案维护。上下界必须连续，边界金额只能归入一个等级。
+    按业绩所属月份汇总个人回款确定等级，各档位底薪金额在员工档案维护。上下界必须连续，边界金额只能归入一个等级。
   </p>
   <el-table :data="grades" border>
     <el-table-column prop="name" label="等级" width="100" :formatter="displayCell" />
