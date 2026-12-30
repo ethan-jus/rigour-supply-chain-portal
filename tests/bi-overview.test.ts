@@ -28,6 +28,12 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
     const receipt = snapshot.current.cityTargetCompletions.find((item) =>
       item.metricCode === 'RECEIPT_AMOUNT' && item.dimensionCode === department.dimensionCode)!
     snapshot.current.cityTargetCompletions = [{ ...receipt, actualValue: 1000 }]
+    const template = snapshot.current.metrics[0]!
+    snapshot.current.metrics.push(
+      { ...template, metricCode: 'receipt_confirmed_amount', value: 600 },
+      { ...template, metricCode: 'receipt_pending_amount', value: 100 },
+      { ...template, metricCode: 'settled_performance_amount', value: 1000 },
+    )
     const scope = { regionCode: department.dimensionCode, regionName: department.dimensionName }
     snapshot.current.operatingDetails = {
       customerRetention: null,
@@ -41,6 +47,8 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
       },
       global: { stubs: { EchartsChart: true, ElDialog: true } },
     })
+    expect(wrapper.get('.metric-note').text()).toContain('已确认 600.00 元')
+    expect(wrapper.get('.metric-note').text()).toContain('待确认 100.00 元')
     for (const month of [9, null]) {
       await wrapper.setProps({ selectedMonth: month })
       expect(wrapper.get('.overview-goals h2').text()).toBe(month ? '本月指标达成' : '年度指标达成')
@@ -381,7 +389,9 @@ describe('连续经营总览：年/月、真实聚合和目标口径', () => {
       global: { stubs: { EchartsChart: true, ElDialog: true, ElTreeSelect: true } },
     })
     expect(wrapper.text()).toContain('60.0%')
-    expect(wrapper.text()).toContain('按到账日期，包含历史订单本期到账')
+    expect(wrapper.get('.metric-note').attributes('title')).toContain('含历史订单本期到账')
+    expect(wrapper.get('.metric-note').text()).toContain('已确认 — 元')
+    expect(wrapper.get('.metric-note').text()).toContain('待确认 — 元')
     const periodSelect = wrapper.getComponent({ name: 'ElTreeSelect' })
     periodSelect.vm.$emit('update:modelValue', '2026-08')
     expect(wrapper.emitted('period')?.at(-1)).toEqual([2026, 8])

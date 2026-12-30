@@ -59,7 +59,8 @@ export function meetingPeriods(month: string, now = new Date()) {
 export const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
 export function meetingMetric(data: SupplyDashboardOverview | null | undefined, code: string) {
-  const sourceCode = code === 'receipt_amount' ? 'ORDER_PAYMENT_RECORD' : 'ORDER_SALES_ORDER'
+  const sourceCode = code.startsWith('receipt_') || code === 'settled_performance_amount'
+    ? 'ORDER_PAYMENT_RECORD' : 'ORDER_SALES_ORDER'
   const source = data?.freshness?.find((row) => row.sourceCode === sourceCode)
   if (source && source.status !== 'READY') return null
   return finite(data?.metrics?.find((row) => row.metricCode === code)?.value)
@@ -105,8 +106,11 @@ export function meetingTarget(
     : null
   const ready =
     meetingMetric(data, code === 'RECEIPT_AMOUNT' ? 'receipt_amount' : 'sales_amount') != null
-  const actual =
-    ready && configured.length && configured.every((row) => finite(row.actualValue) != null)
+  const useSettlements = !ownerStaffCode && code === 'RECEIPT_AMOUNT'
+    && data.metrics?.some((card) => card.metricCode === 'settled_performance_amount')
+  const actual = useSettlements
+    ? meetingMetric(data, 'settled_performance_amount')
+    : ready && configured.length && configured.every((row) => finite(row.actualValue) != null)
       ? configured.reduce((sum, row) => sum + Number(row.actualValue), 0)
       : null
   const incomplete = configured.some(

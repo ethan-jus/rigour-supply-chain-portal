@@ -188,7 +188,7 @@ describe('订单列表页', () => {
     })
     expect(wrapper.text()).toContain('3')
     expect(wrapper.text()).toContain('¥1,000.00')
-    expect(wrapper.text()).toContain('收款金额')
+    expect(wrapper.text()).toContain('订单累计已收')
     expect(wrapper.text()).toContain('待收金额')
     expect(wrapper.text()).toContain('已确认金额')
     wrapper.unmount()
@@ -215,12 +215,17 @@ describe('订单列表页', () => {
     mocks.getOrders.mockResolvedValue({ ...page, totals: {
       originalAmount: 400, payableAmount: 350, discountAmount: 50, discountRate: 0.125,
       paidAmount: 120, unpaidAmount: 230, checkedAmount: 20, customerCount: 7,
+      periodReceiptAmount: 80, periodConfirmedAmount: 20, periodPendingAmount: 60,
     } })
     const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
     await flushPromises()
     const summary = wrapper.find('[aria-label="金额统计"]').text()
+    const receipts = wrapper.get('[aria-label="期间到账统计"]').text()
+    expect(receipts).toContain('本期到账 ¥80.00')
+    expect(receipts).toContain('已确认 ¥20.00')
+    expect(receipts).toContain('待确认 ¥60.00')
     expect(summary).not.toContain('已确认金额')
-    for (const text of ['订货金额', '¥400.00', '订单金额', '¥350.00', '优惠额', '¥50.00', '优惠率', '12.50%', '回款金额', '回款率', '34.29%', '¥120.00', '待收金额', '¥230.00']) {
+    for (const text of ['订货金额', '¥400.00', '订单金额', '¥350.00', '优惠额', '¥50.00', '优惠率', '12.50%', '订单累计已收', '回款率', '34.29%', '¥120.00', '待收金额', '¥230.00']) {
       expect(summary).toContain(text)
     }
     expect(summary).not.toContain('¥900.00')
@@ -252,7 +257,7 @@ describe('订单列表页', () => {
     const dates = { settlementMethodCode: 'RETURN', settledFrom: '2026-11-30T16:00:00.000Z', settledTo: '2026-12-31T16:00:00.000Z', paymentTimeFrom: '2026-08-31T16:00:00.000Z', paymentTimeTo: '2026-09-30T16:00:00.000Z' }
     expect(mocks.getOrders).toHaveBeenLastCalledWith(expect.objectContaining(dates))
     expect(wrapper.text()).toContain('2026-09-02 00:00:00')
-    expect(wrapper.findAll('.order-summary__label').map(v => v.text())).toEqual(['订单金额','回款金额','回款率','待收金额','客户数','订货金额','优惠额','优惠率'])
+    expect(wrapper.findAll('.order-summary__label').map(v => v.text())).toEqual(['订单金额','订单累计已收','回款率','待收金额','客户数','订货金额','优惠额','优惠率'])
     expect(wrapper.findAll('.order-party-name').map(v => v.text())).toContain('张三')
     await wrapper.findAll('button').find(b => b.text() === '导出')!.trigger('click'); await flushPromises()
     expect(mocks.exportCsv).toHaveBeenLastCalledWith('orders', expect.objectContaining(dates))

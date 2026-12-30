@@ -113,7 +113,7 @@ export interface OrderRegisterOrderItem {
   /** 有效回款的独立归属快照；多人去重，未确认归属显示待补齐。 */
   paymentOwnerNames?: string[]
   paymentContributions?: PaymentContribution[]
-  /** 整单最近一次有效收款日期；未收款为空。 */
+  /** 匹配当前筛选的最近一次有效到账日期，未收款为空。 */
   paymentTime?: string | null
   id: string
   orderNo: string
@@ -156,6 +156,10 @@ export interface OrderRegisterOrderItem {
 }
 
 export interface OrderRegisterOrderTotals {
+  /** 已筛选收款日期或回款人时，按符合条件的有效回款逐笔统计。 */
+  periodReceiptAmount?: number
+  periodConfirmedAmount?: number
+  periodPendingAmount?: number
   customerCount?: number
   missingLineOrderCount?: number
   discountAmount?: number
