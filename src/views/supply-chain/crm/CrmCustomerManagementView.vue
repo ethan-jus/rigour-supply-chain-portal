@@ -213,6 +213,14 @@
                   ><el-icon><DocumentCopy /></el-icon
                 ></el-button>
               </div>
+              <div v-if="unified.get(String(row.id))?.length" class="unified-links">
+                <el-tag type="success" size="small">已归店</el-tag>
+                <router-link v-for="target in unified.get(String(row.id))" :key="target.storeId"
+                  :to="{ path: '/supply-chain/crm/stores/library', query: { storeId: target.storeId } }"
+                  :title="target.name + ' · ' + target.address" @click.stop>
+                  查看统一门店{{ unified.get(String(row.id))!.length > 1 ? ' · ' + target.name : '' }}
+                </router-link>
+              </div>
             </template>
           </el-table-column>
           <!-- @vue-generic {InternalCrmCustomerSummary} -->
@@ -641,6 +649,10 @@
 
 <script setup lang="ts">
 import LegacyCustomerHelp from './LegacyCustomerHelp.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
+import { authorizationKey } from './crm-authorization'
+import { sourceLinks, type StoreTarget } from '@/api/core/crm-source-link'
 import SupplyPageHelp from '@/components/supply/SupplyPageHelp.vue'
 import { errorMessage } from '@/api/core/error'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
@@ -654,6 +666,7 @@ import {
   computed,
   nextTick,
   onActivated,
+  onDeactivated,
   onMounted,
   onBeforeUnmount,
   reactive,
@@ -848,8 +861,35 @@ onMounted(() => {
   void Promise.all([loadCrmMasterOptions(), loadCustomers(), searchSalesStaff(''), loadCreators()])
 })
 
+const auth = useAuthStore()
+const access = useSupplyAuthorizationStore()
+const activePage = ref(true)
+const unified = ref(new Map<string, StoreTarget[]>())
+watch([() => pageData.value.items, activePage, () => authorizationKey(auth.user, access.context)],
+  async ([items, active], _, cleanup) => {
+    unified.value = new Map()
+    if (!active || !items.length || import.meta.env.VITE_CRM_STORE_DETAIL_ENABLED !== 'true' ||
+        import.meta.env.VITE_CRM_STORE_SOURCES_ENABLED !== 'true' || !auth.user || access.context?.mode !== 'ACTIVE' ||
+        !['crm:customer:read', 'crm:store:source-read', 'crm:store:library-read'].every(p => can(p))) return
+    let alive = true
+    cleanup(() => { alive = false })
+    try {
+      if (!(await sourceLinks.capabilities()).enabled || !alive) return
+      const targets = await sourceLinks.lookup({ customerIds: items.map(row => String(row.id)) })
+      if (!alive) return
+      const byCustomer = new Map<string, StoreTarget[]>()
+      for (const target of targets) {
+        const list = byCustomer.get(target.customerId) || []
+        list.push(target)
+        byCustomer.set(target.customerId, list)
+      }
+      unified.value = byCustomer
+    } catch { /* Keep the legacy customer page usable when the pilot service is unavailable. */ }
+  }, { flush: 'sync' })
+onDeactivated(() => { activePage.value = false })
 let activatedOnce = false
 onActivated(() => {
+  activePage.value = true
   // Region maintenance may change labels while this customer tab is cached.
   if (activatedOnce) void loadCrmMasterOptions()
   activatedOnce = true
@@ -1298,6 +1338,8 @@ function ensureEmployeeOption(employeeCode: string, employeeName: string) {
   font-size: var(--app-table-header-size);
   font-weight: 600;
 }
+.unified-links { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.unified-links a { color: var(--el-color-primary); }
 .customer-name-cell {
   display: flex;
   align-items: center;
