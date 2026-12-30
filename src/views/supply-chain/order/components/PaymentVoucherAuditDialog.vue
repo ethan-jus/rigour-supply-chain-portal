@@ -18,15 +18,23 @@
         <el-select v-model="filters.reason" aria-label="核查原因" clearable placeholder="核查原因" style="width:180px"><el-option v-for="item in reasonOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
         <el-input v-model="filters.keyword" clearable placeholder="交易单号 / 订单号 / 收款编号" style="width:285px" />
         <el-input v-model="filters.salesperson" clearable placeholder="业务员" style="width:150px" />
+        <el-input v-model="filters.city" clearable placeholder="归属城市或地区编码" aria-label="归属城市" style="width:175px" />
         <el-input v-model="filters.customer" clearable placeholder="客户" style="width:180px" />
         <el-date-picker v-model="filters.dates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="回款开始日期" end-placeholder="回款结束日期" style="width:270px" @change="filters.dates ||= []" />
         <el-date-picker v-model="filters.voucherDates" type="daterange" value-format="YYYY-MM-DD" start-placeholder="凭证开始日期" end-placeholder="凭证结束日期" style="width:270px" @change="filters.voucherDates ||= []" />
         <el-select v-model="filters.review" aria-label="人工核查状态" style="width:160px"><el-option label="全部处理状态" value="" /><el-option label="未核查 / 需复核" value="PENDING" /><el-option label="数据变化需复核" value="STALE" /></el-select>
         <el-button @click="reset">重置筛选</el-button>
       </div>
+      <div v-if="data" class="audit-amounts" aria-live="polite">
+        <span>涉及回款 <strong>{{ moneyText(amounts.total) }}</strong></span>
+        <span>核查正常 <strong>{{ moneyText(amounts.correct) }}</strong></span>
+        <span>待核超额 <strong>{{ moneyText(amounts.problem) }}</strong></span>
+        <small>汇总筛选结果全部页，回款去重。仅统计超出凭证 5 元以上的待核差额，重叠线索取较大值。</small>
+      </div>
       <el-table ref="auditTable" v-loading="loading" :data="pageRows" stripe border max-height="560" row-key="key" @row-dblclick="openGroup" @sort-change="onVoucherSortChange">
         <el-table-column label="核查状态" width="155"><template #default="{ row }"><el-tag :type="row.auditStatusCode === 'NORMAL' ? 'success' : row.auditStatusCode === 'ABNORMAL' ? 'danger' : 'warning'">{{ auditStatusLabel(row.auditStatusCode) }}</el-tag></template></el-table-column>
         <el-table-column label="交易单号 / 核查对象" min-width="260"><template #default="{ row }"><el-button link type="primary" @click="openGroup(row as AuditGroup)">{{ row.transactionNo || (row.kind === 'IMAGE' ? '同图关联回款' : row.payments[0]?.paymentNo) }}</el-button></template></el-table-column>
+        <el-table-column label="归属城市" min-width="125" show-overflow-tooltip><template #default="{ row }">{{ citiesOf(row as AuditGroup) }}</template></el-table-column>
         <el-table-column label="凭证付款时间" prop="voucherPaidTime" sortable="custom" width="180"><template #default="{ row }"><div v-for="time in voucherTimeLabels(row as AuditGroup)" :key="time">{{ time }}</div><span v-if="!voucherTimeLabels(row as AuditGroup).length">未识别</span></template></el-table-column>
         <el-table-column label="凭证付款金额" width="145"><template #default="{ row }">{{ amount(row.voucherAmount) }}</template></el-table-column>
         <el-table-column label="已明确计入" width="140"><template #default="{ row }">{{ moneyText(row.allocatedAmount) }}<small v-if="row.unresolvedPayments">另 {{ row.unresolvedPayments }} 笔待分配</small></template></el-table-column>
@@ -46,6 +54,7 @@
         <el-alert :closable="false" :type="selected.auditStatusCode === 'NORMAL' ? 'success' : 'warning'" :title="selected.auditStatusCode === 'NORMAL' ? auditStatusLabel(selected.auditStatusCode) : selected.reasonCodes.map(auditReasonLabel).join('；')" />
         <el-table :data="selected.payments" max-height="300" class="detail-table">
           <el-table-column prop="paymentNo" label="收款编号" min-width="200" /><el-table-column prop="orderNo" label="订单号" min-width="160" />
+          <el-table-column label="归属城市" width="120"><template #default="{ row }">{{ cityOf(row as AuditPayment) }}</template></el-table-column>
           <el-table-column prop="customer" label="客户" min-width="160" /><el-table-column prop="salesperson" label="业务员" width="95" />
           <el-table-column label="本笔回款" width="115"><template #default="{ row }">{{ moneyText(row.amount) }}</template></el-table-column>
           <el-table-column label="系统回款时间" width="175"><template #default="{ row }">{{ displayDateTime(row.time) }}</template></el-table-column>
@@ -65,12 +74,12 @@ import { computed, reactive, ref, watch } from 'vue'
 import { toast } from '@/utils/feedback'
 import { scanPaymentVouchers, reviewPaymentVouchers, type VoucherAuditScan, type AuditGroup, type AuditPayment } from '@/api/core/payment-voucher-audit'
 import { getPaymentVoucherTransactions, type PaymentVoucherTransaction } from '@/api/core/order-register'
-import { auditStatusLabel, auditReasonLabel, auditConclusionLabel, filterAuditGroups, voucherTimeLabels, voucherTimeText, sortVoucherGroups } from '@/utils/payment-voucher-audit'
+import { auditStatusLabel, auditReasonLabel, auditConclusionLabel, auditAmounts, filterAuditGroups, voucherTimeLabels, voucherTimeText, sortVoucherGroups } from '@/utils/payment-voucher-audit'
 import { moneyText, loadPaymentDictionaries, paymentDictionaryOptions } from '@/utils/order-register-status'
 import { displayDateTime } from '@/utils/business-date'
 import { auditActorLabel } from '@/utils/audit-actor'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
-const props=defineProps<{ modelValue: boolean }>()
+const props=defineProps<{ modelValue: boolean; areaLabel?: (code: string) => string }>()
 const emit=defineEmits<{ 'update:modelValue':[value:boolean]; reviewed: [] }>()
 const visible=computed({get:()=>props.modelValue,set:v=>emit('update:modelValue',v)})
 const { can }=useSupplyPermissions(), canReview=computed(()=>can('order:payment:check'))
@@ -78,8 +87,15 @@ const statusOptions=computed(()=>paymentDictionaryOptions('PAYMENT_VOUCHER_AUDIT
 const reasonOptions=computed(()=>paymentDictionaryOptions('PAYMENT_VOUCHER_AUDIT_REASON'))
 const reviewReasons=ref<string[]>([])
 const data=ref<VoucherAuditScan|null>(null), loading=ref(false), error=ref(''), page=ref(1)
-const filters=reactive({result:'ATTENTION',reason:'',keyword:'',salesperson:'',customer:'',dates:[] as string[],voucherDates:[] as string[],review:''})
-const filtered=computed(()=>filterAuditGroups(data.value?.groups||[],filters))
+const filters=reactive({result:'ATTENTION',reason:'',keyword:'',salesperson:'',customer:'',city:'',dates:[] as string[],voucherDates:[] as string[],review:''})
+const filtered=computed(()=>filterAuditGroups(data.value?.groups||[],filters,props.areaLabel))
+const amounts=computed(()=>auditAmounts(filtered.value,data.value?.groups||[]))
+function cityOf(row: AuditPayment) {
+  return row.regionCode ? (props.areaLabel?.(row.regionCode) || row.regionCode) : '未归属'
+}
+function citiesOf(group: AuditGroup) {
+  return [...new Set(group.payments.map(cityOf))].join('、')
+}
 const auditTable=ref<{ clearSort: () => void }|null>(null)
 const voucherSort=ref<string|null>(null)
 function onVoucherSortChange({ order }: { order: string | null }) { voucherSort.value=order; page.value=1 }
@@ -89,7 +105,7 @@ const selected=ref<AuditGroup|null>(null), detailVisible=ref(false), conclusion=
 const imagePayment=ref(''), imageLoading=ref(false), imageError=ref(''), images=ref<PaymentVoucherTransaction[]>([])
 let generation=0, imageGeneration=0
 const amount=(v:number|null)=>v==null?'未确认':moneyText(v)
-function reset(){Object.assign(filters,{result:'ATTENTION',reason:'',keyword:'',salesperson:'',customer:'',dates:[],voucherDates:[],review:''});voucherSort.value=null;auditTable.value?.clearSort()}
+function reset(){Object.assign(filters,{result:'ATTENTION',reason:'',keyword:'',salesperson:'',customer:'',city:'',dates:[],voucherDates:[],review:''});voucherSort.value=null;auditTable.value?.clearSort()}
 watch(()=>props.modelValue,open=>{generation++; if(open) { void loadPaymentDictionaries(); void scan(); }else{loading.value=false;detailVisible.value=false;imageGeneration++}})
 async function scan(){const id=++generation; loading.value=true;error.value='';try{const result=await scanPaymentVouchers();if(id!==generation)return;data.value=result;if(selected.value)selected.value=result.groups.find(g=>g.key===selected.value?.key)||null}catch(e){if(id===generation)error.value=e instanceof Error?e.message:'扫描失败，请重试'}finally{if(id===generation)loading.value=false}}
 function openGroup(g:AuditGroup){selected.value=g;detailVisible.value=true;conclusion.value='';note.value='';reviewReasons.value=[];imageGeneration++;imagePayment.value='';images.value=[];imageError.value=''}
@@ -98,4 +114,6 @@ async function saveReview(){if(!selected.value)return;const group=selected.value
 </script>
 <style scoped>
 .audit-page{max-width:1800px;margin:auto;padding:0 18px}.intro{color:#536477}.actions,.filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}.actions span,small{color:#66788a;font-size:12px}.summary{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:12px;margin:18px 0}.metric{padding:14px;text-align:left;border:1px solid #dfe7ef;background:#f7f9fc;border-radius:8px;cursor:pointer;color:#526477}.metric.active{border-color:#2563eb;background:#eff5ff}.metric strong{display:block;font-size:26px;margin-top:5px;color:#19364f}.danger{color:#c23e35}small{display:block}.pagination{margin:18px 0}.detail-table{margin:16px 0}.review-form{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:20px 0}.review-form .el-textarea{flex:1;min-width:300px}.history{padding:12px;border-bottom:1px solid #e5eaf0}.history p{margin:6px 0}.images{padding:14px;background:#f5f8fb;margin:12px 0}.image-item{display:flex;gap:14px;margin:12px 0;overflow-wrap:anywhere}@media(max-width:1050px){.summary{grid-template-columns:repeat(3,1fr)}}
+.audit-amounts { display: flex; align-items: baseline; gap: 8px 24px; flex-wrap: wrap; margin: 12px 0; font-variant-numeric: tabular-nums; }
+.audit-amounts small { color: var(--el-text-color-regular); }
 </style>

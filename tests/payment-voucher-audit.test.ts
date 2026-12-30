@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterAuditGroups } from '../src/utils/payment-voucher-audit'
+import { auditAmounts, filterAuditGroups } from '../src/utils/payment-voucher-audit'
 import type { AuditGroup } from '../src/api/core/payment-voucher-audit'
 const g = { auditStatusCode:'PENDING_REVIEW',reasonCodes:['DUPLICATE_ALLOCATION'],reviewMethod:'SYSTEM',kind:'TRANSACTION',imageKey:null,reasons:[],unresolvedPayments:0,fingerprint:'f', key:'G', result:'EXCESS', transactionNo:'T', allocatedAmount:600, voucherAmount:300, excessAmount:300, reviewStale:false,reviews:[], payments:[{orderId:'1',status:'CHECKED',excluded:false,primaryTransaction:'T',attachmentKeys:[],evidence:[],id:'1',paymentNo:'P1',orderNo:'SO1',salesperson:'张三',customer:'客户',time:'2026-08-01T00:00:00Z',amount:300},{orderId:'2',status:'CHECKED',excluded:false,primaryTransaction:'T',attachmentKeys:[],evidence:[],id:'2',paymentNo:'P2',orderNo:'SO2',salesperson:'张三',customer:'客户',time:'2026-09-02T00:00:00Z',amount:300}] } as AuditGroup
 const filters = {result:'ATTENTION',keyword:'',salesperson:'',customer:'',dates:[],review:''}
@@ -26,4 +26,25 @@ describe('原图付款时间筛选排序', () => {
   expect(voucherTimeText('2026-10-10T12:37:00Z','MINUTE')).toBe('2026-10-10 20:37')
   expect(voucherTimeText('2026-10-09T16:00:00Z','DAY')).toBe('2026-10-10')
  })
+})
+
+it('核查组按同笔回款的城市和付款日期筛选，保留跨城关联，不发起额外请求', () => {
+  const group = structuredClone(g)
+  group.payments[0]!.regionCode = 'HZ'
+  group.payments[1]!.regionCode = 'WX'
+  const label = (s: string) => s === 'HZ' ? '杭州' : '无锡'
+  expect(filterAuditGroups([group], { ...filters, city: ' 杭州 ' }, label)[0]?.payments).toHaveLength(2)
+  expect(filterAuditGroups([group], { ...filters, city: 'WX' })).toHaveLength(1)
+  expect(filterAuditGroups([group], { ...filters, city: '杭州', dates:['2026-09-01','2026-09-30'] }, label)).toHaveLength(0)
+})
+
+it('筛选汇总不重复计算同图与交易超额，排除取消款，核查未完成的款不计正常', () => {
+  const image = { ...g, kind: 'IMAGE', key: 'img', excessAmount: 210 }
+  const ok = { ...g, key: 'review', auditStatusCode: 'NORMAL' }
+  expect(auditAmounts([g,image,g], [g,image])).toEqual({ total:600, correct:0, problem:300 })
+  expect(auditAmounts([ok], [ok,image])).toEqual({ total:600, correct:0, problem:0 })
+  expect(auditAmounts([ok], [ok])).toEqual({ total:600, correct:600, problem:0 })
+  expect(auditAmounts([{...g, excessAmount:5}], [g]).problem).toBe(0)
+  const changed = { ...ok, reviewStale: true, payments: ok.payments.map(p => ({ ...p, excluded: true })) }
+  expect(auditAmounts([changed], [changed])).toEqual({ total:0, correct:0, problem:0 })
 })

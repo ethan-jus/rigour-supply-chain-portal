@@ -538,7 +538,7 @@
       </ListTableFooter>
     </el-card>
 
-    <PaymentVoucherAuditDialog v-model="auditVisible" @reviewed="loadPayments" />
+    <PaymentVoucherAuditDialog v-model="auditVisible" :area-label="areaLabel" @reviewed="loadPayments" />
     <PaymentTransactionCheckDialog v-model="transactionCheckVisible" />
     <PaymentVoucherTransactionsDialog v-model="voucherVisible" :payment="voucherTarget" />
     <PaymentCheckDialog v-model="checkVisible" :payment="checkTarget" @checked="onChecked" />
