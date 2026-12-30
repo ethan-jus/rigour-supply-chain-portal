@@ -8,5 +8,11 @@ export interface VoucherAuditScan { scannedAt: string; paymentsScanned: number; 
 export const scanPaymentVouchers = () => apiClient.get<VoucherAuditScan>(`${ORDER_REGISTER_BASE_PATH}/payments/voucher-audit`, { stayOnUnauthorized: true, timeout: 120000 })
 export const reviewPaymentVouchers = (request: { groupKey: string; fingerprint: string; conclusion: string; note: string; reasonCodes: string[] }) => apiClient.post<AuditReview>(`${ORDER_REGISTER_BASE_PATH}/payments/voucher-audit/reviews`, request)
 
-export interface PaymentAuditState { statusCode: string; reasonCodes: string[]; voucherTimes?: { paidTime: string; precision: string | null }[] }
+export interface VoucherFact {
+  paidTime?: string | null
+  precision?: string | null
+  amount?: number | null
+  transactionNo?: string | null
+}
+export interface PaymentAuditState { voucherFacts?: VoucherFact[]; statusCode: string; reasonCodes: string[]; voucherTimes?: { paidTime: string; precision: string | null }[] }
 export const getPaymentAuditStates = (ids: string[]) => apiClient.post<Record<string, PaymentAuditState>>(`${ORDER_REGISTER_BASE_PATH}/payments/voucher-audit/payment-states`, ids, { stayOnUnauthorized: true, timeout: 120000 })

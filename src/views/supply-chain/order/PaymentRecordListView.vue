@@ -392,18 +392,25 @@
             <template #default="{ row }">{{ row.settlement?.performanceMonth || '—' }}</template>
           </el-table-column>
           <el-table-column v-if="paymentColumns.isVisible('voucherPaidTime')" label="凭证付款时间" width="180">
-            <template #default="{ row }"><div v-for="time in auditStates[row.id || '']?.voucherTimes || []" :key="time.paidTime">{{ voucherTimeText(time.paidTime, time.precision) }}</div><span v-if="!auditStates[row.id || '']?.voucherTimes?.length">未识别</span></template>
-          </el-table-column>
-          <el-table-column
-            v-if="paymentColumns.isVisible('transactionNo')"
-            prop="transactionNo"
-            label="交易单号"
-            width="280"
-            show-overflow-tooltip
-          >
             <template #default="{ row }">
-              <div v-for="number in [...new Set([row.transactionNo, ...(row.voucherTransactionNos || [])].filter(Boolean))]" :key="number">
-                <el-button link type="primary" @click="voucherTarget = row as OrderRegisterPaymentItem; voucherVisible = true">{{ number }}</el-button>
+              <div v-for="(item, index) in voucherRows(row as OrderRegisterPaymentItem)" :key="index" class="voucher-fact">
+                {{ item.paidTime ? voucherTimeText(item.paidTime, item.precision) : '未识别' }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('voucherAmount')" label="凭证金额" width="128" align="right">
+            <template #default="{ row }">
+              <div v-for="(item, index) in voucherRows(row as OrderRegisterPaymentItem)" :key="index" class="voucher-fact">
+                {{ item.amount == null ? '—' : moneyText(item.amount) }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="paymentColumns.isVisible('transactionNo')" prop="transactionNo" label="交易单号" width="280">
+            <template #default="{ row }">
+              <div v-for="(item, index) in voucherRows(row as OrderRegisterPaymentItem)" :key="index" class="voucher-fact">
+                <el-button v-if="item.transactionNo" link type="primary" :title="item.transactionNo"
+                  @click="voucherTarget = row as OrderRegisterPaymentItem; voucherVisible = true">{{ item.transactionNo }}</el-button>
+                <span v-else>—</span>
               </div>
             </template>
           </el-table-column>
@@ -554,7 +561,7 @@ import OrderPackageSyncButton from '@/components/supply/OrderPackageSyncButton.v
 import RegisterEmployeeSelect from './components/RegisterEmployeeSelect.vue'
 import OrderRegisterFilterCard from '@/components/supply/OrderRegisterFilterCard.vue'
 import { getPaymentAuditStates, type PaymentAuditState } from '@/api/core/payment-voucher-audit'
-import { auditStatusLabel, auditReasonLabel, voucherTimeText } from '@/utils/payment-voucher-audit'
+import { auditStatusLabel, auditReasonLabel, voucherTimeText, paymentVoucherRows } from '@/utils/payment-voucher-audit'
 import { loadPaymentDictionaries, paymentDictionaryOptions, paymentConfirmationLabel } from '@/utils/order-register-status'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -615,6 +622,7 @@ const paymentColumns = useColumnSettings('order-payments', [
   { key: 'settlementMethod', label: '结清方式' },
   { key: 'performanceMonth', label: '业绩所属月份' },
   { key: 'voucherPaidTime', label: '凭证付款时间' },
+  { key: 'voucherAmount', label: '凭证金额' },
   { key: 'transactionNo', label: '交易单号' },
   { key: 'paymentStatus', label: '收款状态' },
   { key: 'checkedStatus', label: '财务确认' },
@@ -677,6 +685,9 @@ const paymentStatusOptions = computed(() => paymentDictionaryOptions('PAYMENT_RE
 const confirmationOptions = computed(() => paymentDictionaryOptions('PAYMENT_CONFIRMATION_STATUS'))
 
 const auditStates = ref<Record<string, PaymentAuditState>>({})
+function voucherRows(row: OrderRegisterPaymentItem) {
+  return paymentVoucherRows(row, auditStates.value[row.id || ''])
+}
 const auditLoadFailed = ref(false)
 const loading = ref(false)
 const exporting = ref(false)
@@ -984,6 +995,9 @@ onMounted(() => {
   cursor: help;
 }
 
+.voucher-fact { height: 26px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voucher-fact :deep(.el-button) { max-width: 100%; }
+.voucher-fact :deep(.el-button > span) { display: block; overflow: hidden; text-overflow: ellipsis; }
 </style>
 
 <style scoped src="./order-status.css"></style>

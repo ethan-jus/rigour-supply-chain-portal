@@ -1,4 +1,4 @@
-import type { AuditGroup, AuditPayment } from '@/api/core/payment-voucher-audit'
+import type { AuditGroup, AuditPayment, PaymentAuditState, VoucherFact } from '@/api/core/payment-voucher-audit'
 import { displayDateTime } from './business-date'
 import { businessDictionaryLabel } from './business-dictionary'
 export const auditStatusLabel = (code: string) => businessDictionaryLabel('ORDER', 'PAYMENT_VOUCHER_AUDIT_STATUS', code)
@@ -95,4 +95,23 @@ export function auditAmounts(groups: AuditGroup[], allGroups: AuditGroup[]) {
   }
   for (const risk of new Set(byId.values())) problem += Math.max(risk.image, risk.transaction)
   return { total: total / 100, correct: correct / 100, problem: problem / 100 }
+}
+
+/** 一张凭证一行。老版本没有对应关系时，不能把任意单号配给原图日期或金额。 */
+export function paymentVoucherRows(
+  payment: { transactionNo?: string | null; voucherTransactionNos?: string[] },
+  state?: PaymentAuditState,
+): VoucherFact[] {
+  const rows: VoucherFact[] = state?.voucherFacts?.length
+    ? [...state.voucherFacts]
+    : [...(state?.voucherTimes || [])]
+  const known = new Set(rows.map(row => row.transactionNo?.trim()).filter(Boolean))
+  for (const value of [payment.transactionNo, ...(payment.voucherTransactionNos || [])]) {
+    const number = value?.trim()
+    if (number && !known.has(number)) {
+      rows.push({ transactionNo: number })
+      known.add(number)
+    }
+  }
+  return rows.length ? rows : [{}]
 }

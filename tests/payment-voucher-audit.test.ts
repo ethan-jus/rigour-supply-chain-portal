@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { auditAmounts, filterAuditGroups } from '../src/utils/payment-voucher-audit'
+import { auditAmounts, filterAuditGroups, paymentVoucherRows } from '../src/utils/payment-voucher-audit'
 import type { AuditGroup } from '../src/api/core/payment-voucher-audit'
 const g = { auditStatusCode:'PENDING_REVIEW',reasonCodes:['DUPLICATE_ALLOCATION'],reviewMethod:'SYSTEM',kind:'TRANSACTION',imageKey:null,reasons:[],unresolvedPayments:0,fingerprint:'f', key:'G', result:'EXCESS', transactionNo:'T', allocatedAmount:600, voucherAmount:300, excessAmount:300, reviewStale:false,reviews:[], payments:[{orderId:'1',status:'CHECKED',excluded:false,primaryTransaction:'T',attachmentKeys:[],evidence:[],id:'1',paymentNo:'P1',orderNo:'SO1',salesperson:'张三',customer:'客户',time:'2026-08-01T00:00:00Z',amount:300},{orderId:'2',status:'CHECKED',excluded:false,primaryTransaction:'T',attachmentKeys:[],evidence:[],id:'2',paymentNo:'P2',orderNo:'SO2',salesperson:'张三',customer:'客户',time:'2026-09-02T00:00:00Z',amount:300}] } as AuditGroup
 const filters = {result:'ATTENTION',keyword:'',salesperson:'',customer:'',dates:[],review:''}
@@ -47,4 +47,17 @@ it('筛选汇总不重复计算同图与交易超额，排除取消款，核查�
   expect(auditAmounts([{...g, excessAmount:5}], [g]).problem).toBe(0)
   const changed = { ...ok, reviewStale: true, payments: ok.payments.map(p => ({ ...p, excluded: true })) }
   expect(auditAmounts([changed], [changed])).toEqual({ total:0, correct:0, problem:0 })
+})
+
+it('逐张凭证对齐原图时间、金额与单号，历史单号不复用其他图片的时间或金额', () => {
+  const facts = [
+    { paidTime: '2026-10-10T04:15:30Z', precision: 'DAY', amount: 100, transactionNo:'A' },
+    { paidTime: '2026-10-10T06:00:00Z', precision: 'MINUTE', amount: 200, transactionNo:'B' },
+  ]
+  const state = { statusCode:'NORMAL', reasonCodes:[], voucherFacts:facts }
+  expect(paymentVoucherRows({transactionNo:'A', voucherTransactionNos:['B','X','X']}, state))
+    .toEqual([...facts, {transactionNo:'X'}])
+  const old = { statusCode:'NORMAL', reasonCodes:[], voucherTimes:[{paidTime:'2026-10-10T04:15:30Z',precision:'DAY'}] }
+  expect(paymentVoucherRows({transactionNo:'Z'}, old)).toEqual([...old.voucherTimes, {transactionNo:'Z'}])
+  expect(paymentVoucherRows({})).toEqual([{}])
 })
