@@ -188,6 +188,36 @@ describe('订单明细页', () => {
     mocks.getLines.mockResolvedValue(linePage())
   })
 
+  it.each([[123, 124], ['8000000000000000001', '8000000000000000002']])(
+    '同单两条商品按行号 %s 与 %s 区别高亮，关详情后只保留实际点中的一行',
+    async (firstId, secondId) => {
+      const page = linePage()
+      mocks.getLines.mockResolvedValue({
+        ...page, items: page.items.map((row, index) => ({ ...row, id: index ? secondId : firstId, orderId: 6060 })),
+      })
+      const wrapper = mount(OrderLineListView, { global: { plugins: [ElementPlus], stubs: {
+        OrderRegisterDetailDrawer: {
+          props: ['orderId', 'modelValue'],
+          template: `<button v-if="modelValue" class="close-order" @click="$emit('update:modelValue', false)">{{orderId}}</button>`,
+        },
+      } } })
+      try {
+        await flushPromises()
+        const rows = () => wrapper.findAll('.el-table__row')
+        for (const i of [1, 0]) {
+          await rows()[i].findAll('.el-link').find(link => link.text() === 'A001')!.trigger('click')
+          await flushPromises()
+          expect(wrapper.get('.close-order').text()).toBe('6060')
+          await wrapper.get('.close-order').trigger('click')
+          expect(rows().map(r => r.classes().includes('located-record-row'))).toEqual([i === 0, i === 1])
+          expect(wrapper.find('.close-order').exists()).toBe(false)
+        }
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
+
   it('存在历史余额覆盖说明时，首次加载和重新查询均不弹出警告', async () => {
     const warning = vi.spyOn(toast, 'warning')
     const message = '切换日前订单缺少历史资金事件，结果不视为完整历史余额'

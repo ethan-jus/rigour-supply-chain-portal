@@ -7,9 +7,11 @@ export function validRecordId(value: unknown): value is string {
 }
 
 export function useListLocation<Row>(key: (row: Row) => string | number) {
-  const currentId = ref('')
+  const currentId = ref<string | number>('')
   function rowClassName({ row }: { row: Row }) {
-    return currentId.value && String(key(row)) === currentId.value ? 'located-record-row' : ''
+    // 商品行可返回数字，门店和来源编号使用字符串。比较时不把长编号转成 JS 数值。
+    const id = currentId.value
+    return id !== '' && id != null && String(key(row)) === String(id) ? 'located-record-row' : ''
   }
   return { currentId, rowClassName }
 }

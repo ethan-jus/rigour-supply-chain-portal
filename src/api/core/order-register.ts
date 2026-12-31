@@ -192,8 +192,8 @@ export interface OrderRegisterLineItem {
   /** 最近一次实际收款日期；未收款或无有效收款记录时为空。 */
   paymentTime?: string | null
   paymentStatusCode: string
-  id: string
-  orderId: string
+  id: string | number
+  orderId: string | number
   orderNo: string
   sourceOrderNo: string | null
   dhbOrderNo: string | null

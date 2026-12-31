@@ -218,10 +218,30 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     await page.get('.return-to-list').trigger('click')
     await flushPromises()
     expect(page.vm.$route.query.storeId).toBeUndefined()
+    expect(page.vm.$route.query.detail).toBeUndefined()
     expect(page.find('.located-record-row').exists()).toBe(false)
     expect(page.get('.page-position').text()).toBe('1 / 5')
     expect(crmStoreApi.list).toHaveBeenCalledTimes(1)
     expect(document.querySelector('.store-detail')).toBeNull()
+  })
+
+  it('已收起的直达地址重建时只显示一行，主动从其他列表再点同一家重新验证并展开', async () => {
+    const target = { ...sampleStore, id: '987', name: '同一门店' }
+    vi.mocked(crmStoreApi.detail).mockResolvedValue(target)
+    const page = await mountPage('library?storeId=987&detail=closed')
+    expect(page.get('.located-record-row .store-name').text()).toBe(target.name)
+    expect(page.getComponent({ name: 'ElDrawer' }).props('modelValue')).toBe(false)
+    await page.vm.$router.push({ query: { storeId: target.id } })
+    await flushPromises()
+    expect(page.getComponent({ name: 'ElDrawer' }).props('title')).toBe(target.name)
+    expect(page.getComponent({ name: 'ElDrawer' }).props('modelValue')).toBe(true)
+    expect(crmStoreApi.detail).toHaveBeenCalledTimes(2)
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(page.vm.$route.query).toEqual({ storeId: target.id, detail: 'closed' })
+    expect(crmStoreApi.detail).toHaveBeenCalledTimes(2)
+    expect(page.findAll('.located-record-row')).toHaveLength(1)
+    expect(crmStoreApi.list).not.toHaveBeenCalled()
   })
 
   it('普通列表打开和关闭保留所在页，高亮当前门店，点击另一家时切换高亮', async () => {
@@ -1091,6 +1111,15 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     await flushPromises()
     expect(wrapper.get('.located-record-row .store-name').text()).toBe('分店123')
     expect(document.querySelector('.store-detail')).toBeNull()
+    expect(router.currentRoute.value.query.detail).toBe('closed')
+    active.value = false
+    await flushPromises()
+    await router.push({ query: { storeId: '123' } })
+    await flushPromises()
+    active.value = true
+    await flushPromises()
+    expect(wrapper.get('.located-record-row .store-name').text()).toBe('分店123')
+    expect(document.querySelector('.store-detail')).not.toBeNull()
     active.value = false
     await flushPromises()
     await router.push({ query: { storeId: '124' } })
@@ -1099,7 +1128,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     await flushPromises()
     expect(wrapper.get('.located-record-row .store-name').text()).toBe('分店124')
     expect(document.querySelector('.store-detail')).not.toBeNull()
-    expect(crmStoreApi.detail).toHaveBeenCalledTimes(3)
+    expect(crmStoreApi.detail).toHaveBeenCalledTimes(4)
   })
 
   it('公海页签再次激活时刷新数据和权限，保留筛选且首次进入不重复请求', async () => {

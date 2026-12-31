@@ -845,7 +845,8 @@
       </el-table>
     </el-dialog>
     <el-drawer
-      v-model="detailOpen"
+      :model-value="detailOpen"
+      @update:model-value="setStoreDetailOpen"
       :title="selected?.name || '门店详情'"
       size="min(660px, 100%)"
       destroy-on-close
@@ -1283,7 +1284,10 @@ async function locateById(id: string): Promise<void> {
     await openDetail(id)
     return
   }
-  await router.push({ path: route.path, query: { ...route.query, storeId: id } })
+  const query = { ...route.query }
+  delete query.detail
+  query.storeId = id
+  await router.push({ path: route.path, query })
 }
 const displayMode = ref<'list' | 'map'>('list')
 const compactMedia = window.matchMedia?.('(max-width: 600px)')
@@ -1297,7 +1301,7 @@ const mapFocusRow = ref<StoreRow | null>(null)
 const mapQuery = ref<StoreQuery | null>(null)
 function locateStore(row: StoreRow) {
   if (!hasMapCoordinates(row)) return
-  detailOpen.value = false
+  setStoreDetailOpen(false)
   mapFocusRow.value = row
   displayMode.value = 'map'
 }
@@ -1770,6 +1774,7 @@ function search() {
   if (locationRequested.value) {
     const query = { ...route.query }
     delete query.storeId
+    delete query.detail
     return router.replace({ path: route.path, query })
   }
   currentStoreId.value = ''
@@ -1791,6 +1796,7 @@ async function changeTeam() {
   const query = { ...route.query }
   query.team = team.value ? '1' : '0'
   delete query.storeId
+  delete query.detail
   await router.replace({ path: route.path, query })
 }
 let locationRequest: AbortController | undefined
@@ -2050,6 +2056,13 @@ watch(detailOpen, open => { if (!open) clearStoreDetail() }, { flush:'sync' })
 watch(effectiveView, () => clearStoreDetail(), { flush: 'sync' })
 let activePage = true
 let resumeDetail = false
+// 只记录主动关闭。切走页签、权限清理和请求取消不能改写用户正在前往的地址。
+function setStoreDetailOpen(open: boolean) {
+  const rememberClose = !open && detailOpen.value && activePage && locatedId.value &&
+    locatedId.value === selected.value?.id && route.query.detail !== 'closed'
+  detailOpen.value = open
+  if (rememberClose) void router.replace({ path: route.path, query: { ...route.query, detail: 'closed' } })
+}
 function hidePage() {
   if (!activePage || !locationRequested.value) return clearStoreDetail()
   resumeDetail = detailOpen.value
@@ -2524,10 +2537,17 @@ onActivated(() => {
   void reload(resumeDetail)
 })
 watch(
-  [() => route.path, () => route.query.team, () => route.query.storeId],
+  [() => route.path, () => route.query.team, () => route.query.storeId, () => route.query.detail],
   (_, previous) => {
     if (!route.path.startsWith('/supply-chain/crm/stores/')) {
       clearScope()
+      return
+    }
+    const sameScope = previous?.[0] === route.path && previous[1] === route.query.team
+    const sameStore = sameScope && !!locatedId.value && previous[2] === locatedId.value
+    resumeDetail = !!locatedId.value && route.query.detail !== 'closed'
+    if (sameStore && !resumeDetail) {
+      detailOpen.value = false
       return
     }
     createOpen.value = false
@@ -2535,10 +2555,9 @@ watch(
     statusEditing.value = null
     reviewing.value = null
     team.value = view.value==='MINE' && route.query.team==='1'
-    resumeDetail = !!locatedId.value
     if (previous?.[0] === route.path &&
-        ((view.value === 'MINE' && previous[1] !== route.query.team) || previous[2] !== route.query.storeId)) {
-      if (activePage) void reload()
+        ((view.value === 'MINE' && previous[1] !== route.query.team) || previous[2] !== route.query.storeId || sameStore)) {
+      if (activePage) void reload(resumeDetail)
       return
     }
     columns.value = [...defaultColumns.value]
@@ -2546,7 +2565,7 @@ watch(
     Object.keys(filters).forEach((key) => {
       filters[key as keyof typeof filters] = ''
     })
-    if (activePage) void reload()
+    if (activePage) void reload(resumeDetail)
   },
   { immediate: true },
 )
