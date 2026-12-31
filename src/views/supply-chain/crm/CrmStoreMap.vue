@@ -3,7 +3,8 @@
     <div class="map-toolbar">
       <span class="map-counts" aria-live="polite">
         <span class="map-level">{{ levelLabels[mapLevel] }}</span>
-        筛选共 <strong>{{ number(result?.total ?? 0) }}</strong> 家
+        <span v-if="focusOnly && focusRow">已定位 <strong>1</strong> 家门店</span>
+        <span v-else-if="result">筛选共 <strong>{{ number(result.total) }}</strong> 家</span>
         <span v-if="result && !focusOnly && mapLevel === 'STORE'">
           · 视野及周边 {{ number(result.visible) }} 家</span
         >
@@ -15,7 +16,7 @@
         <span v-if="boundaryError" class="map-updating">{{ boundaryError }}</span>
       </span>
       <div class="map-actions">
-        <el-button text :disabled="dataLoading" @click="overview">{{ focusOnly ? '回到当前门店' : '显示全部匹配门店' }}</el-button>
+        <el-button v-if="!error" text :disabled="dataLoading" @click="overview">{{ focusOnly ? '回到当前门店' : '显示全部匹配门店' }}</el-button>
         <el-button
           class="map-fullscreen-button"
           :aria-pressed="fullscreen"
@@ -36,7 +37,7 @@
       <div v-if="result && mapLevel !== 'STORE'" class="map-area-hint">
         区域内完整统计 · 仅含当前权限及筛选结果 · 点击地区逐级放大
       </div>
-      <div v-if="mapLevel === 'STORE'" class="map-legend" aria-label="门店标记图例">
+      <div v-if="!error && mapLevel === 'STORE'" class="map-legend" aria-label="门店标记图例">
         <span class="legend-public"
           ><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="storefrontPath" /></svg>公海</span
         >
@@ -55,8 +56,15 @@
         class="map-message"
         role="status"
       >
+        <template v-if="error && focusOnly && focusRow">
+          <strong class="map-fallback-name">{{ focusRow.name }}</strong>
+          <span v-if="focusRow.address">{{ focusRow.address }}</span>
+        </template>
         <p>{{ error || (result?.total ? '匹配门店的位置待完善' : '当前筛选条件下暂无门店') }}</p>
-        <el-button v-if="error" @click="overview">重新加载地图</el-button>
+        <div v-if="error">
+          <el-button v-if="focusOnly && focusRow" type="primary" @click="openDetail(focusRow)">查看门店详情</el-button>
+          <el-button :loading="dataLoading" @click="overview">重新加载地图</el-button>
+        </div>
       </div>
       <div
         v-if="!error && !dataLoading && result?.located && !result.visible"
@@ -98,7 +106,7 @@
           >
         </footer>
       </article>
-      <article v-if="focused" class="map-store-card">
+      <article v-if="focused && !(focusOnly && error)" class="map-store-card">
         <el-button class="map-card-close" text aria-label="关闭门店信息" @click="clearSelection"
           >关闭</el-button
         >
@@ -633,7 +641,7 @@ function singleStoreMap(row: StoreRow | null): StoreMapResult {
   return { total: row ? 1 : 0, located, visible: located, bounds: null, points: [], level: 'STORE' }
 }
 function overview() {
-  if (props.focusOnly && props.focusRow) return centerOnStore(props.focusRow)
+  if (props.focusOnly && props.focusRow && map && !error.value) return centerOnStore(props.focusRow)
   clearSelection()
   void refresh(true, false, true)
 }
@@ -943,6 +951,13 @@ onBeforeUnmount(() => {
   background: #f8fafc;
   padding: 24px;
   text-align: center;
+}
+.map-fallback-name {
+  color: var(--el-text-color-primary);
+  font-size: 16px;
+  margin-bottom: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .map-store-card {
   position: absolute;

@@ -48,6 +48,25 @@ it('Key被回收时显示可处理的提示，不把密钥或服务原始响应�
   await rejected
 })
 
+it('高德当日超量明确提示原因，不泄露原始数据，手动重试可重新加载', async () => {
+  vi.resetModules()
+  vi.stubEnv('VITE_AMAP_JS_KEY', 'test-key-not-a-secret')
+  const { loadStoreMapSdk } = await import('@/utils/crm-store-map')
+  const failed = expect(loadStoreMapSdk()).rejects.toEqual(new Error('高德地图今日调用额度已用完。'))
+  const callback = () => {
+    const script = document.head.querySelector<HTMLScriptElement>('script[src*="webapi.amap.com/maps"]')!
+    const name = new URL(script.src).searchParams.get('callback')!
+    return (window as unknown as Record<string, (arg?: unknown) => void>)[name]
+  }
+  callback()({ status: '0', info: 'USER_DAILY_QUERY_OVER_LIMIT', infocode: '10044', key: 'not-for-display' })
+  await failed
+  const retried = loadStoreMapSdk()
+  const sdk = { Map: class {} } as unknown as StoreMapSdk
+  window.AMap = sdk
+  callback()()
+  expect(await retried).toBe(sdk)
+})
+
 it('CRM与销售共用一个SDK加载请求和后台浏览器配置，忽略后端Web服务Key', async () => {
   vi.resetModules()
   vi.stubEnv('VITE_AMAP_JS_KEY', 'shared-browser-key')

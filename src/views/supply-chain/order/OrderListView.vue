@@ -789,7 +789,8 @@
       readonly
     />
     <OrderRegisterDetailDrawer
-      v-model="detailVisible"
+      :model-value="detailVisible"
+      @update:model-value="setDetailVisible"
       :order-id="detailOrderId"
       :store-id="linkedStoreFilter"
       :initial-tab="detailTab"
@@ -1049,6 +1050,13 @@ const detailVisible = ref(false)
 const detailOrderId = ref<string | number | null>(null)
 const detailTab = ref('overview')
 
+// 页签保存完整地址。仅在用户关闭直达订单时记住收起，新点订单链接仍按原地址展开。
+function setDetailVisible(visible: boolean) {
+  detailVisible.value = visible
+  if (visible || !linkedStoreFilter.value || !route.query.orderNo || route.query.detail === 'closed') return
+  void router.replace({ path: route.path, query: { ...route.query, detail: 'closed' } })
+}
+
 const invoiceApplyVisible = ref(false)
 const invoiceApplyOrderNo = ref('')
 
@@ -1111,7 +1119,7 @@ let orderRequest = 0
 async function loadOrders() {
   await fetchOrders()
 }
-async function fetchOrders(requestedOrderNo?: string) {
+async function fetchOrders(requestedOrderNo?: string, expand = true) {
   const request = ++orderRequest
   const query = buildQuery()
   loading.value = true
@@ -1131,7 +1139,7 @@ async function fetchOrders(requestedOrderNo?: string) {
       const exact = page.items.filter(row => row.orderNo === requestedOrderNo)
       if (exact.length === 1) {
         currentId.value = String(exact[0].id)
-        if (query.storeId && page.total === 1) openDetail(exact[0])
+        if (expand && query.storeId && page.total === 1) openDetail(exact[0])
       }
     }
     void refreshLogisticsCounts()
@@ -1176,6 +1184,7 @@ function resetFilters() {
 function clearStoreFilter(reset = false) {
   const query = { ...route.query }
   delete query.storeId
+  delete query.detail
   if (reset) delete query.orderNo
   void router.replace({ path: route.path, query })
 }
@@ -1291,8 +1300,21 @@ async function exportCsv() {
 }
 
 watch(
-  () => [route.query.homeTask,route.query.orderNo,route.query.ownerStaffCode,route.query.month,route.query.storeId],
-  ([task,orderNo,owner,month,storeId], previous) => {
+  [
+    () => route.query.homeTask,
+    () => route.query.orderNo,
+    () => route.query.ownerStaffCode,
+    () => route.query.month,
+    () => route.query.storeId,
+    () => route.query.detail,
+  ],
+  ([task,orderNo,owner,month,storeId,detail], previous) => {
+    // 同一条记录只变更展开状态时不重置筛选、不清空当前行。
+    if (detail === 'closed' && storeId && orderNo && previous?.[4] === storeId && previous[1] === orderNo &&
+        previous[0] === task && previous[2] === owner && previous[3] === month) {
+      detailVisible.value = false
+      return
+    }
     if (storeId !== undefined || orderNo !== undefined || previous?.[4] !== undefined || previous?.[1] !== undefined) {
       detailVisible.value = false
       detailOrderId.value = null
@@ -1304,7 +1326,7 @@ watch(
     if (storeId !== undefined) {
       clearFilters()
       if (typeof orderNo === 'string') filters.orderNo = orderNo.trim()
-      void fetchOrders(filters.orderNo)
+      void fetchOrders(filters.orderNo, detail !== 'closed')
       return
     }
     if (!task && !owner && !month && typeof orderNo !== 'string' &&

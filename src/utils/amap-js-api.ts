@@ -37,6 +37,10 @@ export function loadAmapJsApi(): Promise<AmapJsApi> {
       clearTimeout(timer)
       delete callbacks[callbackName]
       if (result?.status === '0') {
+        if (result.info === 'USER_DAILY_QUERY_OVER_LIMIT') {
+          fail('高德地图今日调用额度已用完。')
+          return
+        }
         fail(
           result.info === 'USER_KEY_RECYCLED'
             ? '地图服务密钥已失效，请管理员更新配置。'

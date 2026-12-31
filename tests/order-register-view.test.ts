@@ -220,6 +220,44 @@ describe('订单列表页', () => {
     wrapper.unmount()
   })
 
+  it('关掉直达订单后页签切回保留高亮且不弹窗，主动再点同一订单才重新展开', async () => {
+    const link = { storeId: '99', orderNo: 'A001' }
+    mocks.routeQuery = reactive({ ...link })
+    const linked = { ...pageResponse(), total: 1, stores: { '1': { storeId: '99', storeName: '测试新店' } } }
+    mocks.getOrders.mockResolvedValue(linked)
+    const wrapper = mount({
+      components: { OrderListView },
+      data: () => ({ active: true }),
+      template: '<KeepAlive><OrderListView v-if="active" /></KeepAlive>',
+    }, { global: { plugins: [ElementPlus], stubs: {
+      OrderRegisterDetailDrawer: {
+        props: ['orderId', 'modelValue'],
+        template: `<button v-if="modelValue" class="open-order" @click="$emit('update:modelValue', false)">{{orderId}}</button>`,
+      },
+    } } })
+    await flushPromises()
+    await wrapper.get('.open-order').trigger('click')
+    await flushPromises()
+    expect(mocks.routeQuery).toEqual({ ...link, detail: 'closed' })
+    expect(mocks.getOrders).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.open-order').exists()).toBe(false)
+    await wrapper.setData({ active: false })
+    await wrapper.setData({ active: true })
+    await flushPromises()
+    expect(wrapper.get('.located-record-row').text()).toContain(link.orderNo)
+    expect(wrapper.find('.open-order').exists()).toBe(false)
+    delete mocks.routeQuery.detail
+    await flushPromises()
+    expect(wrapper.get('.open-order').text()).toBe('1')
+    await wrapper.get('.open-order').trigger('click')
+    await flushPromises()
+    await wrapper.get('.return-to-list').trigger('click')
+    await flushPromises()
+    expect(mocks.routeQuery.detail).toBeUndefined()
+    expect(wrapper.find('.open-order').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('默认按下单时间倒序加载，汇总来自服务端 totals', async () => {
     const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
     await flushPromises()
