@@ -256,6 +256,28 @@ it('双权从全国进入，按 ALL 查询，页面切换到无权视图立即�
   expect(wrapper.text()).not.toContain(person.profile.nickname)
 })
 
+it('门店直达企微仅保留已核验的限时定位，关详情后不延长授权或开放批量操作', async () => {
+  vi.useFakeTimers()
+  stageIdentity(account.user, {tenant:'tenant',version:context.version,store:'5',identityId:person.identityId,
+    view:'MINE',until:Date.now() + 15000})
+  api.get.mockResolvedValueOnce({serverTime:1000,expiresAt:11000,items:[{key:person.identityId,identities:[{
+    id:person.identityId,status:'SELF',profile:person.profile,
+  }]}]})
+  wrapper = show()
+  await flushPromises()
+  expect(wrapper.get('.located-record-row').text()).toContain(person.profile.nickname)
+  wrapper.getComponent({ name: 'ElDrawer' }).vm.$emit('close')
+  await flushPromises()
+  expect(wrapper.find('.crm-drawer__shell').exists()).toBe(false)
+  expect(wrapper.get('.located-record-row').text()).toContain(person.profile.nickname)
+  expect(wrapper.find('.located-record-row .el-checkbox').exists()).toBe(false)
+  expect(wrapper.get('.located-record-row').text()).not.toContain('拉群')
+  await vi.advanceTimersByTimeAsync(10001)
+  expect(wrapper.text()).not.toContain(person.profile.nickname)
+  expect(wrapper.text()).toContain('来源授权已到期')
+  expect(api.post).not.toHaveBeenCalled()
+})
+
 it.each(['success','wrong-store','denied','expired'])('门店一次性跳转 %s，不查询默认列表',async mode=>{
   const until=Date.now()+15000
   stageIdentity(account.user,{tenant:'tenant',version:context.version,store:'5',identityId:person.identityId,view:'MINE',until})

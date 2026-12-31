@@ -71,8 +71,27 @@ describe('回款详情抽屉', () => {
     vi.clearAllMocks()
   })
 
+  it('连续打开回款时，晚到的上一笔凭证和备注不能覆盖当前回款', async () => {
+    let finish!: (value: unknown) => void
+    mocks.getSalesPayment.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ id: 'p2', attachments: [], remark: '第二笔的备注' })
+    const wrapper = mount(PaymentDetailDrawer, {
+      props: { modelValue: true, payment: paymentRow() },
+      global: { plugins: [ElementPlus], stubs: { teleport: true } },
+    })
+    await wrapper.setProps({ payment: paymentRow({ id: 'p2', paymentNo: 'PAY002' }) })
+    await flushPromises()
+    finish({ id: 'p1', attachments: [], remark: '第一笔的备注' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('PAY002')
+    expect(wrapper.text()).toContain('第二笔的备注')
+    expect(wrapper.text()).not.toContain('第一笔的备注')
+    wrapper.unmount()
+  })
+
   it('详情返回凭证时优先展示带预览地址的大图', async () => {
     mocks.getSalesPayment.mockResolvedValue({
+      id: 'p1',
       voucherKeys: ['t1/fund-attachments/b.png'],
       attachments: [
         {

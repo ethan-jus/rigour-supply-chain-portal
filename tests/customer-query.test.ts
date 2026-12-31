@@ -1,4 +1,5 @@
 import { createPinia } from 'pinia'
+import { reactive } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
 import { sourceLinks } from '@/api/core/crm-source-link'
@@ -13,6 +14,7 @@ beforeEach(() => {
 })
 import View from '@/views/supply-chain/crm/CrmCustomerManagementView.vue'
 const mocks = vi.hoisted(() => ({
+  route: { query: {} as Record<string, string> },
   list: vi.fn(),
   detail: vi.fn(),
   create: vi.fn(),
@@ -20,8 +22,8 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
 }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: { customerCode: '34385' } }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => mocks.route,
+  useRouter: () => ({ push: vi.fn(), replace: async ({ query }: typeof mocks.route) => { mocks.route.query = query } }),
 }))
 vi.mock('@/composables/useSupplyPermissions', () => ({
   useSupplyPermissions: () => ({ can: () => true }),
@@ -51,6 +53,7 @@ const row = {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.route = reactive({ query: { customerCode: '34385' } })
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -116,6 +119,50 @@ it('展开日期条件后与模糊账号一起查询，重置清除全部条件�
   )
   w.unmount()
 })
+it('从 BI 直达时只读该订货客户，关闭详情保留定位，返回列表恢复分页查询', async () => {
+  mocks.route.query = { customerId: '8100000000000000003' }
+  const target = { ...row, id: mocks.route.query.customerId, customerName: '分店原始订货档' }
+  mocks.detail.mockResolvedValue(target)
+  const w = mountView()
+  await flushPromises()
+  expect(mocks.list).not.toHaveBeenCalled()
+  expect(mocks.detail).toHaveBeenCalledExactlyOnceWith(target.id)
+  expect(w.get('.located-record-filter').text()).toContain(target.customerName)
+  expect(w.get('.located-record-row').text()).toContain(target.customerName)
+  expect(w.get('.detail-shell h2').text()).toBe(target.customerName)
+  await w.get('[aria-label="关闭客户详情"]').trigger('click')
+  await flushPromises()
+  expect(w.get('.located-record-row').text()).toContain(target.customerName)
+  await w.get('.return-to-list').trigger('click')
+  await flushPromises()
+  expect(mocks.route.query.customerId).toBeUndefined()
+  expect(mocks.list).toHaveBeenCalledTimes(1)
+  expect(w.find('.located-record-row').exists()).toBe(false)
+  expect(w.get('.customer-name-link').text()).toBe(row.customerName)
+  w.unmount()
+})
+
+it('慢列表与慢详情均不能覆盖新直达的客户', async () => {
+  let finishList!: (data: unknown) => void
+  let finishDetail!: (data: unknown) => void
+  mocks.list.mockImplementationOnce(() => new Promise(resolve => { finishList = resolve }))
+  mocks.detail.mockImplementationOnce(() => new Promise(resolve => { finishDetail = resolve }))
+  const w = mountView()
+  await flushPromises()
+  mocks.route.query = { customerId: '51' }
+  await flushPromises()
+  mocks.detail.mockResolvedValue({ ...row, id: '52', customerName: '最后一站' })
+  mocks.route.query = { customerId: '52' }
+  await flushPromises()
+  finishList({ items: [row], total: 1 })
+  finishDetail({ ...row, id: '51', customerName: '上一站' })
+  await flushPromises()
+  expect(w.get('.located-record-row').text()).toContain('最后一站')
+  expect(w.get('.detail-shell h2').text()).toBe('最后一站')
+  expect(w.text()).not.toContain('上一站')
+  w.unmount()
+})
+
 it('通过高亮客户名称打开详情，操作区不再重复提供详情按钮', async () => {
   const w = mountView()
   await flushPromises()

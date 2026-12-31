@@ -21,8 +21,10 @@
             class="query-field"
             :style="{ width: `${field.width}px` }"
           >
+            <LocatedRecordFilter v-if="field.key === 'name' && locatedId" label="订货客户"
+              :record-id="locatedId" :name="pageData.items[0]?.customerName" @clear="submitSearch" />
             <el-input
-              v-if="field.key === 'name'"
+              v-else-if="field.key === 'name'"
               v-model="filters.customerName"
               aria-label="客户名称"
               clearable
@@ -143,12 +145,12 @@
                 @click="openCreate"
                 ><SupplyActionLabel code="crm:customer:create" fallback="新增" /></el-button
               >
-              <DhbCustomerSourceReview @saved="loadCustomers" />
+              <DhbCustomerSourceReview @saved="loadCustomers()" />
               <DhbPageSyncButton
                 scope="CUSTOMER"
                 label="客户"
                 button-label="同步客户"
-                @completed="loadCustomers"
+                @completed="loadCustomers()"
               />
             </div>
             <el-button
@@ -175,6 +177,7 @@
           height="100%"
           v-loading="loading"
           :data="pageData.items"
+          :row-class-name="rowClassName"
           row-key="id"
           :default-sort="{ prop: 'businessCreatedAt', order: 'descending' }"
           @sort-change="changeSort"
@@ -352,7 +355,7 @@
           layout="total, sizes, prev, pager, next"
           :page-sizes="[20, 50, 100]"
           :total="pageData.total"
-          @current-change="loadCustomers"
+          @current-change="loadCustomers()"
           @size-change="handleSizeChange"
         />
       </div>
@@ -473,7 +476,7 @@
       <el-skeleton v-else :rows="8" animated />
     </el-drawer>
 
-    <CustomerResponsibilityDrawer ref="responsibilityDrawer" @changed="loadCustomers" />
+    <CustomerResponsibilityDrawer ref="responsibilityDrawer" @changed="loadCustomers()" />
     <el-dialog
       v-model="editorVisible"
       :title="editingId ? '编辑客户' : '新增客户'"
@@ -683,7 +686,9 @@ import {
   watch,
 } from 'vue'
 import { ArrowDown, DocumentCopy } from '@element-plus/icons-vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import LocatedRecordFilter from '@/components/supply/LocatedRecordFilter.vue'
+import { useListLocation, validRecordId } from '@/composables/useListLocation'
 import { type FormInstance, type FormRules } from 'element-plus'
 import { toast, feedbackDialog } from '@/utils/feedback'
 import {
@@ -761,6 +766,11 @@ onMounted(async () => {
 onBeforeUnmount(() => queryObserver?.disconnect())
 
 const route = useRoute()
+const router = useRouter()
+const locatedId = computed(() => validRecordId(route.query.customerId) ? route.query.customerId : '')
+const { currentId, rowClassName } = useListLocation<InternalCrmCustomerSummary>(row => row.id)
+let listRequest = 0
+let detailRequest = 0
 const { can } = useSupplyPermissions()
 const responsibilityDrawer = ref<InstanceType<typeof CustomerResponsibilityDrawer> | null>(null)
 const statusOptions = computed(() => businessDictionaryOptions('CRM', 'CUSTOMER_STATUS'))
@@ -867,12 +877,13 @@ onMounted(() => {
     { moduleCode: 'CRM', code: 'CUSTOMER_STATUS' },
     { moduleCode: 'CRM', code: 'DHB_CUSTOMER_CLEARING_FORM' },
   ])
-  void Promise.all([loadCrmMasterOptions(), loadCustomers(), searchSalesStaff(''), loadCreators()])
+  void Promise.all([loadCrmMasterOptions(), loadCustomers(true), searchSalesStaff(''), loadCreators()])
 })
 
 const auth = useAuthStore()
 const access = useSupplyAuthorizationStore()
 const activePage = ref(true)
+let refreshOnActivation = false
 const unified = ref(new Map<string, StoreTarget[]>())
 const resolvingStores = ref(false)
 function singleStore(id: string | number) {
@@ -904,28 +915,63 @@ watch([() => pageData.value.items, activePage, () => authorizationKey(auth.user,
     } catch { /* 旧版本未提供门店查询，保留原客户查询。 */ }
     finally { if (alive) resolvingStores.value = false }
   }, { flush: 'sync' })
-onDeactivated(() => { activePage.value = false })
+function clearLinkedCustomer() {
+  listRequest++
+  detailRequest++
+  loading.value = false
+  detailVisible.value = false
+  detail.value = null
+  currentId.value = ''
+  pageData.value = { items: [], total: 0, begin: 0, step: pageSize.value }
+}
+onDeactivated(() => {
+  activePage.value = false
+  if (locatedId.value) clearLinkedCustomer()
+})
+watch(() => authorizationKey(auth.user, access.context), () => {
+  if (locatedId.value) clearLinkedCustomer()
+}, { flush: 'sync' })
 let activatedOnce = false
 onActivated(() => {
   activePage.value = true
   // Region maintenance may change labels while this customer tab is cached.
   if (activatedOnce) void loadCrmMasterOptions()
+  if (activatedOnce && (locatedId.value || refreshOnActivation)) void loadCustomers(true)
+  refreshOnActivation = false
   activatedOnce = true
 })
 
 watch(
   () => route.query,
-  () => {
-    if (!applyRouteFilters()) return
+  (query, previous) => {
+    const locationChanged = query.customerId !== previous.customerId
+    if (locationChanged) clearLinkedCustomer()
+    if (!applyRouteFilters() && !locationChanged) return
     currentPage.value = 1
-    void loadCustomers()
+    if (activePage.value) void loadCustomers(locationChanged)
+    else refreshOnActivation = true
   },
 )
 
-async function loadCustomers() {
+async function loadCustomers(openLinked = false) {
+  const request = ++listRequest
+  const id = locatedId.value
   loading.value = true
   try {
-    pageData.value = await getInternalCrmCustomers({
+    if (route.query.customerId !== undefined) {
+      if (!id) throw new Error('订货客户编号无效，请重置查询')
+      const record = await getInternalCrmCustomer(id)
+      if (request !== listRequest || id !== locatedId.value) return
+      if (String(record.id) !== id) throw new Error('订货客户已变化，请重新查询')
+      pageData.value = { items: [record], total: 1, begin: 0, step: pageSize.value }
+      currentId.value = id
+      if (openLinked || detailVisible.value) {
+        detail.value = record
+        detailVisible.value = true
+      }
+      return
+    }
+    const result = await getInternalCrmCustomers({
       begin: (currentPage.value - 1) * pageSize.value,
       step: pageSize.value,
       sortBy: sortBy.value,
@@ -941,10 +987,13 @@ async function loadCustomers() {
       ownerEmployeeCode: empty(filters.ownerEmployeeCode),
       statusCode: empty(filters.statusCode),
     })
+    if (request === listRequest) pageData.value = result
   } catch (reason) {
+    if (request !== listRequest) return
+    if (route.query.customerId !== undefined) clearLinkedCustomer()
     toast.error(reason, '客户列表加载失败')
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -958,11 +1007,17 @@ function resetFilters() {
   filters.regionCode = ''
   filters.ownerEmployeeCode = ''
   filters.statusCode = ''
-  currentPage.value = 1
-  void loadCustomers()
+  submitSearch()
 }
 
 function submitSearch() {
+  if (route.query.customerId !== undefined) {
+    const query = { ...route.query }
+    delete query.customerId
+    void router.replace({ path: route.path, query })
+    return
+  }
+  currentId.value = ''
   currentPage.value = 1
   void loadCustomers()
 }
@@ -1003,15 +1058,20 @@ function handleSizeChange() {
   void loadCustomers()
 }
 
-watch(()=>route.query.customerId,id=>{
-  if(typeof id==='string' && /^[0-9]+$/.test(id))void openDetail({id})
-},{immediate:true})
 async function openDetail(row: { id: string | number }) {
+  if (locatedId.value) return loadCustomers(true)
+  const request = ++detailRequest
   detailVisible.value = true
   detail.value = null
   try {
-    detail.value = await getInternalCrmCustomer(row.id)
+    const record = await getInternalCrmCustomer(row.id)
+    if (request !== detailRequest || !detailVisible.value) return
+    if (String(record.id) !== String(row.id)) throw new Error('订货客户已变化，请重新查询')
+    currentId.value = String(record.id)
+    detail.value = record
   } catch (reason) {
+    if (request !== detailRequest) return
+    detailVisible.value = false
     toast.error(reason, '客户详情加载失败')
   }
 }
@@ -1092,7 +1152,8 @@ async function deleteCustomer(row: InternalCrmCustomerSummary) {
     )
     await deleteInternalCrmCustomer(row.id, row.revision)
     toast.success('客户已删除')
-    await loadCustomers()
+    if (locatedId.value) submitSearch()
+    else await loadCustomers()
   } catch (reason) {
     toast.error(reason, '客户删除失败')
   }
@@ -1226,7 +1287,7 @@ function businessCreatorLabel(row: InternalCrmCustomerSummary) {
   )
 }
 async function refreshDetail() {
-  if (detail.value) detail.value = await getInternalCrmCustomer(detail.value.id)
+  if (detail.value && !locatedId.value) await openDetail(detail.value)
   await loadCustomers()
 }
 const actorLabel = auditActorLabel

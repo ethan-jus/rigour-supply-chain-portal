@@ -1,6 +1,12 @@
 @use 'sass:map';
 @use './variables' as *;
 
+// 跨页定位与表内选中使用同一高亮，包括固定列。左侧标线让鼠标悬停时仍能区分当前行。
+.el-table .el-table__body tr.located-record-row > td.el-table__cell {
+  background-color: var(--el-color-primary-light-9);
+  &:first-child { box-shadow: inset 3px 0 $color-primary; }
+}
+
 // 显式使用类名的紧凑查询项，不改变录入表单或未接入的页面。
 .list-filter-field {
   flex: 0 0 auto;

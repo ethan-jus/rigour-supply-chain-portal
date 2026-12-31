@@ -1,4 +1,5 @@
-import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { useListLocation } from '@/composables/useListLocation'
 
 type Response<Row> = { items: Row[]; total?: number | null; asOf: number; expiresAt: number; nextCursor?: string }
 type Source<Row, Page> = {
@@ -6,6 +7,7 @@ type Source<Row, Page> = {
   search: (size: number, page: number, signal: AbortSignal) => Promise<Page>
   detail: (id: string, cursor: string | undefined, signal: AbortSignal) => Promise<Page>
   id: (row: Row) => string
+  summary: (row: Row) => Row
   append: (previous: Row, row: Row) => Row
   mask?: () => void
   proof?: (id: string, store: string, signal: AbortSignal) => Promise<number>
@@ -16,6 +18,10 @@ type Source<Row, Page> = {
 // response locally, and keep only the request position when its contents expire.
 export function useDirectoryResults<Row, Page extends Response<Row>>(source: Source<Row, Page>) {
   const data = shallowRef<Page>(), detail = shallowRef<Row>(), more = ref<string>()
+  const { currentId, rowClassName } = useListLocation(source.id)
+  // 门店直达只显示一条限时摘要，不把详情冒充目录统计、分页或批量操作的授权。
+  const located = shallowRef<Row>()
+  const tableRows = computed(() => located.value ? [located.value] : data.value?.items ?? [])
   const busy = ref(false), error = ref(''), drawer = ref(false), page = ref(1)
   const table = useTemplateRef<{ setScrollTop: (n: number) => void }>('table')
   const top = ref(0)
@@ -37,6 +43,8 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
     clearTimeout(expiry)
     deadline = 0
     data.value = undefined
+    located.value = undefined
+    currentId.value = ''
     detail.value = undefined
     more.value = undefined
     source.mask?.()
@@ -75,9 +83,10 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
   function closeDetail() {
     if (!selected) return
     stop()
-    selected = link = undefined
+    selected = undefined
     detail.value = more.value = undefined
     drawer.value = false
+    if (link && located.value && deadline > Date.now()) return
     if (!listing) return clear()
     if (deadline <= Date.now() + 5000) refresh()
   }
@@ -128,6 +137,8 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
         const item = result.items[0]
         if (!item || source.id(item) !== id || (link?.store && !source.linked?.(item, result, link.store)))
           throw new Error()
+        currentId.value = id
+        if (link && !append) located.value = source.summary(item)
         detail.value = append && detail.value ? source.append(detail.value, item) : item
         more.value = result.nextCursor
         drawer.value = true
@@ -153,6 +164,7 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
   function load(number = 1, row?: Row, append = false, restoreTop = 0) {
     if (row) {
       if (Date.now() >= deadline) return expire()
+      if (link && (!located.value || source.id(row) !== source.id(located.value))) return clear()
       selected = source.id(row)
     } else {
       if (!Number.isSafeInteger(number) || number < 1) return
@@ -216,7 +228,7 @@ export function useDirectoryResults<Row, Page extends Response<Row>>(source: Sou
     size.value = value
     return load(1)
   }
-  return { data, detail, more, busy, error, drawer, top, page, size, resize, closeDetail, load, openLinked, clear,
+  return { data, located, tableRows, rowClassName, detail, more, busy, error, drawer, top, page, size, resize, closeDetail, load, openLinked, clear,
     until: () => deadline }
 }
 

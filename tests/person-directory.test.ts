@@ -5,6 +5,7 @@ import ElementPlus, { ElPagination, ElSelect } from 'element-plus'
 import { createPinia } from 'pinia'
 import Directory from '@/views/supply-chain/crm/PersonDirectoryView.vue'
 import { directoryApi } from '@/api/core/person-directory'
+import { setContactJump } from '@/views/supply-chain/crm/contact-jump'
 import { constantRoutes } from '@/router/routes'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
@@ -132,6 +133,28 @@ it('联系人总数减少导致目标页越界时，重新请求当前末页', a
   expect(wrapper.get('.compact-pagination [aria-current="page"]').text()).toBe('3')
   expect(wrapper.text()).toContain(person.name)
 })
+it('从门店跳到联系人只定位该人，关详情后仍可点开，截止时连同列表定位一起清除', async () => {
+  vi.useFakeTimers()
+  setContactJump(account.user, person.contactId, 'MINE', context.version, Date.now() + 12000)
+  wrapper = show()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  expect(wrapper.get('.located-record-row').text()).toContain(person.name)
+  expect(wrapper.get('.located-record-row').text()).toContain(shop.storeName)
+  wrapper.getComponent({ name: 'ElDrawer' }).vm.$emit('close')
+  await flushPromises()
+  expect(wrapper.find('.crm-drawer__shell').exists()).toBe(false)
+  await vi.advanceTimersByTimeAsync(8000)
+  await wrapper.get('.located-record-row .person-cell__name').trigger('click')
+  await flushPromises()
+  expect(api.get).toHaveBeenCalledTimes(2)
+  expect(wrapper.find('.crm-drawer__shell').exists()).toBe(true)
+  await vi.advanceTimersByTimeAsync(4001)
+  expect(wrapper.text()).not.toContain(person.name)
+  expect(wrapper.text()).toContain('来源授权已到期')
+  expect(api.post).not.toHaveBeenCalled()
+})
+
 it('allows people without phones and opens a fresh detail response', async () => {
   wrapper = show()
   await flushPromises()

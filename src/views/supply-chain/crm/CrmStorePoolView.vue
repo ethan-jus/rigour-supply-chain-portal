@@ -27,7 +27,7 @@
       </div>
       <div class="heading-actions">
         <el-button v-if="canReview" @click="reviewOpen = true">例外核实</el-button>
-        <SourceLookup v-if="pilot?.linked || pilot?.enabled" @select="openDetail" />
+        <SourceLookup v-if="pilot?.linked || pilot?.enabled" @select="locateById" />
         <el-button v-if="canPreview" @click="previewOpen = true">门店匹配预览</el-button>
         <el-button v-if="overview" :loading="checking" @click="openWecom">{{ overview === 'directory' ? '企微客户' : '企微私域' }}</el-button>
         <el-radio-group
@@ -119,6 +119,8 @@
       @reset="resetFilters"
     >
       <template #primary>
+        <LocatedRecordFilter v-if="locationRequested" class="keyword-input" label="门店"
+          :name="rows[0]?.name" :record-id="locatedId" @clear="search" />
         <el-input
           v-model="filters.keyword"
           aria-label="门店名称或地址"
@@ -277,6 +279,7 @@
           @scroll="rememberScroll"
           @selection-change="setHandoverRows"
           row-key="id"
+          :row-class-name="storeRowClass"
           class="store-table"
           :key="view"
           :default-sort="directoryList ? directorySort : undefined"
@@ -290,7 +293,8 @@
             <template #default="{ row }">
               <div class="store-identity">
                 <StoreSourceBadge :source="row.creationSource" />
-                <button class="store-name" :title="row.name" @click="openDetail(row as StoreRow)">
+                <button class="store-name" :title="row.name" :aria-current="row.id === currentStoreId || undefined"
+                  @click="openDetail(row as StoreRow)">
                   {{ row.name }}
                 </button>
               </div>
@@ -622,7 +626,11 @@
         @detail="openDetail"
       />
       <footer v-if="displayMode === 'list'" class="table-footer">
+        <span v-if="locationRequested" class="page-position" aria-live="polite">
+          {{ loading ? '正在定位门店…' : total === 1 ? '已定位 1 家门店' : '未找到可查看的门店' }}
+        </span>
         <el-pagination
+          v-else
           :current-page="pageIndex + 1"
           v-model:page-size="pageSize"
           :total="total"
@@ -1163,6 +1171,8 @@ const storeReturns = new WeakMap<object, {
 
 <script setup lang="ts">
 import StoreSourceBadge from './StoreSourceBadge.vue'
+import LocatedRecordFilter from '@/components/supply/LocatedRecordFilter.vue'
+import { useListLocation, validRecordId } from '@/composables/useListLocation'
 import { randomId } from '@/utils/random-id'
 import { verificationReason } from '@/api/core/visit-verification'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
@@ -1262,6 +1272,18 @@ const title = computed(() => {
   }[view.value]
 })
 const isList = computed(() => !['LEADS', 'COVERAGE'].includes(view.value))
+// 从订单、联系人或旧编码直达时，按原始字符串 ID 定位，不用名称模糊检索同名分店。
+const locationRequested = computed(() => isList.value && route.query.storeId !== undefined)
+const locatedId = computed(() => locationRequested.value && validRecordId(route.query.storeId) ? route.query.storeId : undefined)
+const { currentId: currentStoreId, rowClassName: storeRowClass } = useListLocation<StoreRow>(row => row.id)
+async function locateById(id: string): Promise<void> {
+  if (locatedId.value === id) {
+    displayMode.value = 'list'
+    await openDetail(id)
+    return
+  }
+  await router.push({ path: route.path, query: { ...route.query, storeId: id } })
+}
 const displayMode = ref<'list' | 'map'>('list')
 const compactMedia = window.matchMedia?.('(max-width: 600px)')
 const compactViewport = ref(compactMedia?.matches ?? false)
@@ -1499,7 +1521,7 @@ const canReview = computed(() => ['MINE','ALL'].includes(view.value) && can('crm
 const previewOpen = ref(false)
 const canPreview = computed(() => view.value === 'ALL' && can('crm:match:read') && can('crm:store:library-read'))
 watch([context, effectiveView], () => { previewOpen.value = false; reviewOpen.value = false })
-const storeTable = ref<{ setScrollTop: (n: number) => void }>()
+const storeTable = ref<{ setScrollTop: (n: number) => void; setScrollLeft: (n: number) => void }>()
 let scrollTop = 0
 function rememberScroll(position: { scrollTop: number }) {
   scrollTop = position.scrollTop
@@ -1744,15 +1766,25 @@ function resetFilters() {
   void search()
 }
 function search() {
+  if (locationRequested.value) {
+    const query = { ...route.query }
+    delete query.storeId
+    return router.replace({ path: route.path, query })
+  }
+  currentStoreId.value = ''
+  return loadFirstPage()
+}
+function loadFirstPage() {
   pageIndex.value = 0
   cursors.value = [undefined]
+  nextCursor.value = null
   mapFocusRow.value = null
   mapQuery.value = { ...query(), cursor: undefined, size: 20 }
   if (displayMode.value === 'map' && isList.value) {
     loading.value = false
     return Promise.resolve()
   }
-  return loadRows()
+  return loadRows(!!locatedId.value)
 }
 async function changeTeam() {
   const query = { ...route.query }
@@ -1760,13 +1792,30 @@ async function changeTeam() {
   delete query.storeId
   await router.replace({ path: route.path, query })
 }
-async function loadRows() {
+let locationRequest: AbortController | undefined
+async function loadRows(openTarget = false) {
   const generation = ++loadGeneration
+  locationRequest?.abort()
   loading.value = true
   error.value = ''
   rows.value = []
   try {
-    if (view.value === 'COVERAGE') {
+    const id = locatedId.value
+    if (locationRequested.value) {
+      total.value = 0
+      nextCursor.value = null
+      if (!id) throw new Error('门店编号无效，请返回列表重新查询')
+      const request = locationRequest = new AbortController()
+      const snapshot = await readStore(id, effectiveView.value, request.signal)
+      if (generation !== loadGeneration || request.signal.aborted || id !== locatedId.value) return
+      rows.value = [snapshot.store]
+      total.value = 1
+      currentStoreId.value = id
+      mapFocusRow.value = snapshot.store
+      storeTable.value?.setScrollTop(0)
+      storeTable.value?.setScrollLeft(0)
+      if (openTarget) void openDetail(snapshot.store, snapshot)
+    } else if (view.value === 'COVERAGE') {
       const result = await crmStoreApi.coverage(query())
       if (generation === loadGeneration) coverage.value = result
     } else {
@@ -1813,6 +1862,8 @@ function clearStoreDetail() {
   closeWecom()
 }
 async function reload() {
+  locationRequest?.abort()
+  currentStoreId.value = ''
   clearStoreDetail()
   const generation = ++loadGeneration
   loading.value = true
@@ -1820,6 +1871,7 @@ async function reload() {
   context.value = null
   rows.value = []
   total.value = 0
+  if (locationRequested.value) displayMode.value = 'list'
   leads.value = []
   coverage.value = null
   detailOpen.value = false
@@ -1850,18 +1902,10 @@ async function reload() {
       initializeLeadTab = false
       await loadLeads()
     }
-    else await search()
+    else await loadFirstPage()
     if (top && activeScope === context.value) {
       await nextTick()
       if (activeScope === context.value) storeTable.value?.setScrollTop(top)
-    }
-    if (activeScope !== context.value) return
-    if (!error.value && typeof route.query.storeId === 'string' && isList.value) {
-      try {
-        await openDetail(route.query.storeId)
-      } catch (e) {
-        toast.warning(message(e))
-      }
     }
     if (activeScope !== context.value) return
     const dictionaryGeneration = loadGeneration
@@ -1967,9 +2011,18 @@ let detailRequest: AbortController | undefined
 let historyRequest: AbortController | undefined
 // 只复核当前门店的读取资格，不用后台响应覆盖正在编辑的表单。
 let accessCheck: AbortController | undefined
+function clearLocatedStore() {
+  if (!locatedId.value) return
+  locationRequest?.abort()
+  currentStoreId.value = ''
+  rows.value = []
+  handoverRows.value = []
+  mapFocusRow.value = null
+  total.value = 0
+}
 async function checkDetailAccess() {
-  const row = selected.value
-  if (!integrated || !detailOpen.value || !row || document.hidden || accessCheck) return
+  const row = selected.value ?? (locatedId.value ? rows.value[0] : undefined)
+  if (!integrated || !row || document.hidden || accessCheck) return
   const request = accessCheck = new AbortController()
   try {
     const current = await crmStoreApi.detail(row.id, effectiveView.value, request.signal)
@@ -1987,6 +2040,7 @@ async function checkDetailAccess() {
   } finally {
     if (accessCheck === request) accessCheck = undefined
   }
+  clearLocatedStore()
   clearStoreDetail()
   toast.warning('门店状态或权限已变化，请重新打开')
 }
@@ -2001,6 +2055,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', checkDetailAccess)
   document.removeEventListener('visibilitychange', checkDetailAccess)
   window.removeEventListener('pagehide', clearStoreDetail)
+  locationRequest?.abort()
   clearStoreDetail()
 })
 async function jump(id: string, lease?: number) {
@@ -2029,10 +2084,26 @@ async function jump(id: string, lease?: number) {
   storeReturns.delete(actor)
   toast.warning('目标页面暂不可用')
 }
-async function openDetail(row: StoreRow | string) {
+type StoreSnapshot = { store: StoreRow; profile?: StoreProfile }
+async function readStore(id: string, view: StoreView, signal: AbortSignal): Promise<StoreSnapshot> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const store = integrated ? await crmStoreApi.detail(id, view, signal) : await crmStoreApi.detail(id, view)
+    signal.throwIfAborted()
+    if (store.id !== id) throw new Error('门店已变化')
+    if (!integrated || store.masterRevision === undefined || store.summaryRevision === undefined ||
+        store.currentOwnershipId === undefined || store.ownershipRevision === undefined) return { store }
+    if (!compatible(store, access.context?.version) || !auth.user || access.context?.mode !== 'ACTIVE') continue
+    const extra = await crmStoreApi.profile(id, view, signal)
+    signal.throwIfAborted()
+    if (sameSnapshot(store, extra, view, access.context?.version)) return { store, profile: extra }
+  }
+  throw new Error('门店资料已变化，请重新打开')
+}
+async function openDetail(row: StoreRow | string, snapshot?: StoreSnapshot) {
+  const id = typeof row === 'string' ? row : row.id
+  if (locatedId.value && locatedId.value !== id) return locateById(id)
   clearStoreDetail()
   const generation = ++detailGeneration, view = effectiveView.value
-  const id = typeof row === 'string' ? row : row.id
   const request = detailRequest = new AbortController()
   const alive = () => generation === detailGeneration && !request.signal.aborted
   detailOpen.value = true
@@ -2040,37 +2111,30 @@ async function openDetail(row: StoreRow | string) {
   detailTab.value = 'profile'
   historyTab.value = 'visits'
   try {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const result = integrated ? await crmStoreApi.detail(id, view, request.signal) : await crmStoreApi.detail(id, view)
-      if (!alive()) return
-      if (result.id !== id) throw new Error('门店已变化')
-      if (!integrated || result.masterRevision === undefined || result.summaryRevision === undefined ||
-          result.currentOwnershipId === undefined || result.ownershipRevision === undefined) {
-        selected.value = result
-        return
-      }
-      if (!compatible(result, access.context?.version) || !auth.user || access.context?.mode !== 'ACTIVE') continue
-      const extra = await crmStoreApi.profile(id, view, request.signal)
-      if (!alive()) return
-      if (!sameSnapshot(result, extra, view, access.context?.version)) continue
-      profile.value = extra
-      selected.value = result
-      if (sourcesEnabled && ['crm:store:library-read','crm:store:source-read']
-          .every(action => can(action) && access.can(action))) {
-        try {
-          const data = await crmStoreApi.sources(id, request.signal, view)
-          if (alive() && data.storeId === id && ['CONNECTED','NOT_CONNECTED','CONFIRMED_EMPTY'].includes(data.status)) {
-            sourceData.value = data
-          }
-        } catch (e) {
-          if (alive() && (e as { response?: {status: number} }).response?.status !== 403) toast.warning('来源信息读取失败')
-        }
-      }
-      return
+    const result = snapshot ?? await readStore(id, view, request.signal)
+    if (!alive()) return
+    selected.value = result.store
+    profile.value = result.profile
+    currentStoreId.value = id
+    if (locatedId.value === id && !snapshot) {
+      rows.value = [result.store]
+      total.value = 1
+      mapFocusRow.value = result.store
     }
-    throw new Error('门店资料已变化，请重新打开')
+    if (result.profile && sourcesEnabled && ['crm:store:library-read','crm:store:source-read']
+        .every(action => can(action) && access.can(action))) {
+      try {
+        const data = await crmStoreApi.sources(id, request.signal, view)
+        if (alive() && data.storeId === id && ['CONNECTED','NOT_CONNECTED','CONFIRMED_EMPTY'].includes(data.status)) {
+          sourceData.value = data
+        }
+      } catch (e) {
+        if (alive() && (e as { response?: {status: number} }).response?.status !== 403) toast.warning('来源信息读取失败')
+      }
+    }
   } catch (e) {
     if (alive()) {
+      if (locatedId.value === id) clearLocatedStore()
       clearStoreDetail()
       toast.error(e, '门店详情不可用，请刷新后重试')
     }
@@ -2350,13 +2414,7 @@ async function navigateStore(target: StoreView, id?: string) {
   }[target]
   const path = `/supply-chain/crm/stores/${page}`
   if (route.path === path) {
-    if (id) {
-      try {
-        await openDetail(id)
-      } catch (e) {
-        toast.warning(message(e))
-      }
-    }
+    if (id) await locateById(id)
     return
   }
   await router.push({ path, query: id ? { storeId: id } : {} })
@@ -2415,6 +2473,8 @@ watch(displayMode, (mode) => {
 })
 function clearScope() {
   loadGeneration++
+  locationRequest?.abort()
+  currentStoreId.value = ''
   clearStoreDetail()
   context.value = null
   mapQuery.value = mapFocusRow.value = null
@@ -2457,7 +2517,8 @@ watch(
     statusEditing.value = null
     reviewing.value = null
     team.value = view.value==='MINE' && route.query.team==='1'
-    if (view.value === 'MINE' && previous?.[0] === route.path && previous[1] !== route.query.team) {
+    if (previous?.[0] === route.path &&
+        ((view.value === 'MINE' && previous[1] !== route.query.team) || previous[2] !== route.query.storeId)) {
       void reload()
       return
     }
@@ -2644,6 +2705,9 @@ watch(
 .store-table :deep(td.el-table__cell) {
   padding: 8px 0;
   height: var(--app-table-row-height);
+}
+.store-name[aria-current="true"] {
+  color: $color-primary;
 }
 .store-table :deep(.cell) {
   padding-left: 14px;

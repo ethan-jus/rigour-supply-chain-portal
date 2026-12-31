@@ -31,6 +31,10 @@ import { auditActorLabel } from '@/utils/audit-actor'
 vi.mock('@/utils/audit-actor', () => ({
   auditActorLabel: vi.fn((value: string) => (value ? '测试姓名' : '未记录')),
 }))
+vi.mock('@/api/core/crm-source-link', async importOriginal => ({
+  ...await importOriginal<typeof import('@/api/core/crm-source-link')>(),
+  sourceLinks: { capabilities: vi.fn().mockResolvedValue({ linked: true }) },
+}))
 
 vi.mock('@/api/core/crm-store', () => ({
   crmStoreApi: {
@@ -184,6 +188,119 @@ async function display(mode: 'list' | 'map') {
   await flushPromises()
 }
 describe('门店列表、详情和地图的真实组件交互', () => {
+  it('从订单直达非首页同名分店时，列表和抽屉共用门店编号，关闭后可原地重开并返回列表', async () => {
+    const { pinia, extra } = integration()
+    const id = '8000000000000000001'
+    const target = { ...sampleStore, ...extra, id, address: '测试路二号分店' }
+    vi.mocked(crmStoreApi.detail).mockResolvedValue(target)
+    vi.mocked(crmStoreApi.profile).mockResolvedValue({ ...extra, storeId: id } as Awaited<ReturnType<typeof crmStoreApi.profile>>)
+    const page = await mountPage('library?storeId=' + id, pinia)
+    expect(crmStoreApi.list).not.toHaveBeenCalled()
+    expect(crmStoreApi.detail).toHaveBeenCalledExactlyOnceWith(id, 'ALL', expect.anything())
+    expect(crmStoreApi.profile).toHaveBeenCalledTimes(1)
+    expect(page.findAll('.store-table .store-name')).toHaveLength(1)
+    expect(page.get('.located-record-filter').text()).toContain(target.name)
+    expect(page.get('.located-record-filter').attributes('title')).toContain(id)
+    expect(page.get('.store-table .located-record-row').text()).toContain(target.address)
+    expect(page.get('.store-name').attributes('aria-current')).toBe('true')
+    expect(document.querySelector('.detail-heading')?.textContent).toContain(id)
+    expect(page.get('.page-position').text()).toContain('已定位 1 家')
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(document.querySelector('.store-detail')).toBeNull()
+    expect(page.get('.located-record-row .store-name').text()).toBe(target.name)
+    await page.get('.located-record-row .store-name').trigger('click')
+    await flushPromises()
+    expect(crmStoreApi.detail).toHaveBeenLastCalledWith(id, 'ALL', expect.anything())
+    expect(document.querySelector('.detail-heading')?.textContent).toContain(id)
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    await page.get('.return-to-list').trigger('click')
+    await flushPromises()
+    expect(page.vm.$route.query.storeId).toBeUndefined()
+    expect(page.find('.located-record-row').exists()).toBe(false)
+    expect(page.get('.page-position').text()).toBe('1 / 5')
+    expect(crmStoreApi.list).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.store-detail')).toBeNull()
+  })
+
+  it('普通列表打开和关闭保留所在页，高亮当前门店，点击另一家时切换高亮', async () => {
+    const other = { ...sampleStore, id: '52', name: '二号分店' }
+    vi.mocked(crmStoreApi.list).mockResolvedValue({ items: [sampleStore, other], total: 84, nextCursor: 'next' })
+    const page = await mountPage('library')
+    await page.get('.btn-next').trigger('click')
+    await flushPromises()
+    await page.get('.store-name').trigger('click')
+    await flushPromises()
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    expect(page.get('.located-record-row .store-name').text()).toBe(sampleStore.name)
+    expect(page.get('.page-position').text()).toBe('2 / 5')
+    expect(page.find('.return-to-list').exists()).toBe(false)
+    vi.mocked(crmStoreApi.detail).mockResolvedValue(other)
+    await page.findAll('.store-name')[1].trigger('click')
+    await flushPromises()
+    expect(page.findAll('.located-record-row')).toHaveLength(1)
+    expect(page.get('.located-record-row .store-name').text()).toBe(other.name)
+    expect(crmStoreApi.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('直达切换门店时忽略上一家的迟到响应，重新查询带入用户输入并解除定位', async () => {
+    let finish!: (store: StoreRow) => void
+    vi.mocked(crmStoreApi.detail).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValue({ ...sampleStore, id: '72', name: '第二家门店' })
+    const page = await mountPage('library?storeId=71')
+    await page.vm.$router.push({ query: { storeId: '72' } })
+    await flushPromises()
+    finish({ ...sampleStore, id: '71', name: '第一家门店' })
+    await flushPromises()
+    expect(page.get('.located-record-row .store-name').text()).toBe('第二家门店')
+    expect(document.body.textContent).not.toContain('第一家门店')
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    await page.get('input[aria-label="门店名称或地址"]').setValue('新查询')
+    await page.get('form[aria-label="查询条件"]').trigger('submit')
+    await flushPromises()
+    expect(crmStoreApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '新查询', cursor: undefined }))
+    expect(page.vm.$route.query.storeId).toBeUndefined()
+    expect(page.find('.located-record-row').exists()).toBe(false)
+  })
+
+  it('直达错误编号、响应编号不一致或无权读取时均不展示其他门店', async () => {
+    const page = await mountPage('library?storeId=bad')
+    expect(crmStoreApi.detail).not.toHaveBeenCalled()
+    expect(page.text()).toContain('门店编号无效')
+    await page.vm.$router.push({ query: { storeId: '45' } })
+    await flushPromises()
+    expect(page.text()).toContain('门店已变化')
+    vi.mocked(crmStoreApi.detail).mockRejectedValueOnce(new Error('门店超出当前范围'))
+    await page.vm.$router.push({ query: { storeId: '46' } })
+    await flushPromises()
+    expect(page.text()).toContain('门店超出当前范围')
+    expect(page.find('.store-name').exists()).toBe(false)
+    expect(document.querySelector('.store-detail')).toBeNull()
+    expect(crmStoreApi.list).not.toHaveBeenCalled()
+  })
+
+  it('定位到私海门店后关闭详情，权限复核失败立即清除定位行', async () => {
+    const { pinia } = integration()
+    vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions: ['crm:pool:private-read'] })
+    vi.mocked(crmStoreApi.detail).mockResolvedValue({ ...sampleStore, id: '71', poolType: 'PRIVATE' })
+    const page = await mountPage('mine?team=0&storeId=71', pinia)
+    expect(page.get('.located-record-row .store-name').text()).toBe(sampleStore.name)
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    vi.mocked(crmStoreApi.detail).mockRejectedValueOnce({ response: { status: 403 } })
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(page.find('.store-name').exists()).toBe(false)
+    expect(document.body.textContent).not.toContain(sampleStore.name)
+    await page.get('.return-to-list').trigger('click')
+    await flushPromises()
+    expect(page.vm.$route.query).toEqual({ team: '0' })
+    expect(crmStoreApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'MINE' }))
+  })
+
   it('门店名录按创建时间倒序，换列后从第一页查询并在翻页时保留排序', async () => {
     const page = await mountPage('library')
     const list = vi.mocked(crmStoreApi.list)
@@ -553,7 +670,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       items: [
         {
           ...sampleStore,
-          id: 'own',
+          id: '52001',
           poolType: 'PRIVATE',
           ownerEmployeeId: storeContext.employeeId,
         },
@@ -582,13 +699,17 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       expect(actions).not.toContain(label)
     expect(wrapper!.text()).toContain('2026-05-01')
     expect(wrapper!.text()).toContain('停止作业')
+    vi.mocked(crmStoreApi.detail).mockResolvedValue({
+      ...sampleStore, id: '52001', poolType: 'PRIVATE', ownerEmployeeId: storeContext.employeeId,
+    })
     await wrapper!
       .findAll('button')
       .find((b) => b.text() === '去跟进')!
       .trigger('click')
     await flushPromises()
     expect(crmStoreApi.context).toHaveBeenLastCalledWith('MINE')
-    expect(crmStoreApi.detail).toHaveBeenLastCalledWith('own', 'MINE')
+    expect(crmStoreApi.detail).toHaveBeenLastCalledWith('52001', 'MINE')
+    expect(wrapper!.get('.located-record-row .store-name').text()).toBe(sampleStore.name)
   })
   it('仅合作查询权限不显示超出授权的跳转操作', async () => {
     vi.mocked(crmStoreApi.context).mockResolvedValue({

@@ -151,20 +151,25 @@ const attachmentItems = computed<Array<FundDocumentAttachment | string>>(() => {
 
 watch(
   () => [props.modelValue, props.payment?.id] as const,
-  async ([visible, paymentId]) => {
+  async ([visible, paymentId], _, cleanup) => {
+    let live = true
+    cleanup(() => { live = false })
     detail.value = null
     loadError.value = ''
     loading.value = false
     if (!visible || !paymentId) return
     loading.value = true
     try {
-      detail.value = await getSalesPayment(paymentId)
+      const result = await getSalesPayment(paymentId)
+      if (!live) return
+      if (String(result.id) !== String(paymentId)) throw new Error('回款记录已变化，请重新查询')
+      detail.value = result
     } catch (reason) {
-      if (!props.payment?.attachmentViews?.length) {
+      if (live && !props.payment?.attachmentViews?.length) {
         loadError.value = errorMessage(reason, '回款补充信息加载失败，凭证以列表签发结果为准。')
       }
     } finally {
-      loading.value = false
+      if (live) loading.value = false
     }
   },
   { immediate: true },

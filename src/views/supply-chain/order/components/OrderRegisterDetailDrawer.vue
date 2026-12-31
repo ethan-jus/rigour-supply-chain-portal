@@ -288,6 +288,7 @@ const props = defineProps<{
   page?: 'orders' | 'lines'
   modelValue: boolean
   orderId: string | number | null
+  storeId?: string
   /** 打开时默认展示的页签；列表操作列的“发票”入口直接定位到发票页签。 */
   initialTab?: string
 }>()
@@ -316,40 +317,58 @@ function openPayment(payment: OrderRegisterPaymentItem) {
   paymentDetailVisible.value = true
 }
 
+function requireMatchingOrder(order: SalesOrderDetail, id: string | number) {
+  if (String(order.id) !== String(id) || (props.storeId && order.storeId !== props.storeId))
+    throw new Error('订单或关联门店已变化，请返回列表重新查询')
+}
+
 async function refreshAttribution() {
   const orderId = props.orderId
+  const previous = detail.value
   if (orderId === null) return
   emit('attribution-changed')
   try {
     const current = await getRegisterOrderDetail(props.page ?? 'orders', orderId)
-    if (props.modelValue && props.orderId === orderId) detail.value = current
+    if (!props.modelValue || props.orderId !== orderId || previous !== detail.value) return
+    requireMatchingOrder(current, orderId)
+    detail.value = current
   } catch (reason) {
-    if (props.modelValue && props.orderId === orderId)
+    if (props.modelValue && props.orderId === orderId && previous === detail.value)
       loadError.value = errorMessage(reason, '归属已更新，请重新打开订单查看')
   }
 }
 
 watch(
-  () => [props.modelValue, props.orderId] as const,
-  async ([visible, orderId]) => {
+  () => [props.modelValue, props.orderId, props.storeId] as const,
+  async ([visible, orderId], _, cleanup) => {
+    let live = true
+    cleanup(() => { live = false })
     attributionVisible.value = false
-    if (!visible || orderId === null) return
-    loading.value = true
+    paymentDetailVisible.value = false
+    selectedPayment.value = null
+    loading.value = paymentsLoading.value = false
     loadError.value = ''
     detail.value = null
     payments.value = []
     lifecycleEvents.value = []
     lifecycleError.value = ''
+    if (!visible || orderId === null) return
+    loading.value = true
     activeTab.value = props.initialTab || 'overview'
     try {
       const order = await getRegisterOrderDetail(props.page ?? 'orders', orderId)
+      if (!live) return
+      requireMatchingOrder(order, orderId)
       detail.value = order
       try {
-        if (can('order:read')) lifecycleEvents.value = await orderLifecycleEvents(orderId)
+        if (can('order:read')) {
+          const events = await orderLifecycleEvents(orderId)
+          if (live) lifecycleEvents.value = events
+        }
       } catch {
-        lifecycleError.value = '状态留痕加载失败，请稍后重试'
+        if (live) lifecycleError.value = '状态留痕加载失败，请稍后重试'
       }
-      if (!can('order:register-payments:read')) return
+      if (!live || !can('order:register-payments:read')) return
       paymentsLoading.value = true
       try {
         const page = await getOrderRegisterPayments({
@@ -357,16 +376,16 @@ watch(
           step: 200,
           orderNo: order.orderNo,
         })
-        payments.value = page.items.filter(row => String(row.orderId) === String(orderId))
+        if (live) payments.value = page.items.filter(row => String(row.orderId) === String(orderId))
       } catch (reason) {
-        loadError.value = errorMessage(reason, '回款记录加载失败，可到订单回款按订单号查询')
+        if (live) loadError.value = errorMessage(reason, '回款记录加载失败，可到订单回款按订单号查询')
       } finally {
-        paymentsLoading.value = false
+        if (live) paymentsLoading.value = false
       }
     } catch (reason) {
-      loadError.value = errorMessage(reason, '订单详情加载失败，请稍后重试')
+      if (live) loadError.value = errorMessage(reason, '订单详情加载失败，请稍后重试')
     } finally {
-      loading.value = false
+      if (live) loading.value = false
     }
   },
   { immediate: true },

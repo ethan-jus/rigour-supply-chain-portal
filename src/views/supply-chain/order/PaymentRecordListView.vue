@@ -284,6 +284,7 @@
           height="100%"
           v-loading="loading"
           :data="pageData.items"
+          :row-class-name="rowClassName"
           :row-key="paymentRowKey"
           :default-sort="{ prop: 'paymentTime', order: 'descending' }"
           @sort-change="changeSort"
@@ -316,7 +317,7 @@
           <el-table-column type="index" label="序号" width="52" fixed="left" :index="tableRowIndex" />
           <el-table-column label="订单号" width="160" fixed="left">
             <template #default="{ row }">
-              <el-link type="primary" underline="never" :disabled="!canReadOrders || !row.orderId" @click.stop="openDetail(row)">
+              <el-link type="primary" underline="never" :disabled="!canReadOrders || !row.orderId" @click.stop="openDetail(row as OrderRegisterPaymentItem)">
                 <span class="order-no-cell">{{ row.orderNo || '-' }}</span>
               </el-link>
             </template>
@@ -580,6 +581,7 @@ import FundAttachmentThumbnails from '@/components/supply/FundAttachmentThumbnai
 import { displayDateTime } from '@/utils/business-date'
 import { CircleCheck } from '@element-plus/icons-vue'
 import OrderStoreName from './components/OrderStoreName.vue'
+import { useListLocation } from '@/composables/useListLocation'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import {
   settlementMethodHint,
@@ -714,6 +716,7 @@ const pageData = ref<OrderRegisterPaymentPage>({
 })
 
 const detailVisible = ref(false)
+const { currentId, rowClassName } = useListLocation(paymentRowKey)
 const detailOrderId = ref<string | number | null>(null)
 
 const paymentDetailVisible = ref(false)
@@ -800,6 +803,7 @@ async function loadPayments() {
 }
 
 function search() {
+  currentId.value = ''
   currentPage.value = 1
   void loadPayments()
 }
@@ -847,13 +851,15 @@ function paymentRowKey(row: OrderRegisterPaymentItem) {
   return row.id || `source:${row.sourceRecordId}`
 }
 
-function openDetail(row: { orderId?: string | null }) {
+function openDetail(row: OrderRegisterPaymentItem) {
   if (!canReadOrders.value || !row.orderId) return
+  currentId.value = paymentRowKey(row)
   detailOrderId.value = row.orderId ?? null
   detailVisible.value = true
 }
 
 function openPaymentDetail(row: OrderRegisterPaymentItem) {
+  currentId.value = paymentRowKey(row)
   selectedPayment.value = row
   paymentDetailVisible.value = true
 }
@@ -876,17 +882,16 @@ async function exportCsv() {
 
 watch(
   () => [route.query.homeTask, route.query.orderNo],
-  ([task, value]) => {
+  ([task, value], previous) => {
+    if (task !== 'payment' && typeof value !== 'string' && !previous?.[1] && previous?.[0] !== 'payment') return
+    detailVisible.value = paymentDetailVisible.value = voucherVisible.value = false
+    clearFilters()
     if (task === 'payment') {
-      clearFilters()
       pageFilters.paymentStatusCode = 'RECEIVED'
       pageFilters.confirmationStatusCode = 'UNCONFIRMED'
-      filters.orderNo = typeof value === 'string' ? value.trim() : ''
-      search()
-    } else if (typeof value === 'string' && value.trim()) {
-      filters.orderNo = value.trim()
-      search()
     }
+    filters.orderNo = typeof value === 'string' ? value.trim() : ''
+    search()
   },
   { immediate: true },
 )
@@ -896,7 +901,7 @@ onMounted(() => {
   void loadPaymentDictionaries()
   void loadOptions()
   void loadCategoryOptions()
-  if (!route.query.orderNo && route.query.homeTask !== 'payment') void loadPayments()
+  if (typeof route.query.orderNo !== 'string' && route.query.homeTask !== 'payment') void loadPayments()
 })
 </script>
 

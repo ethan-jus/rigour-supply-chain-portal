@@ -15,6 +15,7 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
 import { useDirectoryResults } from './directory-results'
+import LocatedRecordFilter from '@/components/supply/LocatedRecordFilter.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ownershipLabel, takeIdentity } from './store-detail'
 import {
@@ -311,6 +312,9 @@ const {
   closeDetail,
   load,
   openLinked,
+  located,
+  tableRows,
+  rowClassName,
   clear,
   until,
   size,
@@ -318,6 +322,11 @@ const {
 } = useDirectoryResults<Customer, CustomerPage>({
   allowed: () => allowed.value,
   id: (row) => row.identityId,
+  summary: row => ({
+    ...row,
+    profile: row.profile && { ...row.profile, externalUserId: undefined, canCopy: false },
+    followRows: [],
+  }),
   search: (pageSize, pageNumber, signal) => wecomCustomers.search(applied, pageSize, pageNumber, signal),
   detail: (id, cursor, signal) => wecomCustomers.detail(id, applied.view, cursor, signal),
   append: (previous, row) => ({
@@ -1373,8 +1382,9 @@ onMounted(() => {
       <div v-if="!error" class="crm-ledger__sheet" v-loading="busy">
         <div class="crm-sheet__toolbar" :class="{ 'crm-sheet__toolbar--tabs': directoryTabs.length > 0 }">
           <div class="crm-sheet__toolbar-left">
+            <LocatedRecordFilter v-if="located" label="企微客户" :name="located.profile?.nickname" @clear="reset()" />
             <div
-              v-if="directoryTabs.length"
+              v-else-if="directoryTabs.length"
               class="crm-underline-tabs"
               role="tablist"
               aria-label="客户来源分组"
@@ -1437,7 +1447,7 @@ onMounted(() => {
             </el-button>
           </div>
 
-          <div class="crm-sheet__toolbar-right">
+          <div v-if="!located" class="crm-sheet__toolbar-right">
             <template v-if="isUnassignedTab && canTransfer">
               <el-button
                 type="primary"
@@ -1529,7 +1539,8 @@ onMounted(() => {
           <el-table
             ref="table"
             class="crm-ledger-table"
-            :data="data?.items || []"
+            :data="tableRows"
+            :row-class-name="rowClassName"
             row-key="identityId"
             height="100%"
             @selection-change="onSelectionChange"
@@ -1543,7 +1554,7 @@ onMounted(() => {
             "
           >
             <el-table-column
-              v-if="showSelectionColumn"
+              v-if="!located && showSelectionColumn"
               type="selection"
               width="44"
               fixed
@@ -1766,7 +1777,7 @@ onMounted(() => {
             >
               <template #default="{ row }">
                 <el-button
-                  v-if="isUnassignedTab && canTransfer"
+                  v-if="!located && isUnassignedTab && canTransfer"
                   link
                   type="primary"
                   @click="openTransferDialog('SELECTED', [row as Customer])"
@@ -1774,7 +1785,7 @@ onMounted(() => {
                   分配
                 </el-button>
                 <el-button
-                  v-else-if="canRowQuickGroup"
+                  v-else-if="!located && canRowQuickGroup"
                   link
                   type="primary"
                   @click="openGroupDialog([row as Customer])"

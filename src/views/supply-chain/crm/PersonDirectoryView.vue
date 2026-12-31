@@ -15,6 +15,7 @@ const returns = new WeakMap<object, ReturnState>()
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
 import { useDirectoryResults } from './directory-results'
+import LocatedRecordFilter from '@/components/supply/LocatedRecordFilter.vue'
 import { useRouter } from 'vue-router'
 import { ownershipLabel } from './store-detail'
 import { takeContactJump } from './contact-jump'
@@ -122,6 +123,9 @@ const {
   closeDetail,
   load,
   openLinked,
+  located,
+  tableRows,
+  rowClassName,
   clear,
   until,
   size,
@@ -129,6 +133,7 @@ const {
 } = useDirectoryResults<Person, PeoplePage>({
   allowed: () => allowed.value,
   id: (row) => row.contactId,
+  summary: row => ({ ...row, methods: [] }),
   search: (pageSize, pageNumber, signal) => directoryApi.search(applied, pageSize, pageNumber, signal),
   detail: (id, cursor, signal) => directoryApi.detail(id, applied.view, cursor, signal),
   append: (previous, row) => ({ ...row, stores: [...previous.stores, ...row.stores] }),
@@ -716,7 +721,8 @@ onMounted(() => {
       <div v-else class="crm-ledger__sheet" v-loading="busy">
         <div class="crm-sheet__toolbar">
           <div class="crm-sheet__toolbar-left">
-            <span class="person-sheet-count">
+            <LocatedRecordFilter v-if="located" label="联系人" :name="located.name" @clear="reset()" />
+            <span v-else class="person-sheet-count">
               共 <strong>{{ data?.total ?? 0 }}</strong> 位联系人
             </span>
             <span v-if="activeFilterCount > 0" class="crm-filter-active-badge">
@@ -735,7 +741,8 @@ onMounted(() => {
           <el-table
             ref="table"
             class="crm-ledger-table"
-            :data="data?.items ?? []"
+            :data="tableRows"
+            :row-class-name="rowClassName"
             row-key="contactId"
             height="100%"
             @scroll="top = $event.scrollTop"

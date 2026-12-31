@@ -235,6 +235,7 @@
           height="100%"
           v-loading="loading"
           :data="pageData.items"
+          :row-class-name="rowClassName"
           row-key="id"
           :default-sort="{ prop: 'orderDate', order: 'descending' }"
           @sort-change="changeSort"
@@ -249,7 +250,7 @@
           <el-table-column type="index" label="序号" width="70" fixed="left" :index="tableRowIndex" />
           <el-table-column label="订单号" width="170" fixed="left" sortable="custom" prop="orderNo">
             <template #default="{ row }">
-              <el-link type="primary" underline="never" @click.stop="openDetail(row)">
+              <el-link type="primary" underline="never" @click.stop="openDetail(row as OrderRegisterLineItem)">
                 <span class="order-no-cell">{{ row.orderNo || '-' }}</span>
               </el-link>
             </template>
@@ -358,7 +359,7 @@
           <el-table-column label="明细编码" width="120">
             <template #default="{ row }">
               <el-tooltip content="查看该明细（打开订单商品明细）" placement="top">
-                <el-link type="primary" underline="never" @click.stop="openLineDetail(row)">
+                <el-link type="primary" underline="never" @click.stop="openLineDetail(row as OrderRegisterLineItem)">
                   <span class="order-no-cell">{{ row.id }}</span>
                 </el-link>
               </el-tooltip>
@@ -432,6 +433,7 @@
 <script setup lang="ts">
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import OrderStoreName from './components/OrderStoreName.vue'
+import { useListLocation } from '@/composables/useListLocation'
 import { useSupplyPermissions } from '@/composables/useSupplyPermissions'
 import { loadPaymentDictionaries, paymentDictionaryOptions } from '@/utils/order-register-status'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -545,6 +547,7 @@ const pageData = ref<OrderRegisterLinePage>({
 })
 
 const detailVisible = ref(false)
+const { currentId, rowClassName } = useListLocation<OrderRegisterLineItem>(row => row.id)
 const detailOrderId = ref<string | number | null>(null)
 const detailTab = ref('overview')
 
@@ -625,31 +628,43 @@ async function loadProductInfo() {
   }
 }
 
+let lineRequest = 0
 async function loadLines() {
+  const request = ++lineRequest
   loading.value = true
   loadFailed.value = false
   try {
     const query = await buildQuery()
-    pageData.value = query.productIds?.length === 0
+    if (request !== lineRequest) return
+    const result = query.productIds?.length === 0
       ? { total: 0, begin: query.begin, step: query.step, items: [], coverage: null,
           totals: { lineAmount: 0, orderAmount: 0, discountAmount: 0, receivedAmount: 0, unpaidAmount: 0, productCount: 0, quantitySum: 0 } }
       : await getOrderRegisterLines(query)
+    if (request !== lineRequest) return
+    pageData.value = result
     void loadProductInfo()
   } catch (reason) {
+    if (request !== lineRequest) return
     loadFailed.value = true
     pageData.value = { total: 0, begin: 0, step: pageSize.value, items: [], totals: {}, coverage: null }
     toast.error(reason, '订单明细加载失败，请稍后重试')
   } finally {
-    loading.value = false
+    if (request === lineRequest) loading.value = false
   }
 }
 
 function search() {
+  currentId.value = ''
   currentPage.value = 1
   void loadLines()
 }
 
 function resetFilters() {
+  clearFilters()
+  search()
+}
+
+function clearFilters() {
   resetCommonFilters()
   pageFilters.paymentOwnerEmployeeCode = ''
   pageFilters.paymentTimeRange = null
@@ -660,7 +675,6 @@ function resetFilters() {
   pageFilters.productVariantIds = []
   sortBy.value = 'orderDate'
   sortDirection.value = 'desc'
-  search()
 }
 
 function onPageSizeChange() {
@@ -684,17 +698,16 @@ function changeSort({ prop, order }: { prop: string | null; order: string | null
   search()
 }
 
-function openDetail(row: { orderId?: string }) {
-  detailTab.value = 'overview'
+function openDetail(row: OrderRegisterLineItem, tab = 'overview') {
+  currentId.value = row.id
+  detailTab.value = tab
   detailOrderId.value = row.orderId ?? null
   detailVisible.value = true
 }
 
 /** 明细编码入口：直接定位到订单详情的商品明细页签。 */
-function openLineDetail(row: { orderId?: string }) {
-  detailTab.value = 'lines'
-  detailOrderId.value = row.orderId ?? null
-  detailVisible.value = true
+function openLineDetail(row: OrderRegisterLineItem) {
+  openDetail(row, 'lines')
 }
 
 async function exportCsv() {
@@ -719,9 +732,11 @@ async function exportCsv() {
 
 watch(
   () => route.query.orderNo,
-  (value) => {
-    if (typeof value === 'string' && value.trim()) {
-      filters.orderNo = value.trim()
+  (value, previous) => {
+    if (typeof value === 'string' || previous) {
+      detailVisible.value = false
+      clearFilters()
+      filters.orderNo = typeof value === 'string' ? value.trim() : ''
       search()
     }
   },
@@ -734,7 +749,7 @@ onMounted(() => {
   void loadOptions()
   void loadBusinessDictionaries([{ moduleCode: 'COMMON', code: 'PRODUCT_UNIT' }])
   void loadCategoryOptions()
-  if (!route.query.orderNo) void loadLines()
+  if (typeof route.query.orderNo !== 'string') void loadLines()
 })
 </script>
 

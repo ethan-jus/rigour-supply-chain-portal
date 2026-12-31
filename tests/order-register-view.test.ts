@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ElementPlus, { ElSelect } from 'element-plus'
 import { toast } from '@/utils/feedback'
@@ -53,7 +54,13 @@ vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>()
   return {
     ...actual,
-    useRouter: () => ({ push: mocks.push }),
+    useRouter: () => ({
+      push: mocks.push,
+      replace: async ({ query }: { query: Record<string, string> }) => {
+        for (const key of Object.keys(mocks.routeQuery)) delete mocks.routeQuery[key]
+        Object.assign(mocks.routeQuery, query)
+      },
+    }),
     useRoute: () => ({ path: '/supply-chain/order/sales-orders', query: mocks.routeQuery }),
   }
 })
@@ -177,11 +184,39 @@ describe('订单列表页', () => {
   })
 
   it('从门店进入时首屏只请求该门店，编号不丢精度', async () => {
-    mocks.routeQuery = { storeId: '2477251496037863552' }
+    mocks.routeQuery = reactive({ storeId: '2477251496037863552' })
+    const page = pageResponse()
+    mocks.getOrders.mockResolvedValueOnce({ ...page, stores: { '1': { storeId: mocks.routeQuery.storeId, storeName: '新门店西店' } } })
     const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
     await flushPromises()
     expect(mocks.getOrders).toHaveBeenCalledTimes(1)
     expect(mocks.getOrders.mock.calls[0][0]).toMatchObject({ begin: 0, storeId: mocks.routeQuery.storeId, customerName: undefined })
+    expect(wrapper.get('.located-record-filter').text()).toContain('新门店西店')
+    expect(wrapper.get('.located-record-filter').attributes('title')).toContain(mocks.routeQuery.storeId)
+    await wrapper.get('.return-to-list').trigger('click')
+    await flushPromises()
+    expect(mocks.routeQuery.storeId).toBeUndefined()
+    expect(mocks.getOrders.mock.calls.at(-1)?.[0]).toMatchObject({ storeId: undefined, customerName: undefined })
+    expect(wrapper.find('input[aria-label="客户名称"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('由门店点击订单号，精确命中同店同单才高亮并展开，切店后旧详情和列表同时撤下', async () => {
+    mocks.routeQuery = reactive({ storeId: '99', orderNo: 'A001' })
+    const linked = { ...pageResponse(), total: 1, stores: { '1': { storeId: '99', storeName: '测试新店' } } }
+    mocks.getOrders.mockResolvedValue(linked)
+    const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus], stubs: {
+      OrderRegisterDetailDrawer: { props: ['orderId', 'modelValue'], template: '<div v-if="modelValue" class="open-order">{{orderId}}</div>' },
+    } } })
+    await flushPromises()
+    expect(wrapper.get('.located-record-row').text()).toContain('A001')
+    expect(wrapper.get('.open-order').text()).toBe('1')
+    mocks.routeQuery.storeId = '100'
+    await flushPromises()
+    expect(wrapper.find('.open-order').exists()).toBe(false)
+    expect(wrapper.find('.located-record-row').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('测试新店')
+    expect(wrapper.text()).toContain('订单列表加载失败')
     wrapper.unmount()
   })
 

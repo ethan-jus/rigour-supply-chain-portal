@@ -67,7 +67,10 @@
           />
         </div>
         <div class="list-filter-field">
+          <LocatedRecordFilter v-if="linkedStoreFilter" label="门店"
+            :record-id="linkedStoreFilter" :name="linkedStoreName" clear-text="清除" @clear="clearStoreFilter" />
           <el-input
+            v-else
             v-model="filters.customerName"
             aria-label="客户名称"
             clearable
@@ -299,6 +302,7 @@
           height="100%"
           v-loading="loading"
           :data="pageData.items"
+          :row-class-name="rowClassName"
           row-key="id"
           :default-sort="{ prop: 'orderDate', order: 'descending' }"
           @sort-change="changeSort"
@@ -787,6 +791,7 @@
     <OrderRegisterDetailDrawer
       v-model="detailVisible"
       :order-id="detailOrderId"
+      :store-id="linkedStoreFilter"
       :initial-tab="detailTab"
       @logistics-changed="refreshLogisticsCounts"
       @attribution-changed="loadOrders"
@@ -802,6 +807,8 @@
 
 <script setup lang="ts">
 import OrderSyncRemark from './components/OrderSyncRemark.vue'
+import LocatedRecordFilter from '@/components/supply/LocatedRecordFilter.vue'
+import { useListLocation, validRecordId } from '@/composables/useListLocation'
 import SupplyActionLabel from '@/components/supply/SupplyActionLabel.vue'
 import {
   loadOrderDictionaries,
@@ -950,7 +957,7 @@ const sortBy = ref<
   | 'paymentTime'
 >('orderDate')
 const sortDirection = ref<'asc' | 'desc'>('desc')
-const pageData = ref<OrderRegisterOrderPage>({
+const emptyPage = (): OrderRegisterOrderPage => ({
   total: 0,
   begin: 0,
   step: 20,
@@ -964,6 +971,13 @@ const pageData = ref<OrderRegisterOrderPage>({
   },
   coverage: null,
 })
+const pageData = ref(emptyPage())
+const { currentId, rowClassName } = useListLocation<OrderRegisterOrderItem>(row => row.id)
+const linkedStoreFilter = computed(() => {
+  const id = route.query.storeId
+  return route.path === '/supply-chain/order/sales-orders' && validRecordId(id) ? id : undefined
+})
+const linkedStoreName = ref('')
 const totals = computed(() => pageData.value.totals)
 
 function discountRateText(value: number | null | undefined): string {
@@ -1064,7 +1078,7 @@ function openInvoiceApply(row: { orderNo?: string }) {
 
 function buildQuery() {
   const dateParams = orderRegisterDateParams(filters.orderDateRange)
-  const storeId = filters.customerName === linkedStoreFilter.value ? linkedStoreFilter.value : undefined
+  const storeId = linkedStoreFilter.value
   return {
     begin: (currentPage.value - 1) * pageSize.value,
     step: pageSize.value,
@@ -1095,16 +1109,36 @@ function buildQuery() {
 
 let orderRequest = 0
 async function loadOrders() {
+  await fetchOrders()
+}
+async function fetchOrders(requestedOrderNo?: string) {
   const request = ++orderRequest
+  const query = buildQuery()
   loading.value = true
   loadFailed.value = false
   try {
-    const page = await getOrderRegisterOrders(buildQuery())
+    if (route.query.storeId !== undefined && !query.storeId) throw new Error('门店编号无效，请重置查询')
+    const page = await getOrderRegisterOrders(query)
     if (request !== orderRequest) return
+    if (query.storeId) {
+      const stores = page.items.map(row => page.stores?.[String(row.id)])
+      if (stores.some(store => store?.storeId !== query.storeId)) throw new Error('订单关联的门店已变化，请重新查询')
+      const name = stores.find(store => store?.storeName)?.storeName
+      if (name) linkedStoreName.value = name
+    }
     pageData.value = page
+    if (requestedOrderNo) {
+      const exact = page.items.filter(row => row.orderNo === requestedOrderNo)
+      if (exact.length === 1) {
+        currentId.value = String(exact[0].id)
+        if (query.storeId && page.total === 1) openDetail(exact[0])
+      }
+    }
     void refreshLogisticsCounts()
   } catch (reason) {
     if (request !== orderRequest) return
+    pageData.value = emptyPage()
+    linkedStoreName.value = ''
     loadFailed.value = true
     toast.error(reason, '订单列表加载失败，请稍后重试')
   } finally {
@@ -1134,8 +1168,16 @@ function clearFilters() {
 }
 
 function resetFilters() {
+  if (route.query.storeId !== undefined) return clearStoreFilter(true)
+  currentId.value = ''
   clearFilters()
   search()
+}
+function clearStoreFilter(reset = false) {
+  const query = { ...route.query }
+  delete query.storeId
+  if (reset) delete query.orderNo
+  void router.replace({ path: route.path, query })
 }
 
 function onPageSizeChange() {
@@ -1169,6 +1211,7 @@ function changeSort({ prop, order }: { prop: string | null; order: string | null
 }
 
 function openDetail(row: { id?: string | number }, tab = 'overview') {
+  currentId.value = String(row.id ?? '')
   detailTab.value = tab
   detailOrderId.value = row.id ?? null
   detailVisible.value = true
@@ -1247,18 +1290,26 @@ async function exportCsv() {
   }
 }
 
-const linkedStoreFilter = computed(() => {
-  const id = route.query.storeId
-  return route.path === '/supply-chain/order/sales-orders' && typeof id === 'string' && /^[1-9][0-9]{0,18}$/.test(id)
-    ? id : undefined
-})
 watch(
-  () => [route.query.homeTask,route.query.orderNo,route.query.ownerStaffCode,route.query.month,linkedStoreFilter.value],
-  ([task,orderNo,owner,month,storeId]) => {
-    if (typeof storeId === 'string') {
+  () => [route.query.homeTask,route.query.orderNo,route.query.ownerStaffCode,route.query.month,route.query.storeId],
+  ([task,orderNo,owner,month,storeId], previous) => {
+    if (storeId !== undefined || orderNo !== undefined || previous?.[4] !== undefined || previous?.[1] !== undefined) {
+      detailVisible.value = false
+      detailOrderId.value = null
+      currentId.value = ''
+      pageData.value = emptyPage()
+      linkedStoreName.value = ''
+      currentPage.value = 1
+    }
+    if (storeId !== undefined) {
       clearFilters()
-      filters.customerName = storeId
-      if (typeof orderNo === 'string') filters.orderNo = orderNo
+      if (typeof orderNo === 'string') filters.orderNo = orderNo.trim()
+      void fetchOrders(filters.orderNo)
+      return
+    }
+    if (!task && !owner && !month && typeof orderNo !== 'string' &&
+        (previous?.[4] !== undefined || previous?.[1] !== undefined)) {
+      clearFilters()
       search()
       return
     }
@@ -1280,7 +1331,8 @@ watch(
     pageFilters.orderStatusCode = task === 'shipment' ? 'SUBMITTED' : ''
     pageFilters.paymentStatusCode = task === 'unpaid' ? 'UNPAID' : ''
     filters.orderNo = typeof orderNo === 'string' ? orderNo.trim() : ''
-    search()
+    currentPage.value = 1
+    void fetchOrders(filters.orderNo)
   },
   { immediate: true },
 )
@@ -1288,7 +1340,7 @@ onMounted(() => {
   void loadOrderDictionaries()
   void loadOptions()
   if (
-    !linkedStoreFilter.value && !route.query.orderNo &&
+    route.query.storeId === undefined && typeof route.query.orderNo !== 'string' &&
     !route.query.ownerStaffCode &&
     !(typeof route.query.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(route.query.month)) &&
     !['shipment', 'unpaid'].includes(String(route.query.homeTask))
