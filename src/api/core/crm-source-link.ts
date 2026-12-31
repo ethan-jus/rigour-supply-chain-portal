@@ -6,6 +6,7 @@ export interface Pilot { enabled: boolean; generate: boolean; linked?: boolean }
 export interface StoreTarget { customerId: string; storeId: string; name: string; address: string }
 export interface StoreSource {
   sourceName: string
+  sourceObjectId: string
   sourceCode: string
   customerCode: string
   historicalCodes: string[]

@@ -58,6 +58,8 @@ interface SettlementRange {
 }
 
 export interface OrderRegisterOrderQuery extends OrderRegisterCommonQuery, SettlementRange {
+  /** 门店详情精确筛选，保留 64 位门店 ID 原文。 */
+  storeId?: string
   paymentOwnerEmployeeCode?: string
   paymentTimeFrom?: string
   paymentTimeTo?: string
@@ -349,7 +351,7 @@ function productFilterParams(params: Record<string, unknown>) {
   }
 }
 
-export const getOrderRegisterOrders = (params: OrderRegisterOrderQuery, feedback: Pick<AxiosRequestConfig, 'errorFeedback'> = {}) =>
+export const getOrderRegisterOrders = (params: OrderRegisterOrderQuery, feedback: Pick<AxiosRequestConfig, 'errorFeedback' | 'signal' | 'cacheBypass'> = {}) =>
   apiClient.get<OrderRegisterOrderPage>(`${ORDER_REGISTER_BASE_PATH}/orders`, {
     params,
     ...readOptions,

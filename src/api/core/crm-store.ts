@@ -411,9 +411,9 @@ export const crmStoreApi = {
     apiClient.get<StoreProfile>(`${base}/${encodeURIComponent(id)}/profile`, {
       ...options, signal, cacheBypass: true, params: { view },
     }),
-  sources: (id: string, signal: AbortSignal) =>
+  sources: (id: string, signal: AbortSignal, view: StoreView = 'ALL') =>
     apiClient.get<import('./crm-source-link').StoreSources>(`${base}/${encodeURIComponent(id)}/sources`, {
-      ...options, signal, cacheBypass: true, params: { view: 'ALL' }, errorFeedback: 'inline',
+      ...options, signal, cacheBypass: true, params: { view }, errorFeedback: 'inline',
     }),
   detail: (id: string, view: StoreView, signal?: AbortSignal) =>
     apiClient.get<StoreRow>(`${base}/${encodeURIComponent(id)}`, { ...options, signal, cacheBypass: true, params: { view } }),

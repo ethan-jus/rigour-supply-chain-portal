@@ -1064,12 +1064,14 @@ function openInvoiceApply(row: { orderNo?: string }) {
 
 function buildQuery() {
   const dateParams = orderRegisterDateParams(filters.orderDateRange)
+  const storeId = filters.customerName === linkedStoreFilter.value ? linkedStoreFilter.value : undefined
   return {
     begin: (currentPage.value - 1) * pageSize.value,
     step: pageSize.value,
     orderNo: empty(filters.orderNo),
     dhbOrderNo: empty(pageFilters.dhbOrderNo),
-    customerName: empty(filters.customerName),
+    storeId,
+    customerName: storeId ? undefined : empty(filters.customerName),
     regionCode: empty(filters.regionCode),
     ownerEmployeeCode: empty(filters.ownerEmployeeCode),
     paymentOwnerEmployeeCode: empty(pageFilters.paymentOwnerEmployeeCode),
@@ -1256,6 +1258,7 @@ watch(
     if (typeof storeId === 'string') {
       clearFilters()
       filters.customerName = storeId
+      if (typeof orderNo === 'string') filters.orderNo = orderNo
       search()
       return
     }

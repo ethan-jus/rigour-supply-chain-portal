@@ -2,6 +2,7 @@ import { createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useSupplyAuthorizationStore } from '@/stores/supply-authorization'
 import { useNavigationStore } from '@/stores/navigation'
+import * as registerApi from '@/api/core/order-register'
 import { crmStoreContactsApi } from '@/api/core/crm-store-contacts'
 import { crmWecomApi } from '@/api/core/crm-wecom'
 import { wecomCustomers } from '@/api/core/wecom-customers'
@@ -495,6 +496,12 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     vi.mocked(crmStoreApi.list).mockResolvedValue({ total: 1, items: [row], nextCursor: null })
     vi.mocked(crmStoreApi.detail).mockResolvedValue(row)
     await mountPage('mine')
+    expect(crmStoreApi.list).toHaveBeenCalledTimes(1)
+    expect(crmStoreApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'TEAM' }))
+    expect(wrapper!.findAll('th').map((c) => c.text())).toContain('负责人')
+    await wrapper!.get('input[type="radio"][value="false"]').setValue(true)
+    await flushPromises()
+    expect(crmStoreApi.context).toHaveBeenLastCalledWith('MINE')
     expect(wrapper!.findAll('th').map((c) => c.text())).toContain('最近有效拜访')
     expect(wrapper!.findAll('th').map((c) => c.text())).not.toContain('最近成交')
     expect(wrapper!.findAll('th').map((c) => c.text())).not.toContain('负责人')
@@ -633,7 +640,8 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     ])
       expect(headers).toContain(label)
     expect(wrapper!.text()).not.toContain('最近 100 条')
-    expect(wrapper!.text()).toContain('手动新增')
+    expect(wrapper!.get('.store-origin').attributes('title')).toContain('手动新增')
+    expect(wrapper!.get('.store-origin').text()).toBe('')
     await wrapper!
       .findAll('button')
       .find((b) => b.text() === lead.name)!
@@ -952,7 +960,7 @@ describe('门店列表、详情和地图的真实组件交互', () => {
       '操作',
     ])
     expect(page.findAll('button').some((button) => button.text() === '查看')).toBe(false)
-    expect(page.get('.store-tags').text()).toContain('历史合作')
+    expect(page.get('.store-tags').text()).toContain('已合作')
     expect(page.get('.store-tags').text()).toContain('价值 A')
     await page.get('.store-name').trigger('click')
     await flushPromises()
@@ -1499,6 +1507,47 @@ function integration() {
   vi.mocked(crmStoreApi.sources).mockResolvedValue({ storeId:sampleStore.id, status:'NOT_CONNECTED' })
   return { pinia, extra }
 }
+it.each([true, false])('合作门店按权限独立展示订单和订货宝来源，撤权清空详情，来源权限为 %s', async (withSource) => {
+  const { pinia, extra } = integration()
+  const access = useSupplyAuthorizationStore(pinia)
+  const auth = useAuthStore(pinia)
+  const permissions = ['crm:pool:cooperated-read','crm:store:library-read','order:register-orders:read']
+  if (withSource) permissions.push('crm:store:source-read')
+  access.$patch({ context: { mode: 'ACTIVE', version: 1, permissions } })
+  auth.user = { id: 'operator', tenantId: 'sample', permissions } as NonNullable<typeof auth.user>
+  useNavigationStore(pinia).navigationByApplication.SUPPLY_CHAIN = [{
+    id: 'orders', parentId: null, code: 'SUPPLY_CHAIN.PAGE.ORDERS', type: 'PAGE', visible: true,
+    displayName: '销售订单', permissionCode: 'order:register-orders:read', routeKey: 'supply.order.sales-orders',
+    routePath: '/supply-chain/order/sales-orders', children: [], keepAlive: false, sortOrder: 0, iconKey: null,
+  }]
+  const customer = '9007199254740993123'
+  vi.mocked(crmStoreApi.context).mockResolvedValue({ ...storeContext, permissions })
+  vi.mocked(crmStoreApi.profile).mockResolvedValue({ ...extra, view: 'COOPERATED' } as Awaited<ReturnType<typeof crmStoreApi.profile>>)
+  vi.mocked(crmStoreApi.sources).mockResolvedValue({ storeId: sampleStore.id, status: 'CONNECTED', items: [{
+    sourceName: '订货宝', sourceCode: '001', customerCode: 'CUS01', sourceObjectId: customer, branch: '测试',
+    fromMs: 1, untilMs: 2, historicalCodes: [], syncedAt: null, status: 'ACTIVE',
+  }] })
+  const list = vi.spyOn(registerApi, 'getOrderRegisterOrders').mockResolvedValue(
+    { items: [], stores: {}, total: 0 } as unknown as registerApi.OrderRegisterOrderPage,
+  )
+  try {
+    const page = await mountPage('cooperated', pinia)
+    await page.get('.store-name').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent?.includes(customer)).toBe(withSource)
+    expect(document.querySelector('#tab-sources')?.textContent).toBe(withSource ? '订货宝同步' : undefined)
+    if (withSource) expect(crmStoreApi.sources).toHaveBeenCalledWith(sampleStore.id, expect.any(AbortSignal), 'COOPERATED')
+    else expect(crmStoreApi.sources).not.toHaveBeenCalled()
+    expect(list).not.toHaveBeenCalled()
+    document.querySelector<HTMLElement>('#tab-orders')!.click()
+    await flushPromises()
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ storeId: sampleStore.id }), expect.anything())
+    access.$patch({ context: { version: 2, permissions: [] } })
+    await flushPromises()
+    expect(document.querySelector('#tab-orders')).toBeNull()
+    expect(document.body.textContent).not.toContain(customer)
+  } finally { list.mockRestore() }
+})
 it('四区仅合并同版本资料，第一次冲突整店重读，超过 30 秒仍可按权限加载经营记录', async () => {
   vi.useFakeTimers()
   const { pinia,extra } = integration()

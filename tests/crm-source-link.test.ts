@@ -128,10 +128,10 @@ it('来源区分未接入、确无映射和已核准的多编号，展示历史�
   expect(view.text()).toContain('来源待接入')
   await view.setProps({ data: { storeId: '6', status: 'CONFIRMED_EMPTY', items: [] } })
   expect(view.text()).toContain('暂无已核准')
-  const entry: StoreSource = { ...source, sourceName: '订货宝', status: 'ACTIVE', historicalCodes: ['OLD'],
+  const entry: StoreSource = { ...source, sourceObjectId: '001731', sourceName: '订货宝', status: 'ACTIVE', historicalCodes: ['OLD'],
     fromMs: 100, untilMs: 253402300799999, syncedAt: 200 }
-  await view.setProps({ data: { storeId: '6', status: 'CONNECTED', items: [entry, { ...entry, sourceCode: 'DHB18' }] } })
-  expect(view.text()).toMatch(/DHB17.*OLD.*DHB18/)
+  await view.setProps({ data: { storeId: '6', status: 'CONNECTED', items: [entry, { ...entry, sourceObjectId: '002819', sourceCode: 'DHB18' }] } })
+  expect(view.text()).toMatch(/订货宝客户 ID.*001731.*已关联.*DHB17.*OLD.*002819.*DHB18/)
   expect(view.text()).not.toContain('撤回')
   view.unmount()
 })

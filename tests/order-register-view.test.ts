@@ -181,7 +181,7 @@ describe('订单列表页', () => {
     const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus] } })
     await flushPromises()
     expect(mocks.getOrders).toHaveBeenCalledTimes(1)
-    expect(mocks.getOrders.mock.calls[0][0]).toMatchObject({ begin: 0, customerName: mocks.routeQuery.storeId })
+    expect(mocks.getOrders.mock.calls[0][0]).toMatchObject({ begin: 0, storeId: mocks.routeQuery.storeId, customerName: undefined })
     wrapper.unmount()
   })
 

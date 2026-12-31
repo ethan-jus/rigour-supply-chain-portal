@@ -5,14 +5,13 @@
         <h1>{{ title }}</h1>
         <SupplyPageHelp v-if="isList">
           <template v-if="view === 'ALL'">
-            公司门店总账 ·
-            包含公海、私海和停业门店，合作历史独立保留。停业档案仍参与查重，历史客户档案暂不迁移。
+            公司门店总账包含公海、私海和停业门店。已关联的订货客户订单可在门店详情查看。
           </template>
           <template v-else-if="view === 'PUBLIC'">
             可认领与暂时受限的门店分列原因。暂时停业、已停业及归档门店不进入作业公海。
           </template>
           <template v-else-if="view === 'COOPERATED'">
-            包含曾经合作的门店，与私海门店可重叠。以已确认的合作记录为准，历史资料尚待核对。
+            有已提交或已完成订单的门店自动列入，公海和私海都包含在内。草稿、取消和删除的订单不计入合作。
           </template>
           <template v-else-if="view === 'MINE'">
             {{
@@ -22,7 +21,6 @@
             }}
           </template>
         </SupplyPageHelp>
-        <span v-if="view === 'COOPERATED'" class="muted">合作记录截止时间待核对</span>
         <span class="scope-label"
           ><el-icon><Location /></el-icon>当前范围：{{ context?.scopeLabel ?? (error ? '不可用' : '加载中') }}</span
         >
@@ -199,10 +197,10 @@
         <el-select
           v-if="view !== 'COOPERATED'"
           v-model="filters.cooperation"
-          aria-label="合作历史"
-          placeholder="全部合作历史"
+          aria-label="合作状态"
+          placeholder="全部合作状态"
           clearable
-          ><el-option label="暂无合作记录" value="NEVER" /><el-option label="历史合作" value="COOPERATED"
+          ><el-option label="未合作" value="NEVER" /><el-option label="已合作" value="COOPERATED"
         /></el-select>
         <el-select
           v-model="filters.region"
@@ -290,15 +288,17 @@
           <el-table-column v-if="canHandover" type="selection" width="44" />
           <el-table-column label="门店名称" v-bind="directorySortColumn('name')" width="220" :fixed="compactViewport ? false : 'left'">
             <template #default="{ row }">
-              <button class="store-name" :title="row.name" @click="openDetail(row as StoreRow)">
-                {{ row.name }}
-              </button>
-              <StoreSourceBadge class="name-origin" :source="row.creationSource" />
+              <div class="store-identity">
+                <StoreSourceBadge :source="row.creationSource" />
+                <button class="store-name" :title="row.name" @click="openDetail(row as StoreRow)">
+                  {{ row.name }}
+                </button>
+              </div>
               <div v-if="view === 'MINE' && shown('tags')" class="store-tags name-tags">
                 <el-tag
                   size="small"
                   :type="row.cooperationStatus === 'COOPERATED' ? 'success' : 'info'"
-                  >{{ row.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对' }}</el-tag
+                  >{{ row.cooperationStatus === 'COOPERATED' ? '已合作' : '未合作' }}</el-tag
                 >
                 <el-tag
                   size="small"
@@ -329,7 +329,7 @@
                 size="small"
                 effect="plain"
                 :type="row.activityStatus === 'ACTIVE' ? 'success' : 'info'"
-                >{{ activityLabels[row.activityStatus] ?? '待核实' }}</el-tag
+                >{{ activityLabels[row.activityStatus] ?? '暂无活跃记录' }}</el-tag
               ></template
             ></el-table-column
           >
@@ -411,7 +411,7 @@
                   size="small"
                   :type="row.cooperationStatus === 'COOPERATED' ? 'success' : 'info'"
                   effect="light"
-                  >{{ row.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对' }}</el-tag
+                  >{{ row.cooperationStatus === 'COOPERATED' ? '已合作' : '未合作' }}</el-tag
                 >
                 <el-tooltip :content="tierDescription(row as StoreRow)">
                   <el-tag
@@ -502,7 +502,7 @@
             label="交易活跃度"
             width="120"
             ><template #default="{ row }">{{
-              activityLabels[row.activityStatus] ?? '待核实'
+              activityLabels[row.activityStatus] ?? '暂无活跃记录'
             }}</template></el-table-column
           >
           <el-table-column v-if="shown('phone')" label="公开电话" min-width="150"
@@ -803,7 +803,7 @@
         ><el-descriptions-item label="有效门店">{{ coverage.total }}</el-descriptions-item
         ><el-descriptions-item label="公海 / 私海"
           >{{ coverage.publicCount }} / {{ coverage.privateCount }}</el-descriptions-item
-        ><el-descriptions-item label="历史合作">{{ coverage.cooperatedCount }}</el-descriptions-item
+        ><el-descriptions-item label="已合作">{{ coverage.cooperatedCount }}</el-descriptions-item
         ><el-descriptions-item label="拜访覆盖率">{{
           rate(coverage.visit, coverage.total)
         }}</el-descriptions-item
@@ -845,8 +845,8 @@
         <p v-if="profile" class="detail-heading">分店 {{ profile.approvedBranchAlias || '待核准' }} · {{ ownerLabel(selected) }} · 门店 {{ selected.id }}</p>
         <div class="detail-tags">
           <el-tag>{{ poolLabel(selected) }}</el-tag
-          ><el-tag type="success">{{
-            selected.cooperationStatus === 'COOPERATED' ? '历史合作' : '合作待核对'
+          ><el-tag :type="selected.cooperationStatus === 'COOPERATED' ? 'success' : 'info'">{{
+            selected.cooperationStatus === 'COOPERATED' ? '已合作' : '未合作'
           }}</el-tag
           ><el-tag type="info">{{
             selected.customerTier === 'UNRATED' ? '未评级' : `价值 ${selected.customerTier}`
@@ -878,10 +878,7 @@
             </div>
             <div>
               <dt>最近有效订单</dt>
-              <dd>
-                <StoreLinkedOrders v-if="showLinkedOrders" :key="selected.id" :store-id="selected.id" />
-                <template v-else>{{ dateTime(selected.lastOrderAt) }}</template>
-              </dd>
+              <dd>{{ dateTime(selected.lastOrderAt) }}</dd>
             </div>
           </dl>
           <p
@@ -910,6 +907,10 @@
           <el-tab-pane :label="profile ? '门店资料' : '基本资料'" name="profile">
             <el-descriptions :column="1" border
               ><el-descriptions-item label="建档来源"><StoreSourceBadge :source="selected.creationSource" /></el-descriptions-item
+              ><el-descriptions-item v-if="sourceIds.length" label="订货宝客户 ID">
+                <span>{{ sourceIds.join('、') }}</span>
+                <el-button link type="primary" class="source-details" @click="detailTab = 'sources'">查看关联</el-button>
+              </el-descriptions-item
               ><el-descriptions-item label="门店类型">{{
                 typePath(selected.storeTypeCode)
               }}</el-descriptions-item
@@ -977,6 +978,9 @@
               }}</el-descriptions-item></el-descriptions
             >
           </el-tab-pane>
+          <el-tab-pane v-if="showLinkedOrders" label="订单" name="orders" lazy>
+            <StoreLinkedOrders v-if="detailTab === 'orders'" :key="selected.id" :store-id="selected.id" />
+          </el-tab-pane>
           <el-tab-pane v-if="contactView" label="联系人" name="contacts">
             <CrmStoreContacts v-if="detailTab === 'contacts'" :key="selected.id" :store-id="selected.id" :view="contactView" :jump-person="personLink" :multi-role="context?.contactMultiRole"
               :employee-bound="!!context?.employeeId" :jump-identity="identityLink" @person="jump" @identity="jump" :editable="contactView === 'MINE' ? isOwnStore(selected) && can('crm:store:visit-write') : can('crm:store:manage')" />
@@ -989,10 +993,7 @@
               <el-tab-pane label="资料变更" name="audit" />
             </template>
           </template>
-          <el-tab-pane v-if="sourceData" label="来源信息" name="sources">
-            <p>本系统门店主档 · {{ selected.name }}</p>
-            <p>建档来源 <StoreSourceBadge :source="selected.creationSource" /></p>
-            <p class="muted">建档来源记录首次入库方式，后续认领、转移或修改定位不会改变此标识。</p>
+          <el-tab-pane v-if="sourceData" :label="sourceIds.length ? '订货宝同步' : '来源信息'" name="sources">
             <StoreSourceList :data="sourceData" />
           </el-tab-pane>
         </el-tabs>
@@ -1385,7 +1386,7 @@ const activityLabels: Record<string, string> = {
   ACTIVE: '活跃',
   DORMANT: '沉睡',
   NEVER_ORDERED: '从未成交',
-  UNKNOWN: '待核实',
+  UNKNOWN: '暂无活跃记录',
 }
 const potentialLabels: Record<string, string> = {
   HIGH: '高潜力',
@@ -1754,15 +1755,10 @@ function search() {
   return loadRows()
 }
 async function changeTeam() {
-  if (route.query.team || route.query.storeId) {
-    const query = { ...route.query }
-    delete query.storeId
-    delete query.team
-    if (team.value) query.team = '1'
-    await router.replace({ path: route.path, query })
-    return
-  }
-  await reload()
+  const query = { ...route.query }
+  query.team = team.value ? '1' : '0'
+  delete query.storeId
+  await router.replace({ path: route.path, query })
 }
 async function loadRows() {
   const generation = ++loadGeneration
@@ -1828,8 +1824,19 @@ async function reload() {
   coverage.value = null
   detailOpen.value = false
   try {
-    const result = await crmStoreApi.context(effectiveView.value)
+    let result = await crmStoreApi.context(effectiveView.value)
     if (generation !== loadGeneration) return
+    // 管理台首次进私海优先团队。保留个人直达和用户手动选择，按团队权限重新取得数据范围。
+    if (effectiveView.value === 'MINE' && route.query.team == null && !route.query.storeId &&
+        result.permissions.includes('crm:pool:team-read') && result.permissions.includes('crm:pool:private-read')) {
+      const group = await crmStoreApi.context('TEAM')
+      if (generation !== loadGeneration) return
+      if (!group.emptyScopeReason && group.permissions.includes('crm:pool:team-read') &&
+          group.permissions.includes('crm:pool:private-read')) {
+        team.value = true
+        result = group
+      }
+    }
     if (effectiveView.value === 'TEAM' && (!result.permissions.includes('crm:pool:private-read') ||
         !result.permissions.includes('crm:pool:team-read') || result.emptyScopeReason)) {
       error.value = '无权查看团队门店'
@@ -1938,11 +1945,11 @@ watch([canFindSource, context, () => authorizationKey(auth.user, access.context)
     if (alive && (result.linked || result.enabled)) pilot.value = result
   } catch { /* Older CRM versions have no pilot. Keep the existing library available. */ }
 }, { flush: 'sync', immediate: true })
+const sourceIds = computed(() => (sourceData.value?.items ?? [])
+  .filter(item => item.status === 'ACTIVE' && item.sourceObjectId)
+  .map(item => item.sourceObjectId))
 const showLinkedOrders = computed(() => !!selected.value && !!auth.user && detailOpen.value &&
-  effectiveView.value === 'ALL' && sourceData.value?.status === 'CONNECTED' &&
-  sourceData.value.storeId === selected.value.id && access.context?.mode === 'ACTIVE' &&
-  ['crm:store:library-read', 'crm:store:source-read', 'order:register-orders:read']
-    .every(permission => can(permission) && access.can(permission)) &&
+  access.context?.mode === 'ACTIVE' && access.can('order:register-orders:read') &&
   !!visiblePage(menu.getNavigation('SUPPLY_CHAIN'), 'supply.order.sales-orders', '/supply-chain/order/sales-orders'))
 const historyTab = ref('visits')
 const historyError = ref('')
@@ -2048,10 +2055,10 @@ async function openDetail(row: StoreRow | string) {
       if (!sameSnapshot(result, extra, view, access.context?.version)) continue
       profile.value = extra
       selected.value = result
-      if (sourcesEnabled && view === 'ALL' && ['crm:store:library-read','crm:store:source-read']
+      if (sourcesEnabled && ['crm:store:library-read','crm:store:source-read']
           .every(action => can(action) && access.can(action))) {
         try {
-          const data = await crmStoreApi.sources(id, request.signal)
+          const data = await crmStoreApi.sources(id, request.signal, view)
           if (alive() && data.storeId === id && ['CONNECTED','NOT_CONNECTED','CONFIRMED_EMPTY'].includes(data.status)) {
             sourceData.value = data
           }
@@ -2440,7 +2447,7 @@ onActivated(() => {
 })
 watch(
   () => [route.path,route.query.team,route.query.storeId],
-  () => {
+  (_, previous) => {
     if (!route.path.startsWith('/supply-chain/crm/stores/')) {
       clearScope()
       return
@@ -2450,6 +2457,10 @@ watch(
     statusEditing.value = null
     reviewing.value = null
     team.value = view.value==='MINE' && route.query.team==='1'
+    if (view.value === 'MINE' && previous?.[0] === route.path && previous[1] !== route.query.team) {
+      void reload()
+      return
+    }
     columns.value = [...defaultColumns.value]
     initializeLeadTab = true
     Object.keys(filters).forEach((key) => {
@@ -2645,7 +2656,8 @@ watch(
   flex-wrap: wrap;
   min-width: 0;
 }
-.name-origin { margin-top: 4px; }
+.source-details { margin-inline-start: 10px; }
+.store-identity { display: flex; align-items: center; gap: 6px; }
 .store-name {
   display: block;
   width: 100%;
