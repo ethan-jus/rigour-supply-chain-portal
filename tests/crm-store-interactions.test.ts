@@ -266,10 +266,54 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(page.find('.located-record-row').exists()).toBe(false)
   })
 
+  it('定位行切到地图只显示目标店，平移不扫全国，返回列表后不重弹详情', async () => {
+    const target = { ...sampleStore, id: '9223372036854775807', name: '定位地图店' }
+    vi.mocked(crmStoreApi.detail).mockResolvedValue(target)
+    const page = await mountPage('library?storeId=' + target.id)
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    await display('map')
+    expect(page.get('.map-store-name').text()).toBe(target.name)
+    expect(page.get('.map-counts').text()).toContain('1 家')
+    expect(crmStoreApi.map).not.toHaveBeenCalled()
+    const move = map.on.mock.calls.find(([event]) => event === 'moveend')![1] as () => void
+    vi.useFakeTimers()
+    move()
+    await vi.advanceTimersByTimeAsync(350)
+    expect(crmStoreApi.map).not.toHaveBeenCalled()
+    vi.useRealTimers()
+    await page.get('.map-card-close').trigger('click')
+    await page.findAll('button').find(b => b.text() === '回到当前门店')!.trigger('click')
+    expect(page.get('.map-store-name').text()).toBe(target.name)
+    await display('list')
+    expect(page.get('.located-record-row .store-name').text()).toBe(target.name)
+    expect(document.querySelector('.store-detail')).toBeNull()
+    expect(crmStoreApi.list).not.toHaveBeenCalled()
+  })
+
+  it('关闭定位详情后页面离开清空，浏览器恢复时重读权限，只恢复当前行', async () => {
+    vi.mocked(crmStoreApi.detail).mockResolvedValue({ ...sampleStore, id: '88' })
+    const page = await mountPage('library?storeId=88')
+    page.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    window.dispatchEvent(new Event('pagehide'))
+    await flushPromises()
+    expect(page.text()).not.toContain(sampleStore.name)
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    await flushPromises()
+    expect(crmStoreApi.context).toHaveBeenCalledTimes(2)
+    expect(page.get('.located-record-row .store-name').text()).toBe(sampleStore.name)
+    expect(document.querySelector('.store-detail')).toBeNull()
+  })
+
   it('直达错误编号、响应编号不一致或无权读取时均不展示其他门店', async () => {
     const page = await mountPage('library?storeId=bad')
     expect(crmStoreApi.detail).not.toHaveBeenCalled()
     expect(page.text()).toContain('门店编号无效')
+    await page.vm.$router.push({ query: { storeId: '9223372036854775808' } })
+    await flushPromises()
+    expect(page.text()).toContain('门店编号无效')
+    expect(crmStoreApi.detail).not.toHaveBeenCalled()
     await page.vm.$router.push({ query: { storeId: '45' } })
     await flushPromises()
     expect(page.text()).toContain('门店已变化')
@@ -995,6 +1039,43 @@ describe('门店列表、详情和地图的真实组件交互', () => {
     expect(document.body.textContent).toContain('新增门店')
     expect(document.querySelectorAll('[role="option"]').length - existingOptions).toBeLessThan(40)
   })
+  it('旧编码定位后在缓存页签关闭详情，切回仅刷新行，再直达另一家会打开新详情', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: CrmStorePoolView }],
+    })
+    await router.push('/supply-chain/crm/stores/library')
+    const { pinia } = integration()
+    const active = ref(true)
+    vi.mocked(crmStoreApi.detail).mockImplementation(async id => ({ ...sampleStore, id, name: '分店' + id }))
+    wrapper = mount(defineComponent({
+      components: { CrmStorePoolView }, setup: () => ({ active }),
+      template: '<KeepAlive><CrmStorePoolView v-if="active" /></KeepAlive>',
+    }), { attachTo: document.body, global: { plugins: [pinia, router, ElementPlus] } })
+    await flushPromises()
+    wrapper.getComponent({ name: 'SourceLookup' }).vm.$emit('select', '123')
+    await flushPromises()
+    expect(wrapper.get('.located-record-row .store-name').text()).toBe('分店123')
+    expect(document.querySelector('.store-detail')).not.toBeNull()
+    wrapper.getComponent({ name: 'ElDrawer' }).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    active.value = false
+    await flushPromises()
+    active.value = true
+    await flushPromises()
+    expect(wrapper.get('.located-record-row .store-name').text()).toBe('分店123')
+    expect(document.querySelector('.store-detail')).toBeNull()
+    active.value = false
+    await flushPromises()
+    await router.push({ query: { storeId: '124' } })
+    await flushPromises()
+    active.value = true
+    await flushPromises()
+    expect(wrapper.get('.located-record-row .store-name').text()).toBe('分店124')
+    expect(document.querySelector('.store-detail')).not.toBeNull()
+    expect(crmStoreApi.detail).toHaveBeenCalledTimes(3)
+  })
+
   it('公海页签再次激活时刷新数据和权限，保留筛选且首次进入不重复请求', async () => {
     const router = createRouter({
       history: createMemoryHistory(),

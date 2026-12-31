@@ -46,7 +46,7 @@
           <el-radio-button value="list"
             ><el-icon><List /></el-icon>列表</el-radio-button
           >
-          <el-radio-button value="map"
+          <el-radio-button value="map" :disabled="locationRequested && !mapFocusRow"
             ><el-icon><MapLocation /></el-icon>地图</el-radio-button
           >
         </el-radio-group>
@@ -100,7 +100,7 @@
       show-icon
       :closable="false"
       class="page-alert"
-      ><el-button link @click="reload">重新加载</el-button></el-alert
+      ><el-button link @click="reload()">重新加载</el-button></el-alert
     >
     <el-alert
       v-if="context?.emptyScopeReason"
@@ -619,8 +619,9 @@
         </el-table>
       </div>
       <CrmStoreMap
-        v-else-if="mapQuery && context"
+        v-else-if="mapQuery && context && (!locationRequested || mapFocusRow)"
         :query="mapQuery"
+        :focus-only="locationRequested"
         :business-status-labels="businessStatusLabels"
         :focus-row="mapFocusRow"
         @detail="openDetail"
@@ -1774,7 +1775,7 @@ function search() {
   currentStoreId.value = ''
   return loadFirstPage()
 }
-function loadFirstPage() {
+function loadFirstPage(openTarget = false) {
   pageIndex.value = 0
   cursors.value = [undefined]
   nextCursor.value = null
@@ -1784,7 +1785,7 @@ function loadFirstPage() {
     loading.value = false
     return Promise.resolve()
   }
-  return loadRows(!!locatedId.value)
+  return loadRows(openTarget)
 }
 async function changeTeam() {
   const query = { ...route.query }
@@ -1861,7 +1862,7 @@ function clearStoreDetail() {
   storeVisits.value = []
   closeWecom()
 }
-async function reload() {
+async function reload(openTarget = true) {
   locationRequest?.abort()
   currentStoreId.value = ''
   clearStoreDetail()
@@ -1871,6 +1872,7 @@ async function reload() {
   context.value = null
   rows.value = []
   total.value = 0
+  mapFocusRow.value = null
   if (locationRequested.value) displayMode.value = 'list'
   leads.value = []
   coverage.value = null
@@ -1902,7 +1904,7 @@ async function reload() {
       initializeLeadTab = false
       await loadLeads()
     }
-    else await loadFirstPage()
+    else await loadFirstPage(openTarget)
     if (top && activeScope === context.value) {
       await nextTick()
       if (activeScope === context.value) storeTable.value?.setScrollTop(top)
@@ -2046,15 +2048,27 @@ async function checkDetailAccess() {
 }
 watch(detailOpen, open => { if (!open) clearStoreDetail() }, { flush:'sync' })
 watch(effectiveView, () => clearStoreDetail(), { flush: 'sync' })
+let activePage = true
+let resumeDetail = false
+function hidePage() {
+  if (!activePage || !locationRequested.value) return clearStoreDetail()
+  resumeDetail = detailOpen.value
+  clearScope()
+}
+function restorePage(event: PageTransitionEvent) {
+  if (event.persisted && activePage && locationRequested.value) void reload(resumeDetail)
+}
 onMounted(() => {
   window.addEventListener('focus', checkDetailAccess)
   document.addEventListener('visibilitychange', checkDetailAccess)
-  window.addEventListener('pagehide', clearStoreDetail)
+  window.addEventListener('pagehide', hidePage)
+  window.addEventListener('pageshow', restorePage)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', checkDetailAccess)
   document.removeEventListener('visibilitychange', checkDetailAccess)
-  window.removeEventListener('pagehide', clearStoreDetail)
+  window.removeEventListener('pagehide', hidePage)
+  window.removeEventListener('pageshow', restorePage)
   locationRequest?.abort()
   clearStoreDetail()
 })
@@ -2467,7 +2481,6 @@ async function onStoreSaved() {
   await loadRows()
 }
 let initializeLeadTab = true
-let activatedOnce = false
 watch(displayMode, (mode) => {
   if (mode === 'list' && context.value && isList.value) void loadRows()
 })
@@ -2489,7 +2502,11 @@ function clearScope() {
   poolPolicyOpen.value = createOpen.value = false
   handoverRows.value = []
 }
-onDeactivated(clearScope)
+onDeactivated(() => {
+  activePage = false
+  resumeDetail = detailOpen.value
+  clearScope()
+})
 watch(() => authorizationKey(auth.user, access.context), () => {
   if (auth.user) {
     discardIdentity(auth.user)
@@ -2502,11 +2519,12 @@ watch(() => authorizationKey(auth.user, access.context), () => {
 }, { flush: 'sync' })
 onActivated(() => {
   // 认领、释放及权限维护可能发生在其他页签，重新打开时刷新并保留当前筛选。
-  if (activatedOnce) void reload()
-  activatedOnce = true
+  if (activePage) return
+  activePage = true
+  void reload(resumeDetail)
 })
 watch(
-  () => [route.path,route.query.team,route.query.storeId],
+  [() => route.path, () => route.query.team, () => route.query.storeId],
   (_, previous) => {
     if (!route.path.startsWith('/supply-chain/crm/stores/')) {
       clearScope()
@@ -2517,9 +2535,10 @@ watch(
     statusEditing.value = null
     reviewing.value = null
     team.value = view.value==='MINE' && route.query.team==='1'
+    resumeDetail = !!locatedId.value
     if (previous?.[0] === route.path &&
         ((view.value === 'MINE' && previous[1] !== route.query.team) || previous[2] !== route.query.storeId)) {
-      void reload()
+      if (activePage) void reload()
       return
     }
     columns.value = [...defaultColumns.value]
@@ -2527,7 +2546,7 @@ watch(
     Object.keys(filters).forEach((key) => {
       filters[key as keyof typeof filters] = ''
     })
-    void reload()
+    if (activePage) void reload()
   },
   { immediate: true },
 )

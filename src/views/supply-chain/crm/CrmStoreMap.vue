@@ -4,10 +4,10 @@
       <span class="map-counts" aria-live="polite">
         <span class="map-level">{{ levelLabels[mapLevel] }}</span>
         筛选共 <strong>{{ number(result?.total ?? 0) }}</strong> 家
-        <span v-if="result && mapLevel === 'STORE'">
+        <span v-if="result && !focusOnly && mapLevel === 'STORE'">
           · 视野及周边 {{ number(result.visible) }} 家</span
         >
-        <span v-else-if="result"> · {{ number(result.points.length) }} 个区域</span>
+        <span v-else-if="result && !focusOnly"> · {{ number(result.points.length) }} 个区域</span>
         <span v-if="result && result.total > result.located">
           · {{ number(result.total - result.located) }} 家位置待完善</span
         >
@@ -15,7 +15,7 @@
         <span v-if="boundaryError" class="map-updating">{{ boundaryError }}</span>
       </span>
       <div class="map-actions">
-        <el-button text :disabled="dataLoading" @click="overview">显示全部匹配门店</el-button>
+        <el-button text :disabled="dataLoading" @click="overview">{{ focusOnly ? '回到当前门店' : '显示全部匹配门店' }}</el-button>
         <el-button
           class="map-fullscreen-button"
           :aria-pressed="fullscreen"
@@ -169,6 +169,7 @@ import { mapPosition, type MapPosition } from '@/utils/map-coordinates'
 const props = defineProps<{
   query: StoreQuery
   focusRow: StoreRow | null
+  focusOnly?: boolean
   businessStatusLabels?: Record<string, string>
 }>()
 const emit = defineEmits<{ detail: [row: StoreRow] }>()
@@ -379,7 +380,7 @@ function renderPoints() {
   if (!sdk || !map) return
   const current = ++renderGeneration
   const points = result.value?.points ?? []
-  const selected = focused.value
+  const selected = focused.value ?? (props.focusOnly ? props.focusRow : null)
   const wanted = new Set<string>()
   const overlays: StoreMarker[] = []
   const batchMarkers: StoreMarker[] = []
@@ -556,6 +557,7 @@ function centerOnStore(row: StoreRow) {
   if (position) map.setZoomAndCenter(16, position)
 }
 function scheduleRefresh() {
+  if (props.focusOnly) return
   clearTimeout(timer)
   cancelAnimationFrame(labelFrame)
   request?.abort()
@@ -574,7 +576,9 @@ async function refresh(fit: boolean, focusRequested = false, cacheBypass = false
   try {
     const [loadedSdk, data] = await Promise.all([
       sdk ?? loadStoreMapSdk(),
-      crmStoreApi.map({ ...props.query, cursor: undefined, size: 20, ...viewport }, request.signal, cacheBypass),
+      props.focusOnly
+        ? singleStoreMap(props.focusRow)
+        : crmStoreApi.map({ ...props.query, cursor: undefined, size: 20, ...viewport }, request.signal, cacheBypass),
     ])
     if (current !== generation || disposed || !container.value) return
     sdk = loadedSdk
@@ -596,7 +600,7 @@ async function refresh(fit: boolean, focusRequested = false, cacheBypass = false
     }
     result.value = data
     void updateDistrictLayer(data)
-    if (fit && focusRequested && props.focusRow) {
+    if (fit && (props.focusOnly || focusRequested) && props.focusRow) {
       centerOnStore(props.focusRow)
       return
     }
@@ -623,7 +627,13 @@ async function refresh(fit: boolean, focusRequested = false, cacheBypass = false
     }
   }
 }
+// 按编号定位时只使用已验证的当前门店，不向全量聚合接口发起无编号的请求。
+function singleStoreMap(row: StoreRow | null): StoreMapResult {
+  const located = row && mapPosition(row) ? 1 : 0
+  return { total: row ? 1 : 0, located, visible: located, bounds: null, points: [], level: 'STORE' }
+}
 function overview() {
+  if (props.focusOnly && props.focusRow) return centerOnStore(props.focusRow)
   clearSelection()
   void refresh(true, false, true)
 }
@@ -639,6 +649,7 @@ watch(
 watch(
   () => props.focusRow,
   (row) => {
+    if (props.focusOnly) result.value = singleStoreMap(row)
     if (row) centerOnStore(row)
     else clearSelection()
   },

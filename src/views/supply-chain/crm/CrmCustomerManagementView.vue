@@ -21,7 +21,7 @@
             class="query-field"
             :style="{ width: `${field.width}px` }"
           >
-            <LocatedRecordFilter v-if="field.key === 'name' && locatedId" label="订货客户"
+            <LocatedRecordFilter v-if="field.key === 'name' && route.query.customerId !== undefined" label="订货客户"
               :record-id="locatedId" :name="pageData.items[0]?.customerName" @clear="submitSearch" />
             <el-input
               v-else-if="field.key === 'name'"
@@ -884,6 +884,7 @@ const auth = useAuthStore()
 const access = useSupplyAuthorizationStore()
 const activePage = ref(true)
 let refreshOnActivation = false
+let resumeDetail = false
 const unified = ref(new Map<string, StoreTarget[]>())
 const resolvingStores = ref(false)
 function singleStore(id: string | number) {
@@ -926,6 +927,7 @@ function clearLinkedCustomer() {
 }
 onDeactivated(() => {
   activePage.value = false
+  resumeDetail = detailVisible.value
   if (locatedId.value) clearLinkedCustomer()
 })
 watch(() => authorizationKey(auth.user, access.context), () => {
@@ -936,7 +938,7 @@ onActivated(() => {
   activePage.value = true
   // Region maintenance may change labels while this customer tab is cached.
   if (activatedOnce) void loadCrmMasterOptions()
-  if (activatedOnce && (locatedId.value || refreshOnActivation)) void loadCustomers(true)
+  if (activatedOnce && (locatedId.value || refreshOnActivation)) void loadCustomers(resumeDetail)
   refreshOnActivation = false
   activatedOnce = true
 })
@@ -945,7 +947,10 @@ watch(
   () => route.query,
   (query, previous) => {
     const locationChanged = query.customerId !== previous.customerId
-    if (locationChanged) clearLinkedCustomer()
+    if (locationChanged) {
+      resumeDetail = !!locatedId.value
+      clearLinkedCustomer()
+    }
     if (!applyRouteFilters() && !locationChanged) return
     currentPage.value = 1
     if (activePage.value) void loadCustomers(locationChanged)
