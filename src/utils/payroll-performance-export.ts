@@ -4,9 +4,11 @@ import type {
   PayrollPerformanceExport,
   PayrollRecord,
 } from '@/api/core/payroll'
+import { displayAmount } from './business-display'
+import { commissionIssueReason, commissionRole } from './payroll-commission-detail'
 import { payrollUnitName } from './payroll-dictionaries'
 import { payrollExpenseAttribution } from './payroll-workflow'
-import { payrollSettlementRule } from './payroll-settlement'
+import { payrollSettlementRule, previousCommission, previousCommissionWarning } from './payroll-settlement'
 
 const moneyFormat = '#,##0.00;[Red]-#,##0.00;0.00'
 const numeric = (value: number | null | undefined): CellValue => (value == null ? '-' : value)
@@ -85,12 +87,68 @@ function tableStyle(sheet: Worksheet, lastColumn: number, headers: number) {
   }
 }
 
+/** 备注只解释本张工资单的已存明细，不以已算部分代替总提成。 */
+function performanceNotes(row: PayrollPerformanceExport, record: PayrollRecord): string[] {
+  const details = record.calculation.details ?? []
+  const pending = details.filter((line) => line.released == null)
+  const warnings = previousCommission(record) ? [previousCommissionWarning] : []
+  const issues = [...new Set([...warnings, ...row.issues])]
+  if (row.commission != null) return issues
+  const covered = new Set(pending.map((line) => line.message))
+  const reasons = [...new Set(record.calculation.issues ?? [])].filter(
+    (issue) =>
+      !covered.has(issue) &&
+      /提成|整单|结清|回款人|商品明细|订单归属|订单来源|计提/.test(issue),
+  )
+  const extra = reasons.slice(0, 3)
+  if (reasons.length > extra.length) extra.push(`另有 ${reasons.length - extra.length} 项，详见「核对事项」`)
+  if (!pending.length) return [...new Set([...warnings, ...extra, ...row.issues])]
+  const known = details.filter((line) => line.released != null)
+  const subtotal = known.reduce((sum, line) => sum + Math.round(line.released! * 100), 0) / 100
+  const notes = [
+    ...warnings,
+    `总提成待核定（${pending.length} 条）${known.length ? '，已计算 ' + displayAmount(subtotal) + ' 元' : ''}`,
+  ]
+  const limit = 4
+  const roles = new Set(pending.map((line) => line.recipientRoleCode))
+  const receipts = new Set<string>()
+  for (const line of pending.slice(0, limit)) {
+    const trace = line.trace
+    const sku = trace?.diagnostic?.skuCode || trace?.product?.variantCode
+    const amount = trace?.collectionAmount
+    const spec = [trace?.product?.specification, sku].filter(Boolean).join(' / ')
+    const product = (line.productName || '商品待核对') + (spec ? `（${spec}）` : '')
+    const role = roles.size > 1 ? `[${commissionRole(line.recipientRoleCode)}] ` : ''
+    const key = JSON.stringify([trace?.orderId || line.orderNo, trace?.originalLineId || line.sourceLineId])
+    const repeat = !!(trace?.originalLineId || line.sourceLineId) && receipts.has(key)
+    if (amount != null) receipts.add(key)
+    notes.push(
+      `${role}${line.orderNo || '订单待核对'} ${product}` +
+        (repeat ? '，同一商品行回款不重复计入' : amount == null ? '' : `，回款 ${displayAmount(amount)} 元`) +
+        `，${commissionIssueReason(line)}`,
+    )
+  }
+  if (pending.length > limit) notes.push(`另有 ${pending.length - limit} 条，详见「商品提成明细」`)
+  // 来源单可能有内容完全相同的两行，只合并重复的附加提示。
+  const other = [...new Set([...extra, ...row.issues])]
+  return [...notes, ...other.filter((issue) => issue !== '提成待核对，详见核对事项' && !notes.includes(issue))]
+}
+
+function noteRowHeight(notes: string) {
+  const lines = notes.split('\n').reduce((count, line) => {
+    const width = line.replace(/[^\x20-\x7e]/g, '  ').length
+    return count + Math.max(1, Math.ceil(width / 50))
+  }, 0)
+  return Math.min(405, Math.max(48, lines * 17 + 6))
+}
+
 /** 目标、实际、数量、金额分别展示，导出不重算工资。 */
 export function appendPayrollPerformance(
   workbook: Workbook,
   records: PayrollRecord[],
   data: PayrollPerformanceExport[],
 ) {
+  const recordsById = new Map(records.map((record) => [record.id, record]))
   const byId = new Map(data.map((row) => [row.payrollId, row]))
   if (
     byId.size !== data.length ||
@@ -181,7 +239,7 @@ export function appendPayrollPerformance(
       const c = row.categories.find((c) => c.code === code)
       return [numeric(c?.salesAmount), numeric(c?.collectionAmount), numeric(c?.commission)]
     }
-    const notes = [...row.issues]
+    const notes = performanceNotes(row, recordsById.get(row.payrollId)!)
     if (row.collectionTargetBasis) notes.push(row.collectionTargetBasis)
     if (row.entryDate) notes.push(`入职 ${row.entryDate}`)
     if (row.leaveDate) notes.push(`离职 ${row.leaveDate}`)
@@ -211,7 +269,7 @@ export function appendPayrollPerformance(
       row.salesAmount,
       ratio(page, line, 28, 27, row.salesAmount, row.salesTarget),
       numeric(row.commission),
-      notes.join('；') || '-',
+      notes.join('\n') || '-',
     ])
   })
   tableStyle(page, lastColumn, 3)
@@ -225,7 +283,7 @@ export function appendPayrollPerformance(
     for (let c = 4; c <= 9; c++) page.getCell(r, c).numFmt = Number.isInteger(page.getCell(r, c).value) ? '0' : '0.0#'
     for (let c = 18; c <= 20; c++) page.getCell(r, c).numFmt = '0'
     page.getCell(r, lastColumn).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true }
-    page.getRow(r).height = 48
+    page.getRow(r).height = noteRowHeight(page.getCell(r, lastColumn).text)
     if (isManager(ordered[r - 4]!.role))
       page.getRow(r).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9F1EF' } }
   }

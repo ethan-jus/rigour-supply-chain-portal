@@ -545,7 +545,7 @@ watch(() => commission.value?.rules, loadCommissionProducts, { immediate: true }
           </dd>
         </div>
         <div>
-          <dt>提成标准取值时点</dt>
+          <dt>城市总提成标准取值时点</dt>
           <dd>
             {{ payrollOptionLabel(commission.standardDate, commissionDateOptions) }}
           </dd>

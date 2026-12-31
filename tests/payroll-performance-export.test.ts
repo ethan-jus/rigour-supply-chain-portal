@@ -86,6 +86,130 @@ function report(overrides: Partial<PayrollPerformanceExport> = {}): PayrollPerfo
 }
 
 describe('项目业绩汇总主表', () => {
+  it('备注优先列出待核定订单、SKU、回款和原因，已算台呢不冒充总提成', async () => {
+    const book = new Workbook()
+    const pending = (index: number) => ({
+      sourceLineId: String(index),
+      orderNo: `TEST-${index}`,
+      productName: index === 1 ? '智能鹰眼系统（租赁）' : '智能鹰眼系统',
+      released: null,
+      trace: {
+        collectionAmount: index === 1 ? 8000 : 9000,
+        diagnostic: { issueCode: 'PRODUCT_STANDARD_UNCONFIGURED', skuCode: `SKU${index}` },
+      },
+    })
+    const saved = {
+      ...record,
+      calculation: {
+        commission: null,
+        details: [{ productName: '台呢', released: 150 }, pending(1), pending(2)],
+      },
+    } as PayrollRecord
+    appendPayrollPerformance(book, [saved], [report()])
+    const restored = new Workbook()
+    await restored.xlsx.load(await book.xlsx.writeBuffer())
+    const page = restored.getWorksheet('项目业绩汇总')!
+    const notes = page.getCell('AE4').text
+    expect(notes).toContain('总提成待核定（2 条），已计算 150.00 元')
+    expect(notes).toContain('TEST-1 智能鹰眼系统（租赁）（SKU1），回款 8,000.00 元，商品提成标准未配置')
+    expect(notes).toContain('TEST-2 智能鹰眼系统（SKU2），回款 9,000.00 元，商品提成标准未配置')
+    expect(notes).not.toContain('详见核对事项')
+    expect(notes).toContain('入职 2026-09-29')
+    expect(page.getCell('AD4').value).toBe('-')
+    expect(page.getRow(4).height).toBeGreaterThan(48)
+    expect(page.getCell('AE4').alignment.wrapText).toBe(true)
+  })
+
+  it('旧快照回退到商品明细原始原因，较多异常保留定位入口', () => {
+    const saved = {
+      ...record,
+      calculation: {
+        commission: null,
+        details: Array.from({ length: 7 }, (_, i) => ({
+          orderNo: `SO${i}`,
+          productName: '旧商品',
+          message: `SO${i} / 旧商品：提成标准未配置`,
+          released: null,
+        })),
+      },
+    } as PayrollRecord
+    const book = new Workbook()
+    appendPayrollPerformance(book, [saved], [report()])
+    const notes = book.worksheets[0]!.getCell('AE4').text
+    expect(notes).toContain('SO0 旧商品，提成标准未配置')
+    expect(notes).toContain('另有 3 条，详见「商品提成明细」')
+    expect(notes).not.toContain('已计算 0')
+  })
+
+  it.each(['READY', 'REVIEW', 'CONFIRMED', 'PAID'])('旧口径仅提示未确认快照 %s', (statusCode) => {
+    const book = new Workbook()
+    const saved = {
+      ...record,
+      statusCode,
+      calculation: {
+        details: [{
+          recipientRoleCode: 'SALES',
+          orderNo: 'SO-1',
+          productName: '方便面',
+          released: null,
+          trace: { diagnostic: { issueCode: 'ORDER_BEFORE_HIRE', closingPayerCode: 'E1' } },
+        }],
+      },
+    } as PayrollRecord
+    appendPayrollPerformance(book, [saved], [report()])
+    const note = book.worksheets[0]!.getCell('AE4').text
+    expect(note.includes('按结清回款人重新核算')).toBe(['READY', 'REVIEW'].includes(statusCode))
+    expect(note).toContain('订单早于原销售入职')
+  })
+
+  it('同一商品的多种受益角色只列一次回款，缺少商品行时列出订单异常', () => {
+    const saved = {
+      ...record,
+      statusCode: 'REVIEW',
+      calculation: {
+        details: ['SALES', 'CITY_MANAGER'].map((recipientRoleCode) => ({
+          recipientRoleCode, orderNo: 'SO-1', sourceLineId: 'line', productName: '设备', released: null,
+          trace: { collectionAmount: 8000, diagnostic: {
+            closingPayerCode: 'E1', departmentSource: 'CLOSING_PAYER_ASSIGNMENT',
+            issueCode: 'PRODUCT_STANDARD_UNCONFIGURED',
+          } },
+        })),
+      },
+    } as PayrollRecord
+    const book = new Workbook()
+    appendPayrollPerformance(book, [saved], [report()])
+    const note = book.worksheets[0]!.getCell('AE4').text
+    expect(note).toContain('[城市总提成]')
+    expect(note).toContain('[销售提成]')
+    expect(note.match(/8,000.00/g)).toHaveLength(1)
+    expect(note).not.toContain('旧口径')
+    const mixed = new Workbook()
+    saved.calculation.issues = ['SO-3：整单付清商品明细缺失或重复，无法计提']
+    appendPayrollPerformance(mixed, [saved], [report()])
+    expect(mixed.worksheets[0]!.getCell('AE4').text).toContain('SO-3：整单付清商品明细缺失或重复')
+    const other = new Workbook()
+    saved.calculation.details = []
+    saved.calculation.issues.push('SO-4：订单日期或原销售归属缺失，无法匹配提成规则')
+    appendPayrollPerformance(other, [saved], [report()])
+    expect(other.worksheets[0]!.getCell('AE4').text).toContain('SO-3：整单付清商品明细缺失或重复')
+    expect(other.worksheets[0]!.getCell('AE4').text).toContain('按结清回款人重新核算')
+  })
+
+  it('同一订单同一规格拆成两行时保留两行回款', () => {
+    const saved = {
+      ...record,
+      calculation: {
+        details: ['L1', 'L2'].map((sourceLineId) => ({
+          sourceLineId, orderNo: 'SO-1', productName: '设备', released: null,
+          trace: { collectionAmount: 8000, diagnostic: { issueCode: 'PRODUCT_STANDARD_UNCONFIGURED' } },
+        })),
+      },
+    } as PayrollRecord
+    const book = new Workbook()
+    appendPayrollPerformance(book, [saved], [report()])
+    expect(book.worksheets[0]!.getCell('AE4').text.match(/8,000.00/g)).toHaveLength(2)
+  })
+
   it('匹配业务截图的分组表头，每人一行，品类销售与到账分别取数', async () => {
     const book = new Workbook()
     appendPayrollPerformance(book, [record], [report()])

@@ -1,7 +1,7 @@
 <template>
   <el-form label-position="top" :disabled="disabled">
     <el-alert
-      title="个人提成按业绩所属月份计入，全部归首次整单结清时的最后一位有效回款人。城市总提成另行核算，以下时点分别决定城市总归属和提成标准。"
+      title="个人提成按业绩所属月份计入，全部归首次整单结清时的最后一位有效回款人。个人提成按该回款人在结清日的任职部门和当日有效规则计算。以下时点用于城市总提成。"
       type="info"
       :closable="false"
     />
@@ -13,7 +13,7 @@
             :key="option.value"
             v-bind="option" /></el-select
       ></el-form-item>
-      <el-form-item label="提成标准取值时点"
+      <el-form-item label="城市总提成标准取值时点"
         ><el-select v-model="form.commission.standardDate"
           ><el-option
             v-for="option in commissionDateOptions"

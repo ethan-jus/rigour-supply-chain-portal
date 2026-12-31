@@ -22,6 +22,8 @@ import { loadPayrollProductUnits, payrollUnitName } from '@/utils/payroll-dictio
 import { appendPayrollPaymentEvidence } from '@/utils/payroll-payment-export'
 import { businessDateTime } from '@/utils/business-date'
 import {
+  previousCommission,
+  previousCommissionWarning,
   commissionSettlementDate,
   payrollCollectionEvidence,
   payrollPerformanceMonth,
@@ -41,6 +43,7 @@ function exportReviewIssues(row: PayrollRecord): string[] {
   if (determinedDepartment != null && determinedDepartment !== row.departmentId) {
     issues.unshift('本月核定部门与工资单保存的部门不一致，请核对费用归属')
   }
+  if (previousCommission(row)) issues.unshift(previousCommissionWarning)
   return [...new Set(issues)]
 }
 

@@ -40,6 +40,7 @@ const departmentSourceLabels: Record<string, string> = {
   ORDER_ATTRIBUTION: '订单归属',
   ORDER_DATE_ASSIGNMENT: '原销售下单日任职',
   ORDER_TIME_ASSIGNMENT: '原销售下单时任职',
+  CLOSING_PAYER_ASSIGNMENT: '末笔有效回款人整单结清日任职',
   PAID_DATE_ASSIGNMENT: '原销售整单付清日任职',
   ORDER_DEPARTMENT_AFTER_DEPARTURE: '原销售离职后沿用下单部门',
   CITY_MANAGER_ASSIGNMENT: '城市管理任职',
@@ -69,11 +70,24 @@ const commissionIssueLabels: Record<string, string> = {
   ORDER_REFUND_REVIEW: '订单退款待核对',
   QUANTITY_EVIDENCE_PENDING: '商品数量待核对',
   BASE_AMOUNT_UNVERIFIED: '计提基数待核对',
+  CLOSING_PAYER_DEPARTMENT_AMBIGUOUS: '结清回款人在结清日的任职部门不唯一',
+  CLOSING_PAYER_DEPARTMENT_MISSING: '缺少结清回款人在结清日的有效任职部门',
+  CLOSING_PAYER_RULE_UNCONFIGURED: '结清回款人所在部门在结清日未配置有效提成规则',
   CLOSING_PAYER_UNVERIFIED: '结清回款人待核对',
   SETTLEMENT_EVIDENCE_PENDING: '整单结清依据待核对',
   SETTLEMENT_SOURCE_UNAVAILABLE: '回款数据暂不可用',
   SOURCE_LINE_MISSING: '本次试算缺少原提成行',
   ALREADY_RELEASED: '该商品行已计提',
+}
+
+export function commissionIssueReason(line: PayrollDetail) {
+  const code = line.trace?.diagnostic?.issueCode
+  if (code && commissionIssueLabels[code]) return commissionIssueLabels[code]
+  const reason = line.message?.trim() || ''
+  for (const prefix of [`${line.orderNo} / ${line.productName}：`, `${line.orderNo}：`]) {
+    if (reason.startsWith(prefix)) return reason.slice(prefix.length)
+  }
+  return reason || '提成金额待核定'
 }
 
 export function commissionDiagnosticValue(

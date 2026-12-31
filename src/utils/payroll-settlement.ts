@@ -2,12 +2,30 @@ import type {
   PayrollCalculation,
   PayrollCollectionEvidence,
   PayrollDetail,
+  PayrollRecord,
 } from '@/api/core/payroll'
 import type { PayBoardEmployee } from '@/api/core/sales-payroll-board'
 import { businessMonth } from './business-date'
 
 export const payrollSettlementRule =
-  '个人提成、回款和订单相关绩效按业绩所属月份核算。多人回款时，这三项全部归首次整单结清时的最后一位有效回款人，前序回款人不分摊。'
+  '个人提成、回款和订单相关绩效按业绩所属月份核算。多人回款时，这三项全部归首次整单结清时的最后一位有效回款人，前序回款人不分摊。个人提成按该回款人在结清日的任职部门和当日有效规则计算。'
+
+export const previousCommissionWarning =
+  '本单为旧口径快照，请在月度薪酬按结清回款人重新核算后再核对提成'
+
+export function previousCommission(record: PayrollRecord) {
+  if (!['READY', 'REVIEW'].includes(record.statusCode)) return false
+  const saved = record.calculation
+  if (saved.issues?.some((issue) => issue.endsWith('订单日期或原销售归属缺失，无法匹配提成规则'))) return true
+  const hasPayer = saved.settledOrders?.some((order) => order.paymentOwnerCode)
+  return saved.details?.some((line) => {
+    if (line.recipientRoleCode !== 'SALES') return false
+    const d = line.trace?.diagnostic
+    return d
+      ? !!d.closingPayerCode && d.departmentSource !== 'CLOSING_PAYER_ASSIGNMENT'
+      : hasPayer
+  })
+}
 
 /** 工资快照以北京时间的整单结清日记录业绩。历史凭据缺失时不能用工资月或到账日补齐。 */
 export function payrollPerformanceMonth(settledOn?: string | null): string {

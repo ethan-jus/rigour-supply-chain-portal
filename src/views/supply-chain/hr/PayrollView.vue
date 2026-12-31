@@ -591,6 +591,12 @@
               payrollStatusLabel(detail, costLabel('PAYROLL_STATUS', detail.statusCode))
             }}</el-tag>
           </header>
+          <el-alert
+            v-if="previousCommission(detail)"
+            :title="previousCommissionWarning"
+            type="warning"
+            :closable="false"
+          />
           <dl class="business-detail-summary payslip-facts">
             <div>
               <dt>员工编号</dt>
@@ -1067,6 +1073,8 @@ import {
 
 import { payrollUnitName } from '@/utils/payroll-dictionaries'
 import {
+  previousCommission,
+  previousCommissionWarning,
   hasSettlementEvidence,
   payrollCollectionEvidence,
   payrollPerformanceMonth,
